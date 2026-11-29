@@ -1492,6 +1492,13 @@ routerAdd(
                   forma_pagamento: tpag,
                   valor_pagamento: pg.getFloat('valor') || 0,
                 }
+                // tPag 99 (Outros) exige a descrição do meio de pagamento (xPag).
+                if (tpag === '99') {
+                  itemPgFocus.descricao_pagamento = (
+                    (formaRec && formaRec.getString('descricao')) ||
+                    'Outros'
+                  ).slice(0, 60)
+                }
                 const bandeira = (pg.getString('bandeira') || '').trim()
                 const nsu = (pg.getString('nsu') || '').trim()
                 const codAut = (pg.getString('codigo_autorizacao') || '').trim()
@@ -1520,10 +1527,18 @@ routerAdd(
             const naturezaOperacaoInput = (data.natureza_operacao || '').trim() || naturezaPadrao
             const modalidadeFreteInput =
               data.modalidade_frete !== undefined ? Number(data.modalidade_frete) : 9
-            const infoComplInput =
+            const infoComplBase =
               data.informacoes_complementares !== undefined
                 ? String(data.informacoes_complementares)
                 : infoComplPadrao || ''
+            // Texto extra (ex.: faturamento em lote dos pedidos Tray: pedido no marketplace e
+            // número do envio) somado às informações complementares padrão da empresa.
+            const infoComplExtra = String(data.informacoes_complementares_extra || '').trim()
+            const infoComplInput = (
+              infoComplBase && infoComplExtra
+                ? infoComplBase + ' | ' + infoComplExtra
+                : infoComplBase || infoComplExtra
+            ).slice(0, 5000)
 
             const presencaCompradorFinal = presencaInput || presencaPadrao.charAt(0)
             const modalidadeFreteFinal = modalidadeFreteInput
