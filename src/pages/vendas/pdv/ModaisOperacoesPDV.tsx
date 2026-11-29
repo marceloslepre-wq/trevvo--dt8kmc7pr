@@ -353,22 +353,24 @@ export const ModalCancelarItemPDV: React.FC<{
   aberto: boolean
   onOpenChange: (aberto: boolean) => void
   totalItens: number
+  /** Item sugerido (o selecionado na lista); sem ele, o último */
+  itemInicial?: number
   onConfirmar: (numeroItem: number, motivo: string) => void
-}> = ({ aberto, onOpenChange, totalItens, onConfirmar }) => {
+}> = ({ aberto, onOpenChange, totalItens, itemInicial, onConfirmar }) => {
   const [numItem, setNumItem] = useState<string>('')
   const [motivo, setMotivo] = useState<string>('Desistência do cliente')
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (aberto) {
-      setNumItem(String(totalItens))
+      setNumItem(String(itemInicial || totalItens))
       setMotivo('Desistência do cliente')
       setTimeout(() => {
         inputRef.current?.focus()
         inputRef.current?.select()
       }, 80)
     }
-  }, [aberto, totalItens])
+  }, [aberto, totalItens, itemInicial])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
