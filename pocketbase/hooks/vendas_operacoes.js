@@ -1703,8 +1703,9 @@ routerAdd(
             } catch (_) {}
             if (!valeV) continue
             const novoSaldoV =
-              Math.round(((Number(valeV.getFloat('saldo')) || 0) + (pgV.getFloat('valor') || 0)) * 100) /
-              100
+              Math.round(
+                ((Number(valeV.getFloat('saldo')) || 0) + (pgV.getFloat('valor') || 0)) * 100,
+              ) / 100
             valeV.set('saldo', novoSaldoV)
             if (valeV.getString('status') === 'Usado' && novoSaldoV > 0.009) {
               valeV.set('status', 'Ativo')
