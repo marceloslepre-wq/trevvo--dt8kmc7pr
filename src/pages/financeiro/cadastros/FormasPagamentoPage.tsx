@@ -49,6 +49,7 @@ import {
 } from '@/services/formasPagamento'
 import { ContaFinanceira, listarContasFinanceiras } from '@/services/contasFinanceiras'
 import { Cliente, listarClientes, salvarCliente } from '@/services/clientes'
+import { useAssinanteId } from '@/hooks/useAssinanteId'
 
 const TIPOS_FORMA: TipoFormaPagamento[] = [
   'Dinheiro',
@@ -63,6 +64,7 @@ const TIPOS_FORMA: TipoFormaPagamento[] = [
 ]
 
 export const FormasPagamentoPage: React.FC = () => {
+  const assinanteId = useAssinanteId()
   const { toast } = useToast()
   const { empresaAtiva } = useEmpresaAtiva()
   const { pode } = usePermissoes()
@@ -175,7 +177,10 @@ export const FormasPagamentoPage: React.FC = () => {
 
     try {
       setSalvando(true)
-      const salva = await salvarFormaPagamento(editando)
+      const salva = await salvarFormaPagamento({
+        ...editando,
+        assinante_id: editando.assinante_id || assinanteId || undefined,
+      })
       toast({
         title: editando.id ? 'Forma de pagamento atualizada' : 'Forma de pagamento cadastrada',
         description: `A forma de pagamento "${salva.codigo_tpag} - ${salva.descricao}" foi salva com sucesso.`,
