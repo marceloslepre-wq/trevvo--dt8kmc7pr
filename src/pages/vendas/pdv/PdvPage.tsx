@@ -144,6 +144,10 @@ export const PdvPage: React.FC = () => {
   // Estado da Venda Atual
   const [itens, setItens] = useState<ItemCarrinhoPDV[]>([])
   const [descontoTotal, setDescontoTotal] = useState(0)
+  // Frete de entrega a domicílio cobrado do cliente (soma no total; NFC-e sai como entrega)
+  const [freteValor, setFreteValor] = useState(0)
+  const [modalFreteAberto, setModalFreteAberto] = useState(false)
+  const [freteDigitado, setFreteDigitado] = useState('')
   const [cliente, setCliente] = useState<Cliente | null>(null)
   const [cpfCnpjCupom, setCpfCnpjCupom] = useState('')
   const [vendedor, setVendedor] = useState<Usuario | null>(null)
@@ -436,6 +440,7 @@ export const PdvPage: React.FC = () => {
         vendedor_id: vendedor?.id,
         vendedor_nome: vendedor?.nome,
         desconto_total_valor: descontoTotal,
+        valor_frete: freteValor || undefined,
         itens,
         pendente_id: pendenteAtualId || undefined,
       })
@@ -446,6 +451,7 @@ export const PdvPage: React.FC = () => {
     itens,
     pendenteAtualId,
     descontoTotal,
+    freteValor,
     cliente,
     cpfCnpjCupom,
     vendedor,
@@ -460,9 +466,9 @@ export const PdvPage: React.FC = () => {
   }, [itens])
 
   const totalVendaFinal = useMemo(() => {
-    const tot = subtotalItens - descontoTotal
+    const tot = Math.max(0, subtotalItens - descontoTotal) + freteValor
     return Math.max(0, Number(tot.toFixed(2)))
-  }, [subtotalItens, descontoTotal])
+  }, [subtotalItens, descontoTotal, freteValor])
 
   const totalQuantidadeGeral = useMemo(() => {
     return itens.reduce((acc, it) => acc + it.quantidade, 0)
@@ -654,7 +660,8 @@ export const PdvPage: React.FC = () => {
         modalDescontoTotalAberto ||
         modalCancelarItemAberto ||
         modalPerguntaRascunhoAberto ||
-        modalPendentesAberto
+        modalPendentesAberto ||
+        modalFreteAberto
 
       if (algumModalAberto) {
         if (e.key === 'Escape') {
@@ -799,6 +806,7 @@ export const PdvPage: React.FC = () => {
     modalCancelarItemAberto,
     modalPerguntaRascunhoAberto,
     modalPendentesAberto,
+    modalFreteAberto,
     itens,
     itemSelecionado,
     online,
@@ -839,6 +847,7 @@ export const PdvPage: React.FC = () => {
 
     setItens([])
     setDescontoTotal(0)
+    setFreteValor(0)
     setCliente(null)
     setCpfCnpjCupom('')
     limparRascunhoPDV()
@@ -941,6 +950,7 @@ export const PdvPage: React.FC = () => {
           vendedor_id: vendedorFinal?.id,
           vendedor_nome: vendedorFinal?.nome,
           desconto_total_valor: descontoTotal,
+          valor_frete: freteValor || undefined,
           itens,
         },
         valor_total: totalVendaFinal,
@@ -954,6 +964,7 @@ export const PdvPage: React.FC = () => {
       })
       setItens([])
       setDescontoTotal(0)
+      setFreteValor(0)
       setCliente(null)
       setCpfCnpjCupom('')
       setVendedor(null)
@@ -1008,6 +1019,7 @@ export const PdvPage: React.FC = () => {
       const d = puxada.dados
       setItens(Array.isArray(d.itens) ? d.itens : [])
       setDescontoTotal(Number(d.desconto_total_valor) || 0)
+      setFreteValor(Number(d.valor_frete) || 0)
       setCpfCnpjCupom(d.cpf_cnpj_consumidor || '')
       setCliente(null)
       setVendedor(null)
@@ -1168,6 +1180,53 @@ export const PdvPage: React.FC = () => {
   }
 
   // Concluir Venda (F10 - Confirmação do Modal de Pagamentos)
+  // Venda com frete = entrega a domicílio: a NFC-e exige cliente identificado com endereço
+  function problemaClienteEntrega(): string | null {
+    const c = cliente
+    const ehGenerico =
+      !c ||
+      c.consumidor_final ||
+      c.id === (configVendas?.cliente_padrao_id || '') ||
+      (c.nome_razao_social || '').trim().toLowerCase() === 'consumidor final'
+    if (ehGenerico) {
+      return 'Venda com frete (entrega): identifique o cliente (F3) com cadastro e endereço.'
+    }
+    const doc = (c.cpf_cnpj || '').replace(/\D/g, '')
+    if (doc.length !== 11 && doc.length !== 14) {
+      return 'Venda com frete (entrega): o cliente precisa ter CPF ou CNPJ no cadastro.'
+    }
+    const usaEntrega = Boolean((c.entrega_logradouro || '').trim())
+    const end = usaEntrega
+      ? {
+          logradouro: c.entrega_logradouro,
+          bairro: c.entrega_bairro,
+          municipio: c.entrega_municipio,
+          ibge: c.entrega_codigo_municipio_ibge,
+          uf: c.entrega_uf,
+        }
+      : {
+          logradouro: c.logradouro,
+          bairro: c.bairro,
+          municipio: c.municipio,
+          ibge: c.codigo_municipio_ibge,
+          uf: c.uf,
+        }
+    const falta: string[] = []
+    if (!(end.logradouro || '').trim()) falta.push('rua')
+    if (!(end.bairro || '').trim()) falta.push('bairro')
+    if (!(end.municipio || '').trim()) falta.push('cidade')
+    if ((end.ibge || '').replace(/\D/g, '').length !== 7) falta.push('código IBGE da cidade')
+    if (!(end.uf || '').trim()) falta.push('UF')
+    if (falta.length > 0) {
+      return `Venda com frete (entrega): complete o endereço do cliente no cadastro (${falta.join(', ')}).`
+    }
+    const ufLoja = (empresaAtiva?.uf || '').toUpperCase()
+    if (ufLoja && (end.uf || '').toUpperCase() !== ufLoja) {
+      return 'Entrega em outro estado não sai em NFC-e: faça um Pedido com NF-e.'
+    }
+    return null
+  }
+
   const handleFinalizarVenda = async (
     pagamentos: Array<{
       forma_pagamento_id: string
@@ -1181,6 +1240,10 @@ export const PdvPage: React.FC = () => {
     }>,
     troco: number,
   ) => {
+    if (freteValor > 0) {
+      const faltaEntrega = problemaClienteEntrega()
+      if (faltaEntrega) throw new Error(faltaEntrega)
+    }
     if (!empresaAtiva?.id) return
     if (!sessaoCaixa?.id) {
       throw new Error('Não há sessão de caixa aberta para registrar os pagamentos.')
@@ -1221,6 +1284,7 @@ export const PdvPage: React.FC = () => {
       pdv_terminal_id: sessaoCaixa?.pdv_terminal_id || terminalAtivo?.id || undefined,
       caixa_sessao_id: sessaoCaixa?.id,
       valor_desconto_total: descontoTotal,
+      valor_frete: freteValor || undefined,
       itens: itens.map((it) => ({
         produto_id: it.produto_id,
         item: it.item,
@@ -1441,6 +1505,7 @@ export const PdvPage: React.FC = () => {
     }
     setItens([])
     setDescontoTotal(0)
+    setFreteValor(0)
     setCliente(null)
     setCpfCnpjCupom('')
     setVendedor(null)
@@ -1809,6 +1874,11 @@ export const PdvPage: React.FC = () => {
                   {descontoTotal.toFixed(2)}
                 </div>
               )}
+              {freteValor > 0 && (
+                <div className="text-xs text-blue-700 font-mono mt-1 font-semibold">
+                  Inclui frete (entrega): R$ {freteValor.toFixed(2)}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 text-xs text-slate-600">
@@ -2073,10 +2143,90 @@ export const PdvPage: React.FC = () => {
                   F9
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setFreteDigitado(freteValor > 0 ? freteValor.toFixed(2).replace('.', ',') : '')
+                  setModalFreteAberto(true)
+                }}
+                disabled={itens.length === 0}
+                className="col-span-2 flex items-center justify-between p-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 disabled:opacity-40"
+              >
+                <span className="font-semibold text-left">
+                  Frete / Entrega{freteValor > 0 ? `: R$ ${freteValor.toFixed(2)}` : ''}
+                </span>
+                <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px]">
+                  entrega
+                </span>
+              </button>
             </div>
           </div>
         </section>
       </div>
+
+      {/* MODAL FRETE / ENTREGA A DOMICÍLIO */}
+      {modalFreteAberto && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const v = Number((freteDigitado || '0').replace(/\./g, '').replace(',', '.'))
+              if (!isFinite(v) || v < 0) {
+                toast({ title: 'Valor inválido', variant: 'destructive' })
+                return
+              }
+              setFreteValor(Number(v.toFixed(2)))
+              setModalFreteAberto(false)
+              setMensagemStatus(
+                v > 0
+                  ? `Frete de R$ ${v.toFixed(2)} incluído (entrega a domicílio).`
+                  : 'Frete removido.',
+              )
+              setTipoMensagemStatus('sucesso')
+              focarLeitor()
+            }}
+            className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 text-slate-800 space-y-3 shadow-2xl"
+          >
+            <h3 className="text-base font-bold text-slate-800">Frete / Entrega a domicílio</h3>
+            <p className="text-xs text-slate-500">
+              Valor cobrado do cliente pela entrega. Soma no total da venda e sai na NFC-e como
+              entrega a domicílio. Deixe 0 para tirar o frete.
+            </p>
+            <input
+              autoFocus
+              inputMode="decimal"
+              value={freteDigitado}
+              onChange={(e) => setFreteDigitado(e.target.value.replace(/[^\d,.]/g, ''))}
+              placeholder="0,00"
+              className="w-full h-11 px-3 border border-slate-300 rounded-lg font-mono text-lg text-right"
+            />
+            {problemaClienteEntrega() && (
+              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
+                {problemaClienteEntrega()}
+              </p>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setModalFreteAberto(false)
+                  focarLeitor()
+                }}
+                className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded text-xs font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-bold"
+              >
+                Confirmar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* MODAL VENDAS ENVIADAS PARA O CAIXA */}
       {modalPendentesAberto && (
@@ -2237,6 +2387,7 @@ export const PdvPage: React.FC = () => {
                 onClick={() => {
                   setItens(rascunhoPendente.itens)
                   setDescontoTotal(rascunhoPendente.desconto_total_valor || 0)
+                  setFreteValor(rascunhoPendente.valor_frete || 0)
                   setCpfCnpjCupom(rascunhoPendente.cpf_cnpj_consumidor || '')
                   setPendenteAtualId(rascunhoPendente.pendente_id || '')
                   if (rascunhoPendente.pendente_id) {

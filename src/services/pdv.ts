@@ -49,6 +49,8 @@ export interface VendaRascunhoPDV {
   vendedor_id?: string
   vendedor_nome?: string
   desconto_total_valor: number
+  /** Frete de entrega a domicílio */
+  valor_frete?: number
   itens: ItemCarrinhoPDV[]
   /** Venda enviada para o caixa que foi puxada para este PDV (pdv_vendas_pendentes.id) */
   pendente_id?: string
