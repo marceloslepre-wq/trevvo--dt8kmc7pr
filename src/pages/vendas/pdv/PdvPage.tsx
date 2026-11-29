@@ -473,6 +473,19 @@ export const PdvPage: React.FC = () => {
     return itens[itens.length - 1]
   }, [itens])
 
+  // Item escolhido para Alterar Qtd (F4) e Desconto Item (F6): clique na linha ou setas ↑ ↓.
+  // Vazio = último item lançado (padrão); ao lançar um produto novo volta para o último.
+  const [selecionadoTempId, setSelecionadoTempId] = useState('')
+  const qtdItensAnteriorRef = useRef(0)
+  useEffect(() => {
+    if (itens.length > qtdItensAnteriorRef.current) setSelecionadoTempId('')
+    qtdItensAnteriorRef.current = itens.length
+  }, [itens.length])
+  const itemSelecionado = useMemo(
+    () => itens.find((it) => it.tempId === selecionadoTempId) || ultimoItem,
+    [itens, selecionadoTempId, ultimoItem],
+  )
+
   // Adicionar produto ao carrinho — exige sessão de caixa aberta antes de lançar itens
   const adicionarProdutoAoCarrinho = useCallback(
     (
@@ -651,6 +664,18 @@ export const PdvPage: React.FC = () => {
       }
 
       switch (e.key) {
+        case 'ArrowUp':
+        case 'ArrowDown': {
+          if (itens.length === 0) break
+          e.preventDefault()
+          const idxAtual = itemSelecionado
+            ? itens.findIndex((it) => it.tempId === itemSelecionado.tempId)
+            : itens.length - 1
+          const passo = e.key === 'ArrowUp' ? -1 : 1
+          const novoIdx = Math.min(itens.length - 1, Math.max(0, idxAtual + passo))
+          setSelecionadoTempId(itens[novoIdx].tempId)
+          break
+        }
         case 'F2':
           e.preventDefault()
           setModalBuscaProdutoAberto(true)
@@ -774,7 +799,8 @@ export const PdvPage: React.FC = () => {
     modalCancelarItemAberto,
     modalPerguntaRascunhoAberto,
     modalPendentesAberto,
-    itens.length,
+    itens,
+    itemSelecionado,
     online,
     sessaoCaixa,
     toast,
@@ -1067,7 +1093,10 @@ export const PdvPage: React.FC = () => {
   // Alterar Quantidade do Último Item (F4)
   const handleConfirmarQtdItem = (novaQtd: number) => {
     if (itens.length === 0) return
-    const ultimoIdx = itens.length - 1
+    const idxSel = itemSelecionado
+      ? itens.findIndex((it) => it.tempId === itemSelecionado.tempId)
+      : -1
+    const ultimoIdx = idxSel >= 0 ? idxSel : itens.length - 1
     const atual = itens[ultimoIdx]
     const sub = atual.preco_unitario * novaQtd
     const desc = atual.desconto_valor
@@ -1090,7 +1119,10 @@ export const PdvPage: React.FC = () => {
   // Desconto no Item (F6)
   const handleConfirmarDescontoItem = (descontoValor: number, descontoPercentual: number) => {
     if (itens.length === 0) return
-    const ultimoIdx = itens.length - 1
+    const idxSel = itemSelecionado
+      ? itens.findIndex((it) => it.tempId === itemSelecionado.tempId)
+      : -1
+    const ultimoIdx = idxSel >= 0 ? idxSel : itens.length - 1
     const atual = itens[ultimoIdx]
     const sub = atual.preco_unitario * atual.quantidade
     const novoTot = Number(Math.max(0, sub - descontoValor).toFixed(2))
@@ -1653,11 +1685,17 @@ export const PdvPage: React.FC = () => {
               </div>
             ) : (
               itens.map((it) => {
-                const ehUltimo = ultimoItem?.tempId === it.tempId
+                const ehUltimo = itemSelecionado?.tempId === it.tempId
                 return (
                   <div
                     key={it.tempId}
-                    className={`grid grid-cols-12 items-center px-4 py-3 rounded-lg text-sm transition-colors ${
+                    ref={ehUltimo ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                    onClick={() => {
+                      setSelecionadoTempId(it.tempId)
+                      focarLeitor()
+                    }}
+                    title="Clique para escolher este item (Alterar Qtd F4 / Desconto Item F6)"
+                    className={`cursor-pointer grid grid-cols-12 items-center px-4 py-3 rounded-lg text-sm transition-colors ${
                       ehUltimo
                         ? 'bg-blue-50 border border-blue-300 shadow-sm text-slate-800 font-medium'
                         : 'bg-white border border-slate-200 hover:bg-slate-100 text-slate-700'
@@ -2299,31 +2337,31 @@ export const PdvPage: React.FC = () => {
       )}
 
       {/* MODAL ALTERAR QTD ÚLTIMO ITEM (F4) */}
-      {modalQtdItemAberto && ultimoItem && (
+      {modalQtdItemAberto && itemSelecionado && (
         <ModalQuantidadeItemPDV
           aberto={modalQtdItemAberto}
           onOpenChange={(ab) => {
             setModalQtdItemAberto(ab)
             if (!ab) focarLeitor()
           }}
-          itemDescricao={ultimoItem.descricao}
-          quantidadeAtual={ultimoItem.quantidade}
+          itemDescricao={`${String(itemSelecionado.item).padStart(2, '0')} - ${itemSelecionado.descricao}`}
+          quantidadeAtual={itemSelecionado.quantidade}
           onConfirmar={handleConfirmarQtdItem}
         />
       )}
 
       {/* MODAL DESCONTO ITEM (F6) */}
-      {modalDescontoItemAberto && ultimoItem && (
+      {modalDescontoItemAberto && itemSelecionado && (
         <ModalDescontoItemPDV
           aberto={modalDescontoItemAberto}
           onOpenChange={(ab) => {
             setModalDescontoItemAberto(ab)
             if (!ab) focarLeitor()
           }}
-          itemDescricao={ultimoItem.descricao}
-          valorTotalItem={ultimoItem.valor_total}
-          precoUnitario={ultimoItem.preco_unitario}
-          quantidade={ultimoItem.quantidade}
+          itemDescricao={`${String(itemSelecionado.item).padStart(2, '0')} - ${itemSelecionado.descricao}`}
+          valorTotalItem={itemSelecionado.valor_total}
+          precoUnitario={itemSelecionado.preco_unitario}
+          quantidade={itemSelecionado.quantidade}
           onConfirmar={handleConfirmarDescontoItem}
         />
       )}
@@ -2351,6 +2389,7 @@ export const PdvPage: React.FC = () => {
             if (!ab) focarLeitor()
           }}
           totalItens={itens.length}
+          itemInicial={itemSelecionado?.item}
           onConfirmar={handleConfirmarCancelarItem}
         />
       )}
