@@ -81,6 +81,8 @@ import {
   Receipt,
   Printer,
   RefreshCw,
+  Send,
+  Inbox,
 } from 'lucide-react'
 import { obterConfigFiscalEmpresa, ConfigEmissaoFiscal } from '@/services/configEmissaoFiscal'
 import { emitirNFCeVenda, imprimirDanfeUrl } from '@/services/fiscalIntegracao'
@@ -88,6 +90,18 @@ import { salvarCliente } from '@/services/clientes'
 import { EnviarDocumentoFiscal } from '@/components/fiscal/EnviarDocumentoFiscal'
 import { AvisoProdutoInativo } from '@/components/AvisoProdutoInativo'
 import { aplicarPrecosDaEmpresa } from '@/services/precosEmpresa'
+import { obterClientePorId } from '@/services/clientes'
+import { obterUsuario } from '@/services/usuarios'
+import {
+  enviarVendaParaCaixa,
+  listarVendasPendentes,
+  contarVendasPendentes,
+  puxarVendaPendente,
+  concluirVendaPendente,
+  devolverVendaPendenteParaFila,
+  descartarVendaPendente,
+  VendaPendentePDV,
+} from '@/services/pdvPendentes'
 
 const MENSAGEM_BLOQUEIO_TROCA_EMPRESA = 'Feche o caixa (ou saia do PDV) para trocar de empresa'
 
@@ -133,6 +147,15 @@ export const PdvPage: React.FC = () => {
   const [cliente, setCliente] = useState<Cliente | null>(null)
   const [cpfCnpjCupom, setCpfCnpjCupom] = useState('')
   const [vendedor, setVendedor] = useState<Usuario | null>(null)
+  // Venda enviada para o caixa por outro terminal e puxada para este PDV
+  const [pendenteAtualId, setPendenteAtualId] = useState('')
+  const [modalPendentesAberto, setModalPendentesAberto] = useState(false)
+  const [listaPendentes, setListaPendentes] = useState<VendaPendentePDV[]>([])
+  const [carregandoPendentes, setCarregandoPendentes] = useState(false)
+  const [qtdPendentes, setQtdPendentes] = useState(0)
+  const [enviandoParaCaixa, setEnviandoParaCaixa] = useState(false)
+  // Vendedor da venda puxada (garante a comissão mesmo se o cadastro não carregar na tela)
+  const vendedorPendenteRef = useRef('')
 
   // Leitura de Entrada
   const [entradaLeitor, setEntradaLeitor] = useState('')
@@ -414,12 +437,14 @@ export const PdvPage: React.FC = () => {
         vendedor_nome: vendedor?.nome,
         desconto_total_valor: descontoTotal,
         itens,
+        pendente_id: pendenteAtualId || undefined,
       })
     } else {
       limparRascunhoPDV()
     }
   }, [
     itens,
+    pendenteAtualId,
     descontoTotal,
     cliente,
     cpfCnpjCupom,
@@ -615,7 +640,8 @@ export const PdvPage: React.FC = () => {
         modalDescontoItemAberto ||
         modalDescontoTotalAberto ||
         modalCancelarItemAberto ||
-        modalPerguntaRascunhoAberto
+        modalPerguntaRascunhoAberto ||
+        modalPendentesAberto
 
       if (algumModalAberto) {
         if (e.key === 'Escape') {
@@ -747,6 +773,7 @@ export const PdvPage: React.FC = () => {
     modalDescontoTotalAberto,
     modalCancelarItemAberto,
     modalPerguntaRascunhoAberto,
+    modalPendentesAberto,
     itens.length,
     online,
     sessaoCaixa,
@@ -789,9 +816,220 @@ export const PdvPage: React.FC = () => {
     setCliente(null)
     setCpfCnpjCupom('')
     limparRascunhoPDV()
-    setMensagemStatus('Venda cancelada pelo operador.')
+    if (pendenteAtualId) {
+      // Venda puxada de outro terminal: não some, volta para a fila do caixa
+      try {
+        await devolverVendaPendenteParaFila(pendenteAtualId)
+      } catch (err) {
+        console.warn('Não foi possível devolver a venda para a fila:', err)
+      }
+      setPendenteAtualId('')
+      setVendedor(null)
+      setMensagemStatus('Atendimento cancelado. A venda voltou para a fila do caixa.')
+    } else {
+      setMensagemStatus('Venda cancelada pelo operador.')
+    }
     setTipoMensagemStatus('info')
     focarLeitor()
+  }
+
+  // ===== Enviar para o caixa / Puxar venda =====
+  const terminalDaSessao = useMemo(
+    () =>
+      sessaoCaixa?.pdv_terminal_id
+        ? terminais.find((t) => t.id === sessaoCaixa.pdv_terminal_id) || terminalAtivo
+        : null,
+    [sessaoCaixa?.pdv_terminal_id, terminais, terminalAtivo],
+  )
+  const semGaveta = Boolean(terminalDaSessao?.bloqueia_dinheiro)
+
+  const formasPdv = useMemo(() => {
+    if (!semGaveta) return formasPagamento
+    return formasPagamento.filter(
+      (f) =>
+        !(
+          f.tipo === 'Dinheiro' ||
+          f.codigo_tpag === '01' ||
+          (f.descricao || '').toLowerCase().includes('dinheiro')
+        ),
+    )
+  }, [formasPagamento, semGaveta])
+
+  const atualizarQtdPendentes = useCallback(async () => {
+    if (!empresaAtiva?.id) return
+    try {
+      setQtdPendentes(await contarVendasPendentes(empresaAtiva.id))
+    } catch {
+      /* contador é só informativo */
+    }
+  }, [empresaAtiva?.id])
+
+  useEffect(() => {
+    atualizarQtdPendentes()
+    const timer = window.setInterval(atualizarQtdPendentes, 20000)
+    return () => window.clearInterval(timer)
+  }, [atualizarQtdPendentes])
+
+  async function carregarClienteVendedor(clienteId?: string, vendedorId?: string) {
+    vendedorPendenteRef.current = vendedorId || ''
+    if (clienteId) {
+      try {
+        setCliente(await obterClientePorId(clienteId))
+      } catch (err) {
+        console.warn('Cliente da venda enviada não encontrado:', err)
+      }
+    }
+    if (vendedorId) {
+      try {
+        setVendedor(await obterUsuario(vendedorId))
+      } catch (err) {
+        console.warn('Vendedor da venda enviada não encontrado:', err)
+      }
+    }
+  }
+
+  const handleEnviarParaCaixa = async () => {
+    if (!empresaAtiva?.id || itens.length === 0) return
+    if (pendenteAtualId) {
+      toast({
+        title: 'Venda já veio de outro terminal',
+        description: 'Finalize aqui ou cancele (F12) para ela voltar à fila.',
+        variant: 'destructive',
+      })
+      return
+    }
+    const vendedorFinal = vendedor || (usuarioERP as Usuario | null)
+    setEnviandoParaCaixa(true)
+    try {
+      await enviarVendaParaCaixa({
+        assinante_id: usuarioERP?.assinante_id || '',
+        empresa_id: empresaAtiva.id,
+        dados: {
+          versao: 1,
+          timestamp: Date.now(),
+          empresa_id: empresaAtiva.id,
+          terminal_id: terminalDaSessao?.id,
+          cliente_id: cliente?.id || '',
+          cliente_nome: cliente?.nome_razao_social,
+          cpf_cnpj_consumidor: cpfCnpjCupom,
+          vendedor_id: vendedorFinal?.id,
+          vendedor_nome: vendedorFinal?.nome,
+          desconto_total_valor: descontoTotal,
+          itens,
+        },
+        valor_total: totalVendaFinal,
+        cliente_nome: cliente?.nome_razao_social || '',
+        vendedor_id: vendedorFinal?.id || '',
+        vendedor_nome: vendedorFinal?.nome || '',
+        terminal_origem_id: terminalDaSessao?.id || '',
+        terminal_origem_nome: terminalDaSessao?.nome || '',
+        operador_origem_id: usuarioERP?.id || '',
+        operador_origem_nome: usuarioERP?.nome || '',
+      })
+      setItens([])
+      setDescontoTotal(0)
+      setCliente(null)
+      setCpfCnpjCupom('')
+      setVendedor(null)
+      limparRascunhoPDV()
+      setMensagemStatus(
+        `Venda de R$ ${totalVendaFinal.toFixed(2)} enviada para o caixa. Peça ao cliente para ir ao caixa.`,
+      )
+      setTipoMensagemStatus('sucesso')
+      atualizarQtdPendentes()
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao enviar a venda para o caixa.'
+      toast({ title: 'Não foi possível enviar', description: msg, variant: 'destructive' })
+    } finally {
+      setEnviandoParaCaixa(false)
+      focarLeitor()
+    }
+  }
+
+  const abrirListaPendentes = async () => {
+    if (!empresaAtiva?.id) return
+    setModalPendentesAberto(true)
+    setCarregandoPendentes(true)
+    try {
+      setListaPendentes(await listarVendasPendentes(empresaAtiva.id))
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao listar vendas enviadas.'
+      toast({ title: 'Erro', description: msg, variant: 'destructive' })
+    } finally {
+      setCarregandoPendentes(false)
+    }
+  }
+
+  const handlePuxarVenda = async (p: VendaPendentePDV) => {
+    if (itens.length > 0) {
+      toast({
+        title: 'Há uma venda em andamento',
+        description: 'Finalize ou cancele a venda atual antes de puxar outra.',
+        variant: 'destructive',
+      })
+      return
+    }
+    if (!sessaoCaixa) {
+      setModalPendentesAberto(false)
+      setModalAbrirCaixaAberto(true)
+      return
+    }
+    try {
+      const puxada = await puxarVendaPendente(p.id, {
+        id: usuarioERP?.id,
+        nome: usuarioERP?.nome,
+      })
+      const d = puxada.dados
+      setItens(Array.isArray(d.itens) ? d.itens : [])
+      setDescontoTotal(Number(d.desconto_total_valor) || 0)
+      setCpfCnpjCupom(d.cpf_cnpj_consumidor || '')
+      setCliente(null)
+      setVendedor(null)
+      setPendenteAtualId(puxada.id)
+      await carregarClienteVendedor(d.cliente_id, d.vendedor_id || puxada.vendedor_id)
+      setModalPendentesAberto(false)
+      setMensagemStatus(
+        `Venda de ${puxada.vendedor_nome || 'vendedor'} carregada. Confira e finalize (F10).`,
+      )
+      setTipoMensagemStatus('sucesso')
+      atualizarQtdPendentes()
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao puxar a venda.'
+      toast({ title: 'Não foi possível puxar', description: msg, variant: 'destructive' })
+    } finally {
+      focarLeitor()
+    }
+  }
+
+  const handleDescartarPendente = async (p: VendaPendentePDV) => {
+    if (
+      !window.confirm(
+        `Descartar a venda de ${p.vendedor_nome || 'vendedor'} (R$ ${Number(p.valor_total || 0).toFixed(2)})? O cliente desistiu?`,
+      )
+    ) {
+      return
+    }
+    try {
+      await descartarVendaPendente(p.id)
+      if (empresaAtiva?.id) {
+        await registrarAuditoria({
+          tabela: 'pdv_vendas_pendentes',
+          registro_id: p.id,
+          acao: 'DESCARTAR_VENDA_ENVIADA_CAIXA',
+          empresa_id: empresaAtiva.id,
+          valores_antes: {
+            vendedor: p.vendedor_nome,
+            total: p.valor_total,
+            itens: p.qtd_itens,
+          },
+        }).catch(() => {})
+      }
+      setListaPendentes((lst) => lst.filter((x) => x.id !== p.id))
+      atualizarQtdPendentes()
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao descartar.'
+      toast({ title: 'Erro', description: msg, variant: 'destructive' })
+    }
   }
 
   // Cancelar Item Específico (F8) com auditoria
@@ -945,7 +1183,8 @@ export const PdvPage: React.FC = () => {
       tipo: 'PDV',
       cliente_id: clienteIdFinal,
       cpf_cnpj_consumidor: cpfCnpjCupom || undefined,
-      vendedor_id: vendedor?.id || undefined,
+      vendedor_id:
+        vendedor?.id || (pendenteAtualId ? vendedorPendenteRef.current : '') || undefined,
       operador_id: usuarioERP?.id || undefined,
       pdv_terminal_id: sessaoCaixa?.pdv_terminal_id || terminalAtivo?.id || undefined,
       caixa_sessao_id: sessaoCaixa?.id,
@@ -1159,6 +1398,15 @@ export const PdvPage: React.FC = () => {
     }
 
     // 4. Limpa estado e rascunho para a próxima venda
+    if (pendenteAtualId) {
+      try {
+        await concluirVendaPendente(pendenteAtualId, vendaSalva.id)
+      } catch (err) {
+        console.warn('Não foi possível marcar a venda enviada como finalizada:', err)
+      }
+      setPendenteAtualId('')
+      atualizarQtdPendentes()
+    }
     setItens([])
     setDescontoTotal(0)
     setCliente(null)
@@ -1657,6 +1905,35 @@ export const PdvPage: React.FC = () => {
             </button>
           </div>
 
+          {/* VENDA ENVIADA PARA O CAIXA: o vendedor envia, o caixa com gaveta puxa e finaliza */}
+          <div className="shrink-0 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleEnviarParaCaixa}
+              disabled={itens.length === 0 || !online || enviandoParaCaixa || !!pendenteAtualId}
+              title="Salva esta venda para o caixa com gaveta finalizar (ex.: pagamento em dinheiro)"
+              className="h-10 bg-white hover:bg-blue-50 border border-blue-300 text-blue-700 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 disabled:opacity-40 transition-all"
+            >
+              <Send size={15} />
+              <span>{enviandoParaCaixa ? 'Enviando...' : 'Enviar para o caixa'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={abrirListaPendentes}
+              disabled={!online}
+              title="Vendas enviadas por outros terminais para finalizar aqui"
+              className="h-10 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 disabled:opacity-40 transition-all"
+            >
+              <Inbox size={15} />
+              <span>Vendas enviadas</span>
+              {qtdPendentes > 0 && (
+                <span className="ml-1 min-w-5 px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] leading-none">
+                  {qtdPendentes}
+                </span>
+              )}
+            </button>
+          </div>
+
           {/* PAINEL DE ATALHOS DE TECLADO (VISÍVEIS NA TELA) — fica no fundo e rola por dentro se faltar altura */}
           <div className="flex-1 min-h-0 bg-slate-50 p-3 rounded-xl border border-slate-200 flex flex-col overflow-y-auto">
             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
@@ -1763,6 +2040,120 @@ export const PdvPage: React.FC = () => {
         </section>
       </div>
 
+      {/* MODAL VENDAS ENVIADAS PARA O CAIXA */}
+      {modalPendentesAberto && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-2xl w-full p-5 text-slate-800 space-y-3 shadow-2xl max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl border border-blue-200">
+                  <Inbox size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-800">
+                    Vendas enviadas para o caixa
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Escolha a venda do cliente para conferir, receber e finalizar aqui.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={abrirListaPendentes}
+                className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600"
+                title="Atualizar"
+              >
+                <RefreshCw size={14} />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto border border-slate-200 rounded-lg">
+              {carregandoPendentes ? (
+                <p className="p-4 text-xs text-slate-500">Carregando...</p>
+              ) : listaPendentes.length === 0 ? (
+                <p className="p-4 text-xs text-slate-500">Nenhuma venda aguardando o caixa.</p>
+              ) : (
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500 text-[10px] uppercase">
+                    <tr>
+                      <th className="text-left p-2">Hora</th>
+                      <th className="text-left p-2">Vendedor</th>
+                      <th className="text-left p-2">Cliente</th>
+                      <th className="text-right p-2">Itens</th>
+                      <th className="text-right p-2">Total</th>
+                      <th className="p-2"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {listaPendentes.map((p) => (
+                      <tr key={p.id} className="border-t border-slate-100">
+                        <td className="p-2 whitespace-nowrap">
+                          {new Date(p.created.replace(' ', 'T')).toLocaleTimeString('pt-BR', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </td>
+                        <td className="p-2">
+                          <div className="font-semibold">{p.vendedor_nome || '-'}</div>
+                          {p.terminal_origem_nome && (
+                            <div className="text-[10px] text-slate-400">
+                              {p.terminal_origem_nome}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-2">
+                          {p.cliente_nome || 'Consumidor Final'}
+                          {p.status === 'Puxada' && (
+                            <div className="text-[10px] text-amber-700">
+                              Em atendimento{p.puxada_por_nome ? ` por ${p.puxada_por_nome}` : ''}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-2 text-right">{Number(p.qtd_itens || 0)}</td>
+                        <td className="p-2 text-right font-bold whitespace-nowrap">
+                          R$ {Number(p.valor_total || 0).toFixed(2)}
+                        </td>
+                        <td className="p-2 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handlePuxarVenda(p)}
+                            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-[11px] font-bold"
+                          >
+                            Puxar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDescartarPendente(p)}
+                            className="ml-1 px-2 py-1.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded text-[11px]"
+                            title="Cliente desistiu"
+                          >
+                            Descartar
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setModalPendentesAberto(false)
+                  focarLeitor()
+                }}
+                className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded text-xs font-semibold"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL DE PERGUNTA DE RASCUNHO PENDENTE */}
       {modalPerguntaRascunhoAberto && rascunhoPendente && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
@@ -1791,6 +2182,9 @@ export const PdvPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  if (rascunhoPendente.pendente_id) {
+                    devolverVendaPendenteParaFila(rascunhoPendente.pendente_id).catch(() => {})
+                  }
                   limparRascunhoPDV()
                   setRascunhoPendente(null)
                   setModalPerguntaRascunhoAberto(false)
@@ -1806,6 +2200,13 @@ export const PdvPage: React.FC = () => {
                   setItens(rascunhoPendente.itens)
                   setDescontoTotal(rascunhoPendente.desconto_total_valor || 0)
                   setCpfCnpjCupom(rascunhoPendente.cpf_cnpj_consumidor || '')
+                  setPendenteAtualId(rascunhoPendente.pendente_id || '')
+                  if (rascunhoPendente.pendente_id) {
+                    carregarClienteVendedor(
+                      rascunhoPendente.cliente_id,
+                      rascunhoPendente.vendedor_id,
+                    ).catch(() => {})
+                  }
                   setModalPerguntaRascunhoAberto(false)
                   setMensagemStatus('Rascunho recuperado com sucesso.')
                   setTipoMensagemStatus('sucesso')
@@ -1830,7 +2231,12 @@ export const PdvPage: React.FC = () => {
           }}
           totalVenda={totalVendaFinal}
           cliente={cliente}
-          formas={formasPagamento}
+          formas={formasPdv}
+          aviso={
+            semGaveta
+              ? 'Terminal sem gaveta: dinheiro não aparece aqui. Para pagar em dinheiro, feche esta janela e use "Enviar para o caixa".'
+              : undefined
+          }
           contas={contasFinanceiras}
           condicoes={condicoesPagamento}
           contaPadraoCaixaId={terminalAtivo?.conta_financeira_id}

@@ -50,6 +50,8 @@ export interface VendaRascunhoPDV {
   vendedor_nome?: string
   desconto_total_valor: number
   itens: ItemCarrinhoPDV[]
+  /** Venda enviada para o caixa que foi puxada para este PDV (pdv_vendas_pendentes.id) */
+  pendente_id?: string
 }
 
 const STORAGE_KEY_RASCUNHO = 'pdv_venda_em_andamento'
