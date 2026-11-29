@@ -27,7 +27,7 @@ import type { ContaFinanceira } from '@/services/contasFinanceiras'
 import type { CondicaoPagamento } from '@/services/condicoesPagamento'
 import type { Cliente } from '@/services/clientes'
 import { creditoCliente, type SituacaoCreditoCliente } from '@/services/contasReceber'
-import { consultarValeTroca, abaterSaldoValeTroca } from '@/services/devolucoes'
+import { consultarValeTroca } from '@/services/devolucoes'
 import { montarPixCopiaECola } from '@/lib/pixBrCode'
 import { PixQrCode } from '@/components/PixQrCode'
 
@@ -330,25 +330,7 @@ export const ModalPagamentoPDV: React.FC<ModalPagamentoPDVProps> = ({
 
     setSalvando(true)
     try {
-      // Se houver pagamentos em Vale-troca, abate do banco
-      for (const linha of linhas) {
-        const formaLinha = formas.find((f) => f.id === linha.forma_pagamento_id)
-        const ehVale =
-          formaLinha?.codigo_tpag === '99' ||
-          formaLinha?.descricao.toLowerCase().includes('vale-troca') ||
-          formaLinha?.descricao.toLowerCase().includes('vale troca')
-
-        if (ehVale && linha.codigo_autorizacao) {
-          try {
-            await abaterSaldoValeTroca({
-              valeId: linha.codigo_autorizacao,
-              valorAbater: linha.valor,
-            })
-          } catch (errVale) {
-            console.warn('Erro ao abater vale:', errVale)
-          }
-        }
-      }
+      // O saldo do vale-troca é abatido pelo servidor ao finalizar a venda (mesma transação).
 
       const payload = linhas.map((l) => ({
         forma_pagamento_id: l.forma_pagamento_id,
