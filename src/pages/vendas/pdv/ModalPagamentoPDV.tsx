@@ -57,6 +57,8 @@ interface ModalPagamentoPDVProps {
   /** Nome e cidade do recebedor que vão dentro do QR Code PIX */
   nomeRecebedorPix?: string
   cidadeRecebedorPix?: string
+  /** Aviso no topo (ex.: terminal sem gaveta, dinheiro bloqueado) */
+  aviso?: string
   onConfirmar: (
     pagamentos: Array<{
       forma_pagamento_id: string
@@ -84,6 +86,7 @@ export const ModalPagamentoPDV: React.FC<ModalPagamentoPDVProps> = ({
   empresaId,
   nomeRecebedorPix,
   cidadeRecebedorPix,
+  aviso,
   onConfirmar,
 }) => {
   const [linhas, setLinhas] = useState<PagamentoPDVLinha[]>([])
@@ -486,6 +489,11 @@ export const ModalPagamentoPDV: React.FC<ModalPagamentoPDVProps> = ({
               ESC para voltar
             </Badge>
           </div>
+          {aviso && (
+            <p className="mt-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
+              {aviso}
+            </p>
+          )}
         </DialogHeader>
 
         {erro && (

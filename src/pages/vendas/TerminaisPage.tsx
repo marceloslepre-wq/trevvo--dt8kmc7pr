@@ -79,6 +79,7 @@ export const TerminaisPage: React.FC = () => {
   const [formContaFinanceiraId, setFormContaFinanceiraId] = useState('')
   const [formContaCofreId, setFormContaCofreId] = useState('')
   const [formAtivo, setFormAtivo] = useState(true)
+  const [formBloqueiaDinheiro, setFormBloqueiaDinheiro] = useState(false)
   const [erroForm, setErroForm] = useState<string | null>(null)
 
   const carregarDados = async () => {
@@ -132,6 +133,7 @@ export const TerminaisPage: React.FC = () => {
     // Sugere conta padrão de recebimentos da empresa como conta cofre para sangrias
     setFormContaCofreId(contaPadraoRecebimentoId || '')
     setFormAtivo(true)
+    setFormBloqueiaDinheiro(false)
     setErroForm(null)
     setModalAberto(true)
   }
@@ -142,6 +144,7 @@ export const TerminaisPage: React.FC = () => {
     setFormContaFinanceiraId(t.conta_financeira_id)
     setFormContaCofreId(t.conta_cofre_id || '')
     setFormAtivo(t.ativo)
+    setFormBloqueiaDinheiro(Boolean(t.bloqueia_dinheiro))
     setErroForm(null)
     setModalAberto(true)
   }
@@ -169,6 +172,7 @@ export const TerminaisPage: React.FC = () => {
         conta_financeira_id: formContaFinanceiraId,
         conta_cofre_id: formContaCofreId || undefined,
         ativo: formAtivo,
+        bloqueia_dinheiro: formBloqueiaDinheiro,
       })
 
       toast({
@@ -326,6 +330,11 @@ export const TerminaisPage: React.FC = () => {
                         <Monitor size={15} />
                       </div>
                       <span className="font-semibold">{t.nome}</span>
+                      {t.bloqueia_dinheiro && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                          sem gaveta
+                        </span>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell className="text-xs text-slate-600">
@@ -485,6 +494,26 @@ export const TerminaisPage: React.FC = () => {
                 Conta padrão para onde os valores retirados por sangria de caixa serão transferidos
                 (ex: Cofre Central, Conta Bancária).
               </p>
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="terminal_bloqueia_dinheiro"
+                  className="text-xs font-medium text-slate-800 cursor-pointer"
+                >
+                  Terminal sem gaveta (não recebe dinheiro)
+                </Label>
+                <p className="text-[11px] text-slate-500">
+                  A forma Dinheiro fica bloqueada neste terminal. Vendas em dinheiro usam
+                  &quot;Enviar para o caixa&quot; e são finalizadas no caixa com gaveta.
+                </p>
+              </div>
+              <Switch
+                id="terminal_bloqueia_dinheiro"
+                checked={formBloqueiaDinheiro}
+                onCheckedChange={setFormBloqueiaDinheiro}
+              />
             </div>
 
             <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200">
