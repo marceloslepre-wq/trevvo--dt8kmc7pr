@@ -590,7 +590,14 @@ routerAdd(
       const ehEntregaDomicilio = valorFreteVenda > 0
       let enderecoEntrega = null
       if (ehEntregaDomicilio) {
-        if (!clienteRec || clienteEhConsumidorFinal) {
+        // Genérico = cadastro "Consumidor Final" sem documento. NÃO usar o campo
+        // consumidor_final: é o indicador fiscal que toda pessoa física tem.
+        const clienteGenerico =
+          !clienteRec ||
+          ((clienteRec.getString('nome_razao_social') || '').trim().toLowerCase() ===
+            'consumidor final' &&
+            !(clienteRec.getString('cpf_cnpj') || '').replace(/\D/g, ''))
+        if (clienteGenerico) {
           throw new Error(
             'Venda com frete (entrega a domicílio): identifique o cliente cadastrado com endereço antes de emitir a NFC-e.',
           )

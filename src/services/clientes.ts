@@ -1,6 +1,12 @@
 import pb from '@/lib/pocketbase/client'
 import { registrarAuditoria } from './auditoria'
-import { validarCPF, validarCNPJ, validarInscricaoEstadual } from '@/lib/validacoes'
+import {
+  validarCPF,
+  validarCNPJ,
+  validarInscricaoEstadual,
+  formatarCPF,
+  formatarCNPJ,
+} from '@/lib/validacoes'
 import { obterUsuarioCacheLocal } from './usuarios'
 
 export type TipoPessoaCliente = 'Física' | 'Jurídica' | 'Estrangeiro'
@@ -292,6 +298,9 @@ export async function listarClientes(
     ]
     if (termoLimpo) {
       subConds.push(`cpf_cnpj ~ "${termoLimpo}"`)
+      // Cadastros antigos podem ter o documento gravado com pontuação (022.862.567-05)
+      if (/^\d{11}$/.test(termoLimpo)) subConds.push(`cpf_cnpj = "${formatarCPF(termoLimpo)}"`)
+      if (/^\d{14}$/.test(termoLimpo)) subConds.push(`cpf_cnpj = "${formatarCNPJ(termoLimpo)}"`)
     }
     if (/^\d+$/.test(termo)) {
       subConds.push(`codigo = ${parseInt(termo, 10)}`)
