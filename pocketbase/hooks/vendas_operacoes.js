@@ -1207,7 +1207,9 @@ routerAdd(
 
             const tRec = new Record(contasRecCol)
             tRec.set('empresa_id', empresaId)
-            tRec.set('cliente_id', clienteIdVenda || clientePadraoId)
+            // Forma com operadora (ex.: "Mercado Livre", "Shopee", "Amazon"): o título fica
+            // contra o marketplace, que é quem repassa o dinheiro; sem operadora, contra o cliente.
+            tRec.set('cliente_id', operadoraClienteId || clienteIdVenda || clientePadraoId)
             tRec.set('numero_documento', `${docNumero}-PG`)
             tRec.set('parcela', '1/1')
             tRec.set('parcela_numero', 1)

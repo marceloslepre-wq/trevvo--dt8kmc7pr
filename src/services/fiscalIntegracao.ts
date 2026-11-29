@@ -283,6 +283,8 @@ export interface EmitirNFeVendaParams {
   peso_bruto?: number
   peso_liquido?: number
   informacoes_complementares?: string
+  /** Somado às informações complementares padrão da empresa (faturamento em lote Tray). */
+  informacoes_complementares_extra?: string
   tipo_intermediador?: 'proprio' | 'terceiro'
   intermediador_id?: string
   identificador_intermediador?: string
