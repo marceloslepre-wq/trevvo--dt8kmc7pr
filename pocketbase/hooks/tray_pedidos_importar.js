@@ -648,19 +648,40 @@ routerAdd(
       }
       m = /\b([A-Z]{2}[0-9]{9,13}[A-Z]{0,2})\b/.exec(txt)
       if (m && m[1].indexOf('BR') === 0) out.rastreio = m[1]
-      // Campos de data do pedido (para descobrir onde a Tray manda o "Enviar até")
-      const chaves = Object.keys(o || {})
-      for (let i = 0; i < chaves.length; i++) {
-        const v = o[chaves[i]]
-        if (typeof v !== 'string' && typeof v !== 'number') continue
-        const sv = String(v)
-        if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(sv) || /^0000/.test(sv)) continue
-        out.campos_data.push(chaves[i] + '=' + sv.slice(0, 19))
-        if (
-          !out.enviar_ate &&
-          /(deadline|limit|limite|prazo|ship|envio|dispatch|handling|send)/i.test(chaves[i])
-        ) {
-          out.enviar_ate = sv.slice(0, 16).replace('T', ' ')
+      // Campos de data do pedido, inclusive dentro de sub-objetos (para descobrir onde a Tray
+      // manda o "Enviar até"). Também lista campos com nome de prazo/limite mesmo sem data.
+      const pilha = [{ obj: o || {}, caminho: '', nivel: 0 }]
+      let visitados = 0
+      while (pilha.length > 0 && visitados < 400) {
+        const atual = pilha.pop()
+        const chaves = Object.keys(atual.obj || {})
+        for (let i = 0; i < chaves.length; i++) {
+          visitados++
+          const k = chaves[i]
+          if (atual.nivel === 0 && /^(Customer|customer|ProductsSold|products_sold)$/.test(k)) {
+            continue
+          }
+          const v = atual.obj[k]
+          const caminho = atual.caminho ? atual.caminho + '.' + k : k
+          if (v && typeof v === 'object') {
+            if (atual.nivel < 4) pilha.push({ obj: v, caminho: caminho, nivel: atual.nivel + 1 })
+            continue
+          }
+          if (typeof v !== 'string' && typeof v !== 'number') continue
+          const sv = String(v)
+          const ehData = /^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(sv) && !/^0000/.test(sv)
+          const nomePrazo = /(deadline|limit|limite|prazo|dispatch|handling|estimat|despach)/i.test(
+            k,
+          )
+          if (!ehData && !nomePrazo) continue
+          if (out.campos_data.length < 40) out.campos_data.push(caminho + '=' + sv.slice(0, 25))
+          if (
+            ehData &&
+            !out.enviar_ate &&
+            /(deadline|limit|limite|prazo|ship|envio|dispatch|handling|send|despach)/i.test(k)
+          ) {
+            out.enviar_ate = sv.slice(0, 16).replace('T', ' ')
+          }
         }
       }
       return out
@@ -1146,7 +1167,7 @@ routerAdd(
             envio_marketplace: exp.envio,
             rastreio_marketplace: exp.rastreio,
             enviar_ate: exp.enviar_ate,
-            campos_data: exp.campos_data.slice(0, 20),
+            campos_data: exp.campos_data.slice(0, 40),
             cliente: cliente.nome,
             cliente_novo: cliente.novo,
             total: totalTray,
