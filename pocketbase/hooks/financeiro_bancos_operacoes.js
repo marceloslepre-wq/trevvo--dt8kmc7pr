@@ -438,7 +438,10 @@ routerAdd('POST', '/financeiro/bancos/transferir', (c) => {
       }
     })
 
-    return c.json(200, { success: true, ...resultado })
+    // JSVM: sem spread de objeto ({ ...resultado }) — transpila para __spreadValues e dá ReferenceError.
+    const resposta = { success: true }
+    Object.assign(resposta, resultado)
+    return c.json(200, resposta)
   } catch (err) {
     return c.json(err.status || 400, {
       message: err.message || 'Erro ao processar transferência entre contas.',
@@ -833,7 +836,10 @@ routerAdd('POST', '/financeiro/bancos/avulso', (c) => {
       }
     })
 
-    return c.json(200, { success: true, ...resultado })
+    // JSVM: sem spread de objeto ({ ...resultado }) — transpila para __spreadValues e dá ReferenceError.
+    const resposta = { success: true }
+    Object.assign(resposta, resultado)
+    return c.json(200, resposta)
   } catch (err) {
     return c.json(err.status || 400, {
       message: err.message || 'Erro ao processar lançamento avulso.',
@@ -2239,348 +2245,91 @@ routerAdd('POST', '/financeiro/bancos/desconciliar', (c) => {
   }
 
   const { linha_id } = body
-  if (!linha_id) return c.json(400, { message: 'linha_id é obrigatória.' })
+  if (!linha_id) {
+    return c.json(400, { message: 'linha_id é obrigatório.' })
+  }
 
   try {
     $app.runInTransaction((txApp) => {
       const linha = txApp.findRecordById('extratos_linhas', linha_id)
       if (!linha || !linha.get('ativo')) {
-        throw new BadRequestError('Linha de extrato não encontrada.')
+        throw new BadRequestError('Linha de extrato não encontrada ou inativa.')
       }
+
       const linhaEmpresaId = linha.getString('empresa_id') || linha.get('empresa_id')
       exigirEmpresaDoUsuario(authRecord, linhaEmpresaId)
 
-      let movs = []
+      // Guarda os movimentos vinculados ANTES de limpar o vínculo
+      let movIdsVinculados = []
       try {
-        const raw = linha.get('movimentos_ids')
-        movs = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw || []
+        movIdsVinculados = JSON.parse(linha.get('movimentos_ids') || '[]') || []
       } catch (_) {
-        movs = []
-      }
-
-      for (let i = 0; i < movs.length; i++) {
-        try {
-          const m = txApp.findRecordById('movimentacoes_financeiras', movs[i])
-          if (m && m.get('ativo')) {
-            m.set('conciliado', false)
-            m.set('data_conciliacao', null)
-            txApp.save(m)
-          }
-        } catch (_) {}
+        movIdsVinculados = []
       }
 
       linha.set('situacao', 'Pendente')
       linha.set('movimentos_ids', JSON.stringify([]))
       txApp.save(linha)
+
+      if (Array.isArray(movIdsVinculados) && movIdsVinculados.length > 0) {
+        for (let j = 0; j < movIdsVinculados.length; j++) {
+          try {
+            const m = txApp.findRecordById('movimentacoes_financeiras', movIdsVinculados[j])
+            if (m && m.get('ativo')) {
+              m.set('conciliado', false)
+              m.set('data_conciliacao', '')
+              txApp.save(m)
+            }
+          } catch (_) {}
+        }
+      }
     })
 
-    return c.json(200, { success: true, message: 'Desconciliado com sucesso.' })
+    return c.json(200, { success: true, message: 'Linha desconciliada com sucesso.' })
   } catch (err) {
     return c.json(err.status || 400, {
-      message: err.message || 'Erro ao desconciliar.',
+      message: err.message || 'Erro ao desconciliar linha.',
     })
   }
 })
 
-// 7. ALTERNAR IGNORAR LINHA OFX
-routerAdd('POST', '/financeiro/bancos/alternar-ignorar-ofx', (c) => {
-  const authRecord = c.auth || c.get('authRecord')
-  if (!authRecord) {
-    return c.json(401, { message: 'Não autenticado.' })
-  }
-
-  // Funções de tenancy copiadas localmente dentro do callback (evita require(`${__hooks}/tenancy.js`) que causa Invalid module no JSVM)
-  function assinanteDoUsuario(auth) {
-    if (!auth) {
-      throw new BadRequestError('Autenticação necessária para identificar o assinante.')
+// POST /financeiro/bancos/alternar-ignorar-ofx
+// Marca/desmarca uma linha de extrato como Ignorada (ex: estornos pontuais de teste do banco).
+routerAdd(
+  'POST',
+  '/financeiro/bancos/alternar-ignorar-ofx',
+  (c) => {
+    const authRecord = c.auth()
+    if (!authRecord) {
+      return c.json(401, { message: 'Autenticação necessária.' })
     }
 
-    let usuarioRec = null
-    try {
-      const uRecs = $app.findRecordsByFilter(
-        'usuarios',
-        "auth_user_id = '" + auth.id + "' || id = '" + auth.id + "'",
-        '-created',
-        1,
-        0,
-      )
-      if (uRecs && uRecs.length > 0) {
-        usuarioRec = uRecs[0]
-      }
-    } catch (_) {}
-
-    if (!usuarioRec && auth.getString && auth.getString('email')) {
+    const dados = (() => {
       try {
-        const uRecs = $app.findRecordsByFilter(
-          'usuarios',
-          "email = '" + auth.getString('email') + "'",
-          '-created',
-          1,
-          0,
-        )
-        if (uRecs && uRecs.length > 0) {
-          usuarioRec = uRecs[0]
-        }
-      } catch (_) {}
-    }
-
-    if (!usuarioRec) {
-      throw new BadRequestError('Registro de usuário ERP não encontrado.')
-    }
-
-    let assinanteId = usuarioRec.getString('assinante_id')
-    if (!assinanteId) {
-      throw new BadRequestError('Usuário não possui vínculo com nenhum assinante cadastrado.')
-    }
-
-    function obterAssinanteImpersonadoLocal(userId, appInstance) {
-      const app = appInstance || $app
-      if (!userId) return null
-      try {
-        if (!app.hasTable('master_impersonacoes')) return null
-        const recs = app.findRecordsByFilter(
-          'master_impersonacoes',
-          "user_id = '" + userId + "'",
-          '-created',
-          1,
-          0,
-        )
-        if (recs && recs.length > 0) {
-          return recs[0].getString('assinante_id') || null
-        }
-      } catch (_) {}
-      return null
-    }
-
-    function checarSeMasterLocal(authRec, appInstance) {
-      const app = appInstance || $app
-      if (!authRec || !authRec.id) return false
-      try {
-        const userRec = app.findRecordById('_pb_users_auth_', authRec.id)
-        return !!(userRec && userRec.getString('tipo') === 'master')
+        return c.requestInfo().body
       } catch (_) {
-        return false
+        return {}
       }
+    })()
+
+    const linhaId = String(dados.linha_id || '')
+    const ignorar = !!dados.ignorar
+    if (!linhaId) {
+      return c.json(400, { message: 'linha_id é obrigatório.' })
     }
 
-    function validarLicencaAtivaOuBloquearLocal(assinanteRec, authRecord) {
-      if (!assinanteRec) return
-
-      // Assinante de origem NUNCA é bloqueado
-      if (
-        assinanteRec.getBool('origem') ||
-        assinanteRec.getString('numero_licenca') === 'HH-RFR8HF'
-      ) {
-        return
-      }
-
-      // O master NUNCA é bloqueado
-      if (authRecord && checarSeMasterLocal(authRecord)) {
-        return
-      }
-
-      const status = assinanteRec.getString('status')
-      if (status === 'Pausada' || status === 'Expirada' || status === 'Cancelada') {
-        throw new ForbiddenError('Licença pausada ou vencida. Fale com o suporte.')
-      }
-    }
-
-    if (eMaster(auth)) {
-      try {
-        const impersonadoId = obterAssinanteImpersonadoLocal(auth.id, $app)
-        if (impersonadoId) {
-          assinanteId = impersonadoId
-        }
-      } catch (_) {}
-    }
-
-    const assinante = $app.findRecordById('assinantes', assinanteId)
-    if (!assinante) {
-      throw new BadRequestError('Assinante não encontrado.')
-    }
-
-    try {
-      validarLicencaAtivaOuBloquearLocal(assinante, auth)
-    } catch (errBloq) {
-      throw errBloq
-    }
-
-    return assinante
-  }
-
-  function eMaster(auth) {
-    if (!auth) return false
-    try {
-      const userRec = $app.findRecordById('_pb_users_auth_', auth.id)
-      return !!(userRec && userRec.getString('tipo') === 'master')
-    } catch (_) {
-      return false
-    }
-  }
-
-  function empresasDoUsuario(auth) {
-    if (!auth) return []
-
-    let usuarioRec = null
-    try {
-      const uRecs = $app.findRecordsByFilter(
-        'usuarios',
-        "auth_user_id = '" + auth.id + "' || id = '" + auth.id + "'",
-        '-created',
-        1,
-        0,
-      )
-      if (uRecs && uRecs.length > 0) {
-        usuarioRec = uRecs[0]
-      }
-    } catch (_) {}
-
-    if (!usuarioRec && auth.getString && auth.getString('email')) {
-      try {
-        const uRecs = $app.findRecordsByFilter(
-          'usuarios',
-          "email = '" + auth.getString('email') + "'",
-          '-created',
-          1,
-          0,
-        )
-        if (uRecs && uRecs.length > 0) {
-          usuarioRec = uRecs[0]
-        }
-      } catch (_) {}
-    }
-
-    if (!usuarioRec) return []
-
-    let assinanteId = usuarioRec.getString('assinante_id')
-    if (!assinanteId) return []
-
-    function obterAssinanteImpersonadoLocal(userId, appInstance) {
-      const app = appInstance || $app
-      if (!userId) return null
-      try {
-        if (!app.hasTable('master_impersonacoes')) return null
-        const recs = app.findRecordsByFilter(
-          'master_impersonacoes',
-          "user_id = '" + userId + "'",
-          '-created',
-          1,
-          0,
-        )
-        if (recs && recs.length > 0) {
-          return recs[0].getString('assinante_id') || null
-        }
-      } catch (_) {}
-      return null
-    }
-
-    const ehMasterUser = eMaster(auth)
-    if (ehMasterUser) {
-      try {
-        const impersonadoId = obterAssinanteImpersonadoLocal(auth.id, $app)
-        if (impersonadoId) {
-          assinanteId = impersonadoId
-        }
-      } catch (_) {}
-    }
-
-    let isAdmin = false
-    const perfilId = usuarioRec.getString('perfil_id')
-    if (perfilId) {
-      try {
-        const perfilRec = $app.findRecordById('perfis_acesso', perfilId)
-        if (perfilRec && perfilRec.getBool('ativo') && perfilRec.getBool('administrador')) {
-          isAdmin = true
-        }
-      } catch (_) {}
-    }
-
-    if (isAdmin || ehMasterUser) {
-      try {
-        const empresas = $app.findRecordsByFilter(
-          'empresas',
-          "assinante_id = '" + assinanteId + "' && ativo = true",
-          'codigo',
-          500,
-          0,
-        )
-        return empresas
-      } catch (_) {
-        return []
-      }
-    }
-
-    const permitidosIds = new Set()
-    const padraoId = usuarioRec.getString('empresa_padrao_id')
-    if (padraoId) permitidosIds.add(padraoId)
-
-    try {
-      const vinculos = $app.findRecordsByFilter(
-        'usuarios_empresas',
-        "usuario_id = '" + usuarioRec.id + "' && ativo = true",
-        '',
-        500,
-        0,
-      )
-      for (let i = 0; i < vinculos.length; i++) {
-        const eId = vinculos[i].getString('empresa_id')
-        if (eId) permitidosIds.add(eId)
-      }
-    } catch (_) {}
-
-    const empresas = []
-    permitidosIds.forEach((eId) => {
-      try {
-        const emp = $app.findRecordById('empresas', eId)
-        if (emp && emp.getBool('ativo') && emp.getString('assinante_id') === assinanteId) {
-          empresas.push(emp)
-        }
-      } catch (_) {}
-    })
-
-    empresas.sort((a, b) => (a.getInt('codigo') || 0) - (b.getInt('codigo') || 0))
-    return empresas
-  }
-
-  function exigirEmpresaDoUsuario(auth, empresaId) {
-    if (!empresaId) {
-      throw new BadRequestError('ID da empresa é obrigatório.')
-    }
-    const permitidas = empresasDoUsuario(auth)
-    const encontrada = permitidas.find((e) => e.id === empresaId)
-    if (!encontrada) {
-      throw new ForbiddenError('Acesso negado à empresa especificada para este usuário/assinante.')
-    }
-    return encontrada
-  }
-
-  let body = {}
-  try {
-    const reqInfo = c.requestInfo()
-    body = (reqInfo && reqInfo.body) || {}
-  } catch (_e) {
-    body = {}
-  }
-
-  const { linha_id, ignorar } = body
-  if (!linha_id) return c.json(400, { message: 'linha_id é obrigatória.' })
-
-  try {
-    const linha = $app.findRecordById('extratos_linhas', linha_id)
-    if (!linha || !linha.get('ativo')) {
-      throw new BadRequestError('Linha de extrato não encontrada.')
-    }
+    const app = $app
+    const linha = app.findRecordById('extratos_linhas', linhaId)
     const linhaEmpresaId = linha.getString('empresa_id') || linha.get('empresa_id')
     exigirEmpresaDoUsuario(authRecord, linhaEmpresaId)
 
-    const novaSituacao = ignorar ? 'Ignorada' : 'Pendente'
-    linha.set('situacao', novaSituacao)
-    $app.save(linha)
+    linha.set('situacao', ignorar ? 'Ignorada' : 'Pendente')
+    app.save(linha)
 
-    return c.json(200, { success: true, situacao: novaSituacao })
-  } catch (err) {
-    return c.json(err.status || 400, {
-      message: err.message || 'Erro ao alterar situação da linha.',
+    return c.json(200, {
+      success: true,
+      message: ignorar ? 'Linha marcada como ignorada.' : 'Linha desmarcada com sucesso.',
     })
-  }
-})
+  },
+  $apis.requireAuth($app),
+)
