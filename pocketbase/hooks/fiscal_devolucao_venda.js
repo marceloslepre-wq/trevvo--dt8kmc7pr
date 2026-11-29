@@ -627,9 +627,24 @@ routerAdd(
       } catch (_) {}
     }
 
+    // Nome/CPF digitados para consumidor não identificado ficam gravados na devolução, para o
+    // "Tentar de novo" (que não manda esses dados) reaproveitar.
+    if (clienteCpfInput || clienteNomeInput) {
+      try {
+        if (clienteCpfInput) devolucaoRec.set('cpf_cnpj_consumidor', clienteCpfInput)
+        if (clienteNomeInput) devolucaoRec.set('nome_consumidor', clienteNomeInput.slice(0, 120))
+        $app.save(devolucaoRec)
+      } catch (_) {}
+    }
+    const cpfGravadoDev = (devolucaoRec.getString('cpf_cnpj_consumidor') || '').replace(/\D/g, '')
+    const nomeGravadoDev = (devolucaoRec.getString('nome_consumidor') || '').trim()
+    const docClienteCad = cliente ? (cliente.getString('cpf_cnpj') || '').replace(/\D/g, '') : ''
+    const clienteCadIdentificado = docClienteCad.length === 11 || docClienteCad.length === 14
+
     let nomeCliente =
       clienteNomeInput ||
-      (cliente
+      nomeGravadoDev ||
+      (cliente && clienteCadIdentificado
         ? cliente.getString('nome_razao_social') || cliente.getString('nome_fantasia')
         : '') ||
       docOrig.getString('destinatario_nome') ||
@@ -637,6 +652,7 @@ routerAdd(
 
     let cpfCnpjCliente =
       clienteCpfInput ||
+      cpfGravadoDev ||
       (cliente ? (cliente.getString('cpf_cnpj') || '').replace(/\D/g, '') : '') ||
       (vendaOrig.getString('cpf_cnpj_consumidor') || '').replace(/\D/g, '') ||
       (docOrig.getString('destinatario_cpf_cnpj') || '').replace(/\D/g, '') ||
