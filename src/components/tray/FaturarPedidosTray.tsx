@@ -148,24 +148,22 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
     setCarregando(true)
     try {
       const [recs, cfgs, fps, ints] = await Promise.all([
-        pb
-          .collection('vendas')
-          .getFullList<
-            PedidoFat & {
-              expand?: { cliente_id?: { nome_razao_social?: string; cpf_cnpj?: string } }
-            }
-          >({
-            filter:
-              `empresa_id = '${empresaId}' && origem_externa = 'tray' && ativo = true && ` +
-              `(status = 'Pedido em aberto' || (status = 'Finalizada' && ` +
-              `documento_fiscal_status != 'Autorizada' && documento_fiscal_status != 'Cancelada'))`,
-            fields:
-              'id,numero,status,valor_total,canal_externo,pedido_externo_id,pedido_marketplace,envio_marketplace,rastreio_marketplace,enviar_ate,documento_fiscal_status,data_emissao,expand.cliente_id.nome_razao_social,expand.cliente_id.cpf_cnpj',
-            expand: 'cliente_id',
-            sort: 'enviar_ate,numero',
-            batch: 500,
-            requestKey: null,
-          }),
+        pb.collection('vendas').getFullList<
+          PedidoFat & {
+            expand?: { cliente_id?: { nome_razao_social?: string; cpf_cnpj?: string } }
+          }
+        >({
+          filter:
+            `empresa_id = '${empresaId}' && origem_externa = 'tray' && ativo = true && ` +
+            `(status = 'Pedido em aberto' || (status = 'Finalizada' && ` +
+            `documento_fiscal_status != 'Autorizada' && documento_fiscal_status != 'Cancelada'))`,
+          fields:
+            'id,numero,status,valor_total,canal_externo,pedido_externo_id,pedido_marketplace,envio_marketplace,rastreio_marketplace,enviar_ate,documento_fiscal_status,data_emissao,expand.cliente_id.nome_razao_social,expand.cliente_id.cpf_cnpj',
+          expand: 'cliente_id',
+          sort: 'enviar_ate,numero',
+          batch: 500,
+          requestKey: null,
+        }),
         pb.collection('tray_canais_faturamento').getFullList<ConfigCanal>({
           filter: `empresa_id = '${empresaId}'`,
           requestKey: null,
