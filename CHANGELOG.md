@@ -2,6 +2,13 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-11-29 — Deploy-only: reimplante do backend com a cadeia de migrations até 0160
+
+- Rodada **deploy-only**: nenhum arquivo de código foi alterado; hooks, telas, migrations e serviços não foram tocados (`fiscal_documentos_operacoes.js`, `fiscal_nfe_operacoes.js` e `fiscal_nfce_emitir.js` permanecem intocados, conforme PROJETO_ERP.md).
+- Objetivo: reimplantar o backend PocketBase com o código atual do repositório, recarregando todas as rotas dos hooks.
+- Estado verificado antes do deploy: cadeia completa de migrations até `0160_pdv_vendas_pendentes.js` constando como `applied` — nenhuma pendente, nenhuma falha; próxima livre: 0161.
+- Verificação (pós-deploy): `list_migrations` sem pendentes/falhas, `list_backend_functions` com todos os hooks registrados e `list_logs` (hooks) sem erro de inicialização/boot.
+
 ## 2026-11-27 — Deploy-only: reimplante do backend com a cadeia de migrations até 0158
 
 - Rodada **deploy-only**: nenhum arquivo de código foi alterado; hooks, telas, migrations e serviços não foram tocados (`fiscal_documentos_operacoes.js`, `fiscal_nfe_operacoes.js` e `fiscal_nfce_emitir.js` permanecem intocados, conforme PROJETO_ERP.md).
