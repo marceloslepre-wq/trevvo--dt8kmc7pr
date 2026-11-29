@@ -10,6 +10,8 @@ export interface PdvTerminal {
   nome: string
   conta_financeira_id: string
   conta_cofre_id?: string
+  /** Terminal sem gaveta: não aceita pagamento em dinheiro (a venda vai para o caixa) */
+  bloqueia_dinheiro?: boolean
   ativo: boolean
   created_by?: string
   updated_by?: string
@@ -100,6 +102,7 @@ export async function salvarTerminal(
     nome: dados.nome.trim(),
     conta_financeira_id: dados.conta_financeira_id,
     conta_cofre_id: dados.conta_cofre_id || null,
+    bloqueia_dinheiro: Boolean(dados.bloqueia_dinheiro),
     ativo: dados.ativo !== undefined ? dados.ativo : true,
     updated_by: pb.authStore.record?.id || null,
   }
