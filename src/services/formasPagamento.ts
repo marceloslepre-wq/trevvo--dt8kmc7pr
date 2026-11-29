@@ -2,6 +2,7 @@ import pb from '@/lib/pocketbase/client'
 import { registrarAuditoria } from '@/services/auditoria'
 import type { ContaFinanceira } from '@/services/contasFinanceiras'
 import type { Cliente } from '@/services/clientes'
+import { obterUsuarioCacheLocal } from '@/services/usuarios'
 
 export type TipoFormaPagamento =
   | 'Dinheiro'
@@ -24,6 +25,7 @@ export interface FormaPagamento {
   conta_financeira_padrao_id?: string
   operadora_cliente_id?: string
   parcelado_pela_operadora?: boolean
+  assinante_id?: string
   ativo: boolean
   created_by?: string
   updated_by?: string
@@ -169,6 +171,14 @@ export async function salvarFormaPagamento(
     })
   } else {
     payload.created_by = pb.authStore.record?.id || null
+    // A regra de criação exige assinante_id = @request.auth.assinante_id (etapa 9);
+    // sem ele o PocketBase devolve 400 "Failed to create record".
+    const auth = pb.authStore.record as { assinante_id?: string } | null
+    payload.assinante_id =
+      dados.assinante_id ||
+      auth?.assinante_id ||
+      obterUsuarioCacheLocal(pb.authStore.record?.id)?.assinante_id ||
+      null
     salva = await pb.collection('formas_pagamento').create<FormaPagamento>(payload)
 
     await registrarAuditoria({
