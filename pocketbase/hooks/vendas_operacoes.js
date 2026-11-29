@@ -775,9 +775,14 @@ routerAdd(
               Boolean(pgInput.condicao_pagamento_id) ||
               Boolean(venda.getString('condicao_pagamento_id')))
 
+          // Forma "Outros" com operadora (marketplace: Mercado Livre, Shopee, Amazon) nunca é
+          // à vista, mesmo com tPag 17/18 (PIX/carteira digital): o dinheiro vem no repasse e
+          // a conta a receber fica aberta contra o marketplace (branch D).
+          const ehMarketplace = tipoForma === 'Outros' && Boolean(operadoraClienteId)
           const ehAVista =
             !ehCrediario &&
             !ehCartao &&
+            !ehMarketplace &&
             (ehDinheiroAvista ||
               tipoForma === 'PIX' ||
               tipoForma === 'Transferência bancária' ||
