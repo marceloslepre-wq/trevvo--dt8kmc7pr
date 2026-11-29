@@ -352,6 +352,9 @@ export const FormasPagamentoPage: React.FC = () => {
   }
 
   const ehCartao = editando?.tipo === 'Cartão de crédito' || editando?.tipo === 'Cartão de débito'
+  // Marketplaces (Mercado Livre, Shopee, Amazon) usam o tipo "Outros" com a operadora = o
+  // marketplace, para a conta a receber do faturamento em lote ficar contra quem repassa.
+  const mostraOperadora = ehCartao || editando?.tipo === 'Outros'
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -751,8 +754,8 @@ export const FormasPagamentoPage: React.FC = () => {
                 </p>
               </div>
 
-              {/* CAMPOS EXCLUSIVOS DE CARTÃO: OPERADORA E FAIXAS DE TAXA */}
-              {ehCartao && (
+              {/* OPERADORA E FAIXAS DE TAXA: cartões e "Outros" (marketplaces) */}
+              {mostraOperadora && (
                 <div className="pt-3 border-t border-slate-200 space-y-4 bg-slate-50/80 -mx-6 px-6 py-4 rounded-lg">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
