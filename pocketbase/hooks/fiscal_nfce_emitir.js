@@ -582,6 +582,62 @@ routerAdd(
           clienteRec.getString('nome_razao_social') || clienteRec.getString('nome') || 'Consumidor'
       }
 
+      // Entrega a domicílio: frete cobrado na venda do PDV. A NFC-e sai com presença 4
+      // (entrega a domicílio), frete por conta do emitente (modFrete 0), frete rateado nos
+      // itens (entra na base do ICMS, PIS/COFINS e IBS/CBS, como na NF-e) e o destinatário
+      // com o ENDEREÇO DO CLIENTE (endereço de entrega do cadastro, se houver).
+      const valorFreteVenda = round2(venda.getFloat('valor_frete') || 0)
+      const ehEntregaDomicilio = valorFreteVenda > 0
+      let enderecoEntrega = null
+      if (ehEntregaDomicilio) {
+        if (!clienteRec || clienteEhConsumidorFinal) {
+          throw new Error(
+            'Venda com frete (entrega a domicílio): identifique o cliente cadastrado com endereço antes de emitir a NFC-e.',
+          )
+        }
+        const usaEntrega = Boolean((clienteRec.getString('entrega_logradouro') || '').trim())
+        const pre = usaEntrega ? 'entrega_' : ''
+        enderecoEntrega = {
+          logradouro: (clienteRec.getString(pre + 'logradouro') || '').trim(),
+          numero: (clienteRec.getString(pre + 'numero') || '').trim() || 'S/N',
+          complemento: (clienteRec.getString(pre + 'complemento') || '').trim(),
+          bairro: (clienteRec.getString(pre + 'bairro') || '').trim(),
+          municipio: (clienteRec.getString(pre + 'municipio') || '').trim(),
+          ibge: (clienteRec.getString(pre + 'codigo_municipio_ibge') || '').replace(/\D/g, ''),
+          uf: (clienteRec.getString(pre + 'uf') || '').trim().toUpperCase(),
+          cep: (clienteRec.getString(pre + 'cep') || '').replace(/\D/g, ''),
+        }
+        const faltando = []
+        if (!enderecoEntrega.logradouro) faltando.push('logradouro')
+        if (!enderecoEntrega.bairro) faltando.push('bairro')
+        if (!enderecoEntrega.municipio) faltando.push('município')
+        if (enderecoEntrega.ibge.length !== 7) faltando.push('código IBGE do município')
+        if (!enderecoEntrega.uf) faltando.push('UF')
+        if (faltando.length > 0) {
+          throw new Error(
+            'Venda com frete (entrega a domicílio): complete o endereço do cliente (' +
+              faltando.join(', ') +
+              ') no cadastro antes de emitir a NFC-e.',
+          )
+        }
+        if (enderecoEntrega.uf !== ufEmitente) {
+          throw new Error(
+            'NFC-e é só para entrega no mesmo estado. Para entregar em outra UF, faça um Pedido com NF-e.',
+          )
+        }
+        if (!temDestinatario || !destinatarioCpfCnpj) {
+          temDestinatario = true
+          destinatarioCpfCnpj = (clienteRec.getString('cpf_cnpj') || '').replace(/\D/g, '')
+        }
+        destinatarioNome =
+          clienteRec.getString('nome_razao_social') || clienteRec.getString('nome') || 'Consumidor'
+        if (destinatarioCpfCnpj.length !== 11 && destinatarioCpfCnpj.length !== 14) {
+          throw new Error(
+            'Venda com frete (entrega a domicílio): o cliente precisa ter CPF ou CNPJ no cadastro.',
+          )
+        }
+      }
+
       const ehOperacaoInterna = true // NFC-e de PDV: sempre operação interna
       const cenarioRegra = 'VENDA_INTERNA_CONSUMIDOR'
 
@@ -614,7 +670,19 @@ routerAdd(
       let totValorIbs = 0
       let totValorCbs = 0
       let totValorTotal = 0
+      let totValorFrete = 0
       let cfopPrimeiroItem = ''
+      // Base do rateio do frete: valor líquido de cada item
+      let somaRateioFrete = 0
+      for (let iR = 0; iR < itensOrigem.length; iR++) {
+        const itR = itensOrigem[iR]
+        somaRateioFrete = round2(
+          somaRateioFrete +
+            round2((itR.getFloat('quantidade') || 0) * (itR.getFloat('preco_unitario') || 0)) -
+            (itR.getFloat('desconto_valor') || 0) +
+            (itR.getFloat('acrescimo_valor') || 0),
+        )
+      }
 
       for (let idx = 0; idx < itensOrigem.length; idx++) {
         const itRec = itensOrigem[idx]
@@ -645,7 +713,17 @@ routerAdd(
         const descontoItem = round2(
           (itRec.getFloat('desconto_valor') || 0) - (itRec.getFloat('acrescimo_valor') || 0),
         )
-        const valorTotalItem = round2(valorBruto - descontoItem)
+        const valorLiquidoItem = round2(valorBruto - descontoItem)
+        let freteItem = 0
+        if (valorFreteVenda > 0) {
+          if (idx === itensOrigem.length - 1) {
+            freteItem = round2(valorFreteVenda - totValorFrete)
+          } else if (somaRateioFrete > 0) {
+            freteItem = round2(valorFreteVenda * (valorLiquidoItem / somaRateioFrete))
+          }
+          totValorFrete = round2(totValorFrete + freteItem)
+        }
+        const valorTotalItem = round2(valorLiquidoItem + freteItem)
         const valorBaseInicial = valorTotalItem
 
         const ncm = (
@@ -805,6 +883,7 @@ routerAdd(
           valor_unitario_tributavel: valorUnitario,
           valor_bruto: valorBruto,
           valor_desconto: descontoItem,
+          valor_frete: freteItem > 0 ? freteItem : undefined,
           icms_origem: origemMercadoria,
           icms_situacao_tributaria: situacaoIcms,
         }
@@ -866,7 +945,7 @@ routerAdd(
           valor_unitario: valorUnitario,
           valor_bruto: valorBruto,
           valor_desconto: descontoItem,
-          valor_frete: 0,
+          valor_frete: freteItem,
           valor_outras: 0,
           valor_total: valorTotalItem,
           origem: origemMercadoria,
@@ -936,8 +1015,8 @@ routerAdd(
         tipo_documento: 1,
         finalidade_emissao: 1,
         consumidor_final: 1,
-        presenca_comprador: '1',
-        modalidade_frete: 9,
+        presenca_comprador: ehEntregaDomicilio ? '4' : '1',
+        modalidade_frete: ehEntregaDomicilio ? 0 : 9,
         local_destino: 1,
         cnpj_emitente: cnpjEmitenteLimpo,
         nome_emitente: truncar60(
@@ -952,16 +1031,40 @@ routerAdd(
             )
           : undefined,
         uf_destinatario: temDestinatario ? destinatarioUf : undefined,
-        codigo_municipio_destinatario: temDestinatario ? ibgeEmitente : undefined,
-        logradouro_destinatario: temDestinatario
-          ? empresa.getString('logradouro') || 'S/N'
-          : undefined,
-        numero_destinatario: temDestinatario ? empresa.getString('numero') || 'S/N' : undefined,
-        bairro_destinatario: temDestinatario ? empresa.getString('bairro') || 'Centro' : undefined,
-        municipio_destinatario: temDestinatario ? empresa.getString('municipio') || '' : undefined,
-        cep_destinatario: temDestinatario
-          ? (empresa.getString('cep') || '').replace(/\D/g, '')
-          : undefined,
+        codigo_municipio_destinatario: !temDestinatario
+          ? undefined
+          : enderecoEntrega
+            ? enderecoEntrega.ibge
+            : ibgeEmitente,
+        logradouro_destinatario: !temDestinatario
+          ? undefined
+          : enderecoEntrega
+            ? enderecoEntrega.logradouro
+            : empresa.getString('logradouro') || 'S/N',
+        numero_destinatario: !temDestinatario
+          ? undefined
+          : enderecoEntrega
+            ? enderecoEntrega.numero
+            : empresa.getString('numero') || 'S/N',
+        complemento_destinatario:
+          enderecoEntrega && enderecoEntrega.complemento
+            ? truncar60(enderecoEntrega.complemento)
+            : undefined,
+        bairro_destinatario: !temDestinatario
+          ? undefined
+          : enderecoEntrega
+            ? enderecoEntrega.bairro
+            : empresa.getString('bairro') || 'Centro',
+        municipio_destinatario: !temDestinatario
+          ? undefined
+          : enderecoEntrega
+            ? enderecoEntrega.municipio
+            : empresa.getString('municipio') || '',
+        cep_destinatario: !temDestinatario
+          ? undefined
+          : enderecoEntrega
+            ? enderecoEntrega.cep || undefined
+            : (empresa.getString('cep') || '').replace(/\D/g, ''),
         items: itensFocus,
         formas_pagamento: formasPagamentoFocus,
         informacoes_adicionais_contribuinte: infoComplPadrao || undefined,
@@ -1027,11 +1130,11 @@ routerAdd(
       docRec.set('destinatario_nome', temDestinatario ? truncar60(destinatarioNome) : '')
       docRec.set('destinatario_cpf_cnpj', temDestinatario ? destinatarioCpfCnpj : '')
       docRec.set('destinatario_uf', temDestinatario ? destinatarioUf : '')
-      docRec.set('presenca_comprador', '1')
+      docRec.set('presenca_comprador', ehEntregaDomicilio ? '4' : '1')
       docRec.set('valor_produtos', round2(totValorProdutos))
       docRec.set('valor_desconto', round2(totValorDesconto))
       docRec.set('valor_seguro', 0)
-      docRec.set('valor_frete', 0)
+      docRec.set('valor_frete', round2(totValorFrete))
       docRec.set('valor_outras_despesas', 0)
       docRec.set('base_icms', round2(totBaseIcms))
       docRec.set('valor_icms', round2(totValorIcms))
