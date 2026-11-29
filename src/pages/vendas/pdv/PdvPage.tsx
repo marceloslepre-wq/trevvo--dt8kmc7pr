@@ -1183,15 +1183,16 @@ export const PdvPage: React.FC = () => {
   // Venda com frete = entrega a domicílio: a NFC-e exige cliente identificado com endereço
   function problemaClienteEntrega(): string | null {
     const c = cliente
+    // Genérico = sem cliente ou o cadastro "Consumidor Final" sem documento (mesma regra da
+    // NFC-e). O campo consumidor_final NÃO serve: é o indicador fiscal de toda pessoa física.
     const ehGenerico =
       !c ||
-      c.consumidor_final ||
-      c.id === (configVendas?.cliente_padrao_id || '') ||
-      (c.nome_razao_social || '').trim().toLowerCase() === 'consumidor final'
+      ((c.nome_razao_social || '').trim().toLowerCase() === 'consumidor final' &&
+        !(c.cpf_cnpj || '').replace(/\D/g, ''))
     if (ehGenerico) {
       return 'Venda com frete (entrega): identifique o cliente (F3) com cadastro e endereço.'
     }
-    const doc = (c.cpf_cnpj || '').replace(/\D/g, '')
+    const doc = (cpfCnpjCupom || c.cpf_cnpj || '').replace(/\D/g, '')
     if (doc.length !== 11 && doc.length !== 14) {
       return 'Venda com frete (entrega): o cliente precisa ter CPF ou CNPJ no cadastro.'
     }
