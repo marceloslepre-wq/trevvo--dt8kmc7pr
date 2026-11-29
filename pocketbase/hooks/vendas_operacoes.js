@@ -662,6 +662,41 @@ routerAdd(
             somaDinheiro += valorPg
           }
 
+          // Vale-troca: o saldo é abatido AQUI, dentro da mesma transação da venda. Se a venda
+          // falhar, o abatimento é desfeito junto e o vale continua disponível. (Antes o PDV
+          // abatia o vale no navegador antes de finalizar e, se a venda dava erro, o vale ficava
+          // "Usado" sem a venda existir.)
+          const descFormaLowerVale = descForma.toLowerCase()
+          const ehValeTroca =
+            descFormaLowerVale.includes('vale-troca') ||
+            descFormaLowerVale.includes('vale troca') ||
+            (codTpag === '99' && descFormaLowerVale.includes('vale'))
+          const valeIdPg = String(pg.codigo_autorizacao || '').trim()
+          if (ehValeTroca && valeIdPg) {
+            let valeRec = null
+            try {
+              valeRec = txApp.findRecordById('vales_troca', valeIdPg)
+            } catch (_) {}
+            if (!valeRec) {
+              throw new Error(`Pagamento ${p + 1}: vale-troca não encontrado.`)
+            }
+            if (valeRec.getString('status') !== 'Ativo') {
+              throw new Error(
+                `Pagamento ${p + 1}: vale-troca ${valeRec.getString('codigo')} está "${valeRec.getString('status')}".`,
+              )
+            }
+            const saldoVale = Number(valeRec.getFloat('saldo')) || 0
+            if (valorPg > saldoVale + 0.009) {
+              throw new Error(
+                `Pagamento ${p + 1}: saldo do vale-troca insuficiente (saldo R$ ${saldoVale.toFixed(2)}, usado R$ ${valorPg.toFixed(2)}).`,
+              )
+            }
+            const novoSaldoVale = Math.max(0, Math.round((saldoVale - valorPg) * 100) / 100)
+            valeRec.set('saldo', novoSaldoVale)
+            valeRec.set('status', novoSaldoVale <= 0.009 ? 'Usado' : 'Ativo')
+            txApp.save(valeRec)
+          }
+
           pagamentosProcessados.push({
             input: pg,
             forma: formaRec,
@@ -1638,6 +1673,44 @@ routerAdd(
               pagamentosComBaixaPosterior,
             )}`,
           )
+        }
+
+        // 2b. Venda finalizada paga com vale-troca: devolve o valor ao saldo do vale.
+        if (statusAtual === 'Finalizada') {
+          let pagsVale = []
+          try {
+            pagsVale = txApp.findRecordsByFilter(
+              'vendas_pagamentos',
+              `venda_id = '${vendaId}' && codigo_autorizacao != '' && ativo = true`,
+            )
+          } catch (_) {}
+          for (let pv = 0; pv < pagsVale.length; pv++) {
+            const pgV = pagsVale[pv]
+            let formaV = null
+            try {
+              formaV = txApp.findRecordById('formas_pagamento', pgV.getString('forma_pagamento_id'))
+            } catch (_) {}
+            const descV = formaV ? (formaV.getString('descricao') || '').toLowerCase() : ''
+            const tpagV = formaV ? formaV.getString('codigo_tpag') || '' : ''
+            const ehValeV =
+              descV.includes('vale-troca') ||
+              descV.includes('vale troca') ||
+              (tpagV === '99' && descV.includes('vale'))
+            if (!ehValeV) continue
+            let valeV = null
+            try {
+              valeV = txApp.findRecordById('vales_troca', pgV.getString('codigo_autorizacao'))
+            } catch (_) {}
+            if (!valeV) continue
+            const novoSaldoV =
+              Math.round(((Number(valeV.getFloat('saldo')) || 0) + (pgV.getFloat('valor') || 0)) * 100) /
+              100
+            valeV.set('saldo', novoSaldoV)
+            if (valeV.getString('status') === 'Usado' && novoSaldoV > 0.009) {
+              valeV.set('status', 'Ativo')
+            }
+            txApp.save(valeV)
+          }
         }
 
         // 3. Estornar as baixas automáticas à vista geradas na finalização
