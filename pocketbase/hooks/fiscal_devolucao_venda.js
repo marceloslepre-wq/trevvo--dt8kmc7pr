@@ -906,19 +906,35 @@ routerAdd(
         itemFocus.ipi_aliquota = aliqIpiOrig
         itemFocus.ipi_valor = valorIpiItem
       }
-      if (valorPisItem > 0) {
-        itemFocus.pis_situacao_tributaria =
-          (itDocOrig ? itDocOrig.getString('cst_pis') : '') || '01'
-        itemFocus.pis_base_calculo = round2(basePisOrig * fracao)
-        itemFocus.pis_aliquota_porcentual = aliqPisOrig
-        itemFocus.pis_valor = valorPisItem
+      // PIS e COFINS: o grupo é obrigatório em TODO item da NF-e (rejeição "NF-e sem grupo do
+      // PIS"). Antes só era enviado com valor > 0, então devoluções de itens com PIS zero
+      // (CST 04/06/07, NFC-e sem valores gravados ou venda sem nota) eram rejeitadas.
+      // CST: o da nota original, senão o do item da venda, senão 99 (outras operações).
+      const cstPisDevV = (
+        (itDocOrig ? itDocOrig.getString('cst_pis') : '') ||
+        (itVendaOrig ? itVendaOrig.getString('cst_pis') : '') ||
+        '99'
+      ).slice(-2)
+      const cstCofinsDevV = (
+        (itDocOrig ? itDocOrig.getString('cst_cofins') : '') ||
+        (itVendaOrig ? itVendaOrig.getString('cst_cofins') : '') ||
+        cstPisDevV
+      ).slice(-2)
+      itemFocus.pis_situacao_tributaria = cstPisDevV
+      itemFocus.cofins_situacao_tributaria = cstCofinsDevV
+      // CST 04 a 09 (PISNT/COFINSNT) só levam o CST; os demais levam base, alíquota e valor
+      // (zerados quando a nota original não tinha valor).
+      const pisSemValores = ['04', '05', '06', '07', '08', '09'].indexOf(cstPisDevV) >= 0
+      const cofinsSemValores = ['04', '05', '06', '07', '08', '09'].indexOf(cstCofinsDevV) >= 0
+      if (!pisSemValores) {
+        itemFocus.pis_base_calculo = valorPisItem > 0 ? round2(basePisOrig * fracao) : 0
+        itemFocus.pis_aliquota_porcentual = valorPisItem > 0 ? aliqPisOrig : 0
+        itemFocus.pis_valor = valorPisItem > 0 ? valorPisItem : 0
       }
-      if (valorCofinsItem > 0) {
-        itemFocus.cofins_situacao_tributaria =
-          (itDocOrig ? itDocOrig.getString('cst_cofins') : '') || '01'
-        itemFocus.cofins_base_calculo = round2(baseCofinsOrig * fracao)
-        itemFocus.cofins_aliquota_porcentual = aliqCofinsOrig
-        itemFocus.cofins_valor = valorCofinsItem
+      if (!cofinsSemValores) {
+        itemFocus.cofins_base_calculo = valorCofinsItem > 0 ? round2(baseCofinsOrig * fracao) : 0
+        itemFocus.cofins_aliquota_porcentual = valorCofinsItem > 0 ? aliqCofinsOrig : 0
+        itemFocus.cofins_valor = valorCofinsItem > 0 ? valorCofinsItem : 0
       }
 
       // IBS/CBS (Reforma Tributária) — grupo gIBSCBS do item (mesmos nomes da NF-e de venda e da NFC-e):
