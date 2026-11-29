@@ -165,3 +165,34 @@ export async function ativarTerminal(id: string): Promise<void> {
     valores_depois: atualizado as unknown as Record<string, unknown>,
   })
 }
+
+/**
+ * Exclui de vez um terminal que nunca foi usado (sem sessão de caixa e sem venda).
+ * Terminal com histórico só pode ser inativado, para não perder o vínculo das sessões e vendas.
+ */
+export async function excluirTerminal(id: string): Promise<void> {
+  const antes = await obterTerminalPorId(id)
+  const [sessoes, vendas] = await Promise.all([
+    pb.collection('caixa_sessoes').getList(1, 1, {
+      filter: `pdv_terminal_id = '${id}'`,
+      requestKey: null,
+    }),
+    pb.collection('vendas').getList(1, 1, {
+      filter: `pdv_terminal_id = '${id}'`,
+      requestKey: null,
+    }),
+  ])
+  if (sessoes.totalItems > 0 || vendas.totalItems > 0) {
+    throw new Error(
+      `O terminal "${antes.nome}" já tem ${sessoes.totalItems} sessão(ões) de caixa e ${vendas.totalItems} venda(s). Ele não pode ser excluído, apenas inativado.`,
+    )
+  }
+  await pb.collection('pdv_terminais').delete(id)
+  await registrarAuditoria({
+    tabela: 'pdv_terminais',
+    registro_id: id,
+    empresa_id: antes.empresa_id,
+    acao: 'exclusao',
+    valores_antes: antes as unknown as Record<string, unknown>,
+  })
+}

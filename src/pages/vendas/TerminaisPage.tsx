@@ -5,6 +5,7 @@ import {
   Search,
   Edit2,
   Power,
+  Trash2,
   CheckCircle2,
   XCircle,
   AlertCircle,
@@ -50,6 +51,7 @@ import {
   salvarTerminal,
   ativarTerminal,
   inativarTerminal,
+  excluirTerminal,
 } from '@/services/terminais'
 import { ContaFinanceira, listarContasFinanceiras } from '@/services/contasFinanceiras'
 import { obterOuCriarConfigFinanceiraEmpresa } from '@/services/configFinanceira'
@@ -187,6 +189,24 @@ export const TerminaisPage: React.FC = () => {
       setErroForm(msg)
     } finally {
       setSalvando(false)
+    }
+  }
+
+  const excluir = async (t: PdvTerminal) => {
+    if (
+      !window.confirm(
+        `Excluir de vez o terminal "${t.nome}"? Só é possível se ele nunca abriu caixa nem fez venda. Não dá para desfazer.`,
+      )
+    ) {
+      return
+    }
+    try {
+      await excluirTerminal(t.id)
+      toast({ title: 'Terminal excluído' })
+      carregarDados()
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao excluir terminal.'
+      toast({ variant: 'destructive', title: 'Não foi possível excluir', description: msg })
     }
   }
 
@@ -391,6 +411,15 @@ export const TerminaisPage: React.FC = () => {
                             title={t.ativo ? 'Inativar terminal' : 'Ativar terminal'}
                           >
                             <Power size={13} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 text-slate-400 hover:text-red-600"
+                            onClick={() => excluir(t)}
+                            title="Excluir terminal (só se nunca foi usado)"
+                          >
+                            <Trash2 size={13} />
                           </Button>
                         </>
                       )}
