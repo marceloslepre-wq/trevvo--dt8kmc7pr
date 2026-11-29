@@ -133,6 +133,17 @@ export const TrocasDevolucoesPage: React.FC = () => {
   const [clienteAvulsoCpf, setClienteAvulsoCpf] = useState('')
   const [erroValidacaoClienteAvulso, setErroValidacaoClienteAvulso] = useState('')
 
+  // Cliente identificado = venda com cliente que tem CPF/CNPJ válido. Venda para "Consumidor
+  // Final" (cliente padrão sem documento) é tratada como sem cliente: a tela pede nome e CPF.
+  const docClienteVenda = (
+    ((vendaSelecionada?.expand as any)?.cliente_id?.cpf_cnpj as string) ||
+    vendaSelecionada?.cpf_cnpj_consumidor ||
+    ''
+  ).replace(/\D/g, '')
+  const clienteIdentificado =
+    Boolean(vendaSelecionada?.cliente_id) &&
+    (docClienteVenda.length === 11 || docClienteVenda.length === 14)
+
   // Polling e estado de transmissão
   const [faseTransmissao, setFaseTransmissao] = useState<
     'idle' | 'enviando' | 'polling' | 'sucesso' | 'erro' | 'timeout' | 'denegado'
@@ -187,8 +198,47 @@ export const TrocasDevolucoesPage: React.FC = () => {
         data_fim: dataBusca || undefined,
         por_pagina: 15,
       })
-      // Filtra para remover vendas do tipo Devolução da lista de origem
-      setVendasEncontradas(res.items.filter((v) => v.tipo !== 'Devolução'))
+      let encontradas = res.items.filter((v) => v.tipo !== 'Devolução')
+
+      // Também acha a venda pelo número ou pela chave da NFC-e/NF-e (o que o cliente traz no
+      // cupom), já que o número da venda nem sempre aparece no documento.
+      const soDigitos = termoBusca.replace(/\D/g, '')
+      if (soDigitos && soDigitos === termoBusca.trim().replace(/\s/g, '')) {
+        try {
+          const filtroDoc =
+            soDigitos.length === 44
+              ? `chave_acesso = '${soDigitos}'`
+              : soDigitos.length <= 9
+                ? `numero = ${Number(soDigitos)}`
+                : ''
+          if (filtroDoc) {
+            const docs = await pb.collection('documentos_fiscais').getFullList<{
+              venda_id?: string
+            }>({
+              filter: `empresa_id = '${empresaAtiva.id}' && status = 'Autorizada' && venda_id != '' && (${filtroDoc})`,
+              fields: 'venda_id',
+              requestKey: null,
+            })
+            const ids = Array.from(
+              new Set(docs.map((d) => d.venda_id || '').filter(Boolean)),
+            ).filter((id) => !encontradas.some((v) => v.id === id))
+            if (ids.length > 0) {
+              const extras = await pb.collection('vendas').getFullList<Venda>({
+                filter: ids.map((id) => `id = '${id}'`).join(' || '),
+                expand: 'empresa_id,cliente_id,vendedor_id',
+                requestKey: null,
+              })
+              encontradas = [
+                ...encontradas,
+                ...extras.filter((v) => v.tipo !== 'Devolução' && v.status === 'Finalizada'),
+              ]
+            }
+          }
+        } catch {
+          /* segue só com a busca por número da venda */
+        }
+      }
+      setVendasEncontradas(encontradas)
     } catch {
       toast({
         title: 'Erro na busca',
@@ -253,8 +303,10 @@ export const TrocasDevolucoesPage: React.FC = () => {
           (venda.expand as any)?.cliente_id?.cpf_cnpj ||
           doc?.destinatario_cpf_cnpj ||
           ''
-        setClienteAvulsoNome(nomeCli)
-        setClienteAvulsoCpf(cpfCli)
+        // Sem CPF/CNPJ (ex.: "Consumidor Final"), não pré-preenche o nome genérico.
+        const cpfValido = [11, 14].includes(String(cpfCli).replace(/\D/g, '').length)
+        setClienteAvulsoNome(cpfValido ? nomeCli : '')
+        setClienteAvulsoCpf(cpfValido ? cpfCli : '')
       } else {
         setDocFiscalVendaOrig(null)
       }
@@ -513,12 +565,12 @@ export const TrocasDevolucoesPage: React.FC = () => {
   const handleConfirmarEEmitirNFe = async () => {
     if (!empresaAtiva?.id || !vendaSelecionada) return
 
-    // Validação de cliente quando a venda não tem cliente vinculado
-    const clienteId = vendaSelecionada.cliente_id
+    // Validação de cliente quando a venda não tem cliente identificado (sem cadastro ou
+    // "Consumidor Final" sem CPF): a NF-e de devolução exige nome e CPF de quem devolve.
     let nomeFinal = clienteAvulsoNome.trim()
     let cpfFinal = clienteAvulsoCpf.replace(/\D/g, '')
 
-    if (!clienteId && (!nomeFinal || !cpfFinal)) {
+    if (!clienteIdentificado && (!nomeFinal || !cpfFinal)) {
       setErroValidacaoClienteAvulso('Nome e CPF do cliente são obrigatórios para emissão da NF-e.')
       return
     }
@@ -605,6 +657,31 @@ export const TrocasDevolucoesPage: React.FC = () => {
 
   // Reenviar emissão de devolução que ficou "Pendente de nota"
   const handleTentarDeNovo = async (dev: DevolucaoVendaRegistro) => {
+    // Devolução de consumidor não identificado sem CPF gravado: pede nome e CPF antes de reenviar.
+    const devAny = dev as any
+    const docDev = String(
+      devAny.cpf_cnpj_consumidor || devAny.expand?.cliente_id?.cpf_cnpj || '',
+    ).replace(/\D/g, '')
+    let nomeReenvio: string | undefined
+    let cpfReenvio: string | undefined
+    if (docDev.length !== 11 && docDev.length !== 14) {
+      const nome = (window.prompt('Nome de quem está devolvendo (sai na NF-e):') || '').trim()
+      if (!nome) return
+      const cpf = (window.prompt('CPF de quem está devolvendo (só números):') || '').replace(
+        /\D/g,
+        '',
+      )
+      if (cpf.length !== 11 && cpf.length !== 14) {
+        toast({
+          title: 'CPF inválido',
+          description: 'Informe 11 dígitos (CPF) ou 14 (CNPJ).',
+          variant: 'destructive',
+        })
+        return
+      }
+      nomeReenvio = nome
+      cpfReenvio = cpf
+    }
     setReemitindoId(dev.id)
     setFaseTransmissao('enviando')
     setMensagemTransmissao(`Reenviando NF-e da Devolução #${dev.numero}...`)
@@ -613,6 +690,8 @@ export const TrocasDevolucoesPage: React.FC = () => {
     try {
       const resEnvio = await emitirNfeDevolucaoVenda({
         devolucao_id: dev.id,
+        cliente_nome: nomeReenvio,
+        cliente_cpf: cpfReenvio,
       })
 
       if (!resEnvio.sucesso && resEnvio.status === 'Rejeitada') {
@@ -901,7 +980,7 @@ export const TrocasDevolucoesPage: React.FC = () => {
                     Número da Venda ou Cliente
                   </Label>
                   <Input
-                    placeholder="Ex: 1042 ou nome do cliente..."
+                    placeholder="Nº da venda, nº ou chave da NFC-e/NF-e, ou nome do cliente..."
                     value={termoBusca}
                     onChange={(e) => setTermoBusca(e.target.value)}
                     className="text-xs h-9 bg-white"
@@ -1696,7 +1775,7 @@ export const TrocasDevolucoesPage: React.FC = () => {
                 <span className="font-semibold text-slate-700 block mb-0.5">
                   Remetente (Cliente da Venda Original):
                 </span>
-                {vendaSelecionada?.cliente_id ? (
+                {clienteIdentificado ? (
                   <>
                     <p className="text-slate-900 font-medium">
                       {(vendaSelecionada.expand as any)?.cliente_id?.nome_razao_social ||
@@ -1714,7 +1793,8 @@ export const TrocasDevolucoesPage: React.FC = () => {
                   <div className="space-y-2">
                     <p className="text-amber-800 text-[11px] font-medium flex items-center gap-1">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                      Venda sem cliente cadastrado. Informe Nome e CPF para a NF-e:
+                      Venda sem cliente identificado (consumidor final). Informe o nome e o CPF de
+                      quem está devolvendo para a NF-e:
                     </p>
                     <div className="grid grid-cols-1 gap-2">
                       <div>
