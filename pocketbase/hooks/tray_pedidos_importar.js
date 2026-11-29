@@ -587,6 +587,53 @@ routerAdd(
       }
     }
 
+    // Dados de expedição escondidos no pedido da Tray (observações do marketplace, forma de
+    // envio). Procura no pedido inteiro, porque a Tray não tem campo fixo para eles:
+    //  - ML: "Envio: 48662726310" (= código de barras da etiqueta) e "Mercado Livre: 2000..."
+    //  - Shopee: "Shopee: 2611269YNDVS17" e código de rastreio "BR265548973283F"
+    //  - Amazon: "Amazon: 702-5390833-4709811"
+    //  - Data limite de envio: primeiro campo com nome de prazo/limite/envio e valor de data.
+    function dadosDeExpedicao(o) {
+      let bruto = ''
+      try {
+        bruto = JSON.stringify(o)
+      } catch (_) {
+        bruto = ''
+      }
+      const txt = bruto.replace(/\\n/g, ' ').replace(/\s+/g, ' ')
+      const out = { envio: '', rastreio: '', pedido: '', enviar_ate: '', campos_data: [] }
+      let m = /Envio:\s*([0-9]{8,15})/i.exec(txt)
+      if (m) out.envio = m[1]
+      m = /Mercado Livre:\s*([0-9]{10,20})/i.exec(txt)
+      if (m) out.pedido = m[1]
+      if (!out.pedido) {
+        m = /Shopee:\s*([0-9A-Z]{10,20})/.exec(txt)
+        if (m) out.pedido = m[1]
+      }
+      if (!out.pedido) {
+        m = /Amazon:\s*([0-9]{3}-[0-9]{7}-[0-9]{7})/i.exec(txt)
+        if (m) out.pedido = m[1]
+      }
+      m = /\b([A-Z]{2}[0-9]{9,13}[A-Z]{0,2})\b/.exec(txt)
+      if (m && m[1].indexOf('BR') === 0) out.rastreio = m[1]
+      // Campos de data do pedido (para descobrir onde a Tray manda o "Enviar até")
+      const chaves = Object.keys(o || {})
+      for (let i = 0; i < chaves.length; i++) {
+        const v = o[chaves[i]]
+        if (typeof v !== 'string' && typeof v !== 'number') continue
+        const sv = String(v)
+        if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(sv) || /^0000/.test(sv)) continue
+        out.campos_data.push(chaves[i] + '=' + sv.slice(0, 19))
+        if (
+          !out.enviar_ate &&
+          /(deadline|limit|limite|prazo|ship|envio|dispatch|handling|send)/i.test(chaves[i])
+        ) {
+          out.enviar_ate = sv.slice(0, 16).replace('T', ' ')
+        }
+      }
+      return out
+    }
+
     function jaImportado(empresaId, pedidoId) {
       try {
         const r = $app.findFirstRecordByFilter(
@@ -876,7 +923,8 @@ routerAdd(
         }
         const o = desembrulhar(rc.dados, 'Order')
         const canal = texto(o.point_sale, 60)
-        const codigoMarketplace = texto(o.external_code, 60)
+        const exp = dadosDeExpedicao(o)
+        const codigoMarketplace = texto(o.external_code, 60) || exp.pedido
         const dataDoPedido = texto(o.date, 10)
         if (
           idsPedidos.length === 0 &&
@@ -1016,6 +1064,9 @@ routerAdd(
           venda.set('pedido_externo_id', pedidoId)
           venda.set('pedido_marketplace', codigoMarketplace)
           venda.set('canal_externo', canal)
+          venda.set('envio_marketplace', exp.envio)
+          venda.set('rastreio_marketplace', exp.rastreio)
+          venda.set('enviar_ate', exp.enviar_ate)
           venda.set('ativo', true)
           venda.set('created_by', auth.id)
           venda.set('updated_by', auth.id)
@@ -1060,6 +1111,10 @@ routerAdd(
             venda_numero: venda.getInt('numero'),
             canal: canal,
             pedido_marketplace: codigoMarketplace,
+            envio_marketplace: exp.envio,
+            rastreio_marketplace: exp.rastreio,
+            enviar_ate: exp.enviar_ate,
+            campos_data: exp.campos_data.slice(0, 20),
             cliente: cliente.nome,
             cliente_novo: cliente.novo,
             total: totalTray,

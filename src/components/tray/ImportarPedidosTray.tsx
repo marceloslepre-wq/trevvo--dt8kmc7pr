@@ -285,6 +285,20 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
           </div>
         )}
 
+        {importados.length > 0 && importados[0].campos_data && (
+          <details className="rounded-md border border-slate-200 p-2 text-slate-600">
+            <summary className="cursor-pointer">
+              Campos de data do pedido Tray #{importados[0].pedido_id} (para conferir o "Enviar
+              até")
+            </summary>
+            <div className="mt-1 font-mono text-[11px]">
+              {importados[0].campos_data.length
+                ? importados[0].campos_data.join(' · ')
+                : 'nenhum campo de data'}
+            </div>
+          </details>
+        )}
+
         {importados.length > 0 && (
           <div className="max-h-[360px] space-y-1 overflow-auto rounded-md border border-slate-200 p-2">
             {importados.map((p) => (
@@ -299,6 +313,15 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
                   {p.pedido_marketplace ? (
                     <span className="text-slate-500"> {p.pedido_marketplace}</span>
                   ) : null}
+                  {(p.envio_marketplace || p.rastreio_marketplace || p.enviar_ate) && (
+                    <div className="text-slate-500">
+                      {p.envio_marketplace ? `Envio ${p.envio_marketplace}` : ''}
+                      {p.rastreio_marketplace ? ` · Rastreio ${p.rastreio_marketplace}` : ''}
+                      {p.enviar_ate
+                        ? ` · Enviar até ${dataBr(p.enviar_ate)}${p.enviar_ate.slice(10)}`
+                        : ''}
+                    </div>
+                  )}
                   {p.avisos.length > 0 && (
                     <div className="text-amber-700">{p.avisos.join(' · ')}</div>
                   )}

@@ -315,6 +315,10 @@ export interface PedidoImportadoTray {
   venda_numero: number
   canal: string
   pedido_marketplace: string
+  envio_marketplace?: string
+  rastreio_marketplace?: string
+  enviar_ate?: string
+  campos_data?: string[]
   cliente: string
   cliente_novo: boolean
   total: number
