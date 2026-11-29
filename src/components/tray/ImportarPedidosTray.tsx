@@ -58,6 +58,8 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
   const [jaImportados, setJaImportados] = useState(0)
   const [terminou, setTerminou] = useState(false)
   const pararRef = useRef(false)
+  // Uma identificação por tela aberta: "Tentar estes de novo" continua a mesma rodada.
+  const execucaoRef = useRef(`${Date.now()}_${Math.random().toString(36).slice(2, 10)}`)
   const [dataInicio, setDataInicio] = useState(diasAtras(3))
   const [foraPeriodo, setForaPeriodo] = useState(0)
   const [previaApagar, setPreviaApagar] = useState<{
@@ -134,7 +136,7 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
     setTerminou(false)
     pararRef.current = false
     const ignoradosRodada: string[] = []
-    const execucaoId = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+    const execucaoId = execucaoRef.current
     let foraTotal = 0
     setForaPeriodo(0)
     if (!pedidoIds) {

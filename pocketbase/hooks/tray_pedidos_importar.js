@@ -449,6 +449,38 @@ routerAdd(
           }
         } catch (_) {}
       }
+      // Tabela local do IBGE (municipios_ibge, migration 0157): nome + UF, sem acento.
+      if (!out.ibge && cidade && uf) {
+        try {
+          const de = 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑáàâãäéèêëíìîïóòôõöúùûüçñ'
+          const para = 'AAAAAEEEEIIIIOOOOOUUUUCNaaaaaeeeeiiiiooooouuuucn'
+          let semAcento = ''
+          for (let i = 0; i < cidade.length; i++) {
+            const k = de.indexOf(cidade[i])
+            semAcento += k >= 0 ? para[k] : cidade[i]
+          }
+          const nomeNorm = semAcento
+            .toUpperCase()
+            .replace(/[^A-Z0-9 ]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+          const mun = $app.findRecordsByFilter(
+            'municipios_ibge',
+            'uf = {:uf} && nome_normalizado = {:nome}',
+            '',
+            1,
+            0,
+            { uf: uf.toUpperCase(), nome: nomeNorm },
+          )
+          if (mun && mun.length > 0) {
+            out = {
+              ibge: mun[0].getString('codigo'),
+              cidade: mun[0].getString('nome'),
+              uf: mun[0].getString('uf'),
+            }
+          }
+        } catch (_) {}
+      }
       if (!out.ibge && cidade && uf) {
         try {
           const recs = $app.findRecordsByFilter(
@@ -1149,12 +1181,19 @@ routerAdd(
         !chegouNoInicio &&
         lista.length >= LISTA_POR_PAGINA &&
         pagina * LISTA_POR_PAGINA < total
+      const proxima = paginaConcluida ? (temMaisPaginas ? pagina + 1 : null) : pagina
+      if (proxima === null) {
+        // Rodada terminou: libera a trava para a próxima (ex.: "Tentar estes de novo").
+        try {
+          $app.store().remove(chaveTrava)
+        } catch (_) {}
+      }
       return c.json(200, {
         sucesso: true,
         pagina: pagina,
         total_pedidos_lista: total,
         pagina_concluida: paginaConcluida,
-        proxima_pagina: paginaConcluida ? (temMaisPaginas ? pagina + 1 : null) : pagina,
+        proxima_pagina: proxima,
         importados: importados,
         ignorados: ignorados,
         ja_importados: jaImportados,
