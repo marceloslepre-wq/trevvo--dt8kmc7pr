@@ -54,6 +54,8 @@ interface PedidoFat {
   enviar_ate: string
   documento_fiscal_status: string
   cliente_nome: string
+  cliente_doc: string
+  data_emissao: string
 }
 
 interface ConfigCanal {
@@ -84,6 +86,13 @@ const hojeLocal = (somaDias = 0) => {
   const p = (x: number) => String(x).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
+const fmtDoc = (d: string) => {
+  const n = (d || '').replace(/\D/g, '')
+  if (n.length === 11) return n.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
+  if (n.length === 14) return n.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
+  return d || '-'
+}
+const soAlfaNum = (v: string) => (v || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase()
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const msgErro = (err: unknown) => {
   const e = err as { response?: { message?: string }; message?: string }
@@ -119,6 +128,7 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
   const [intermediadores, setIntermediadores] = useState<Intermediador[]>([])
   const [salvandoCanal, setSalvandoCanal] = useState('')
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
+  const [filtro, setFiltro] = useState('')
   const [confirmar, setConfirmar] = useState(false)
   const [rodando, setRodando] = useState(false)
   const [progresso, setProgresso] = useState('')
@@ -140,13 +150,17 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
       const [recs, cfgs, fps, ints] = await Promise.all([
         pb
           .collection('vendas')
-          .getFullList<PedidoFat & { expand?: { cliente_id?: { nome_razao_social?: string } } }>({
+          .getFullList<
+            PedidoFat & {
+              expand?: { cliente_id?: { nome_razao_social?: string; cpf_cnpj?: string } }
+            }
+          >({
             filter:
               `empresa_id = '${empresaId}' && origem_externa = 'tray' && ativo = true && ` +
               `(status = 'Pedido em aberto' || (status = 'Finalizada' && ` +
               `documento_fiscal_status != 'Autorizada' && documento_fiscal_status != 'Cancelada'))`,
             fields:
-              'id,numero,status,valor_total,canal_externo,pedido_externo_id,pedido_marketplace,envio_marketplace,rastreio_marketplace,enviar_ate,documento_fiscal_status,expand.cliente_id.nome_razao_social',
+              'id,numero,status,valor_total,canal_externo,pedido_externo_id,pedido_marketplace,envio_marketplace,rastreio_marketplace,enviar_ate,documento_fiscal_status,data_emissao,expand.cliente_id.nome_razao_social,expand.cliente_id.cpf_cnpj',
             expand: 'cliente_id',
             sort: 'enviar_ate,numero',
             batch: 500,
@@ -173,6 +187,8 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
           enviar_ate: r.enviar_ate || '',
           documento_fiscal_status: r.documento_fiscal_status || '',
           cliente_nome: r.expand?.cliente_id?.nome_razao_social || '-',
+          cliente_doc: r.expand?.cliente_id?.cpf_cnpj || '',
+          data_emissao: r.data_emissao || '',
         })),
       )
       const mapa: Record<string, ConfigCanal> = {}
@@ -270,6 +286,27 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
     setMarcados(
       new Set(pedidos.filter((p) => ['Atrasados', 'Hoje'].includes(grupoDe(p))).map((p) => p.id)),
     )
+
+  const visiveis = useMemo(() => {
+    const f = filtro.trim()
+    if (!f) return pedidos
+    const fa = soAlfaNum(f)
+    const fl = f.toLowerCase()
+    return pedidos.filter(
+      (p) =>
+        p.cliente_nome.toLowerCase().includes(fl) ||
+        nomeCanal(p.canal_externo).toLowerCase().includes(fl) ||
+        (fa !== '' &&
+          [
+            p.cliente_doc,
+            p.pedido_externo_id,
+            p.pedido_marketplace,
+            p.envio_marketplace,
+            p.rastreio_marketplace,
+            String(p.numero),
+          ].some((v) => soAlfaNum(v).includes(fa))),
+    )
+  }, [pedidos, filtro])
 
   const listaMarcada = pedidos.filter((p) => marcados.has(p.id))
   const totalMarcado = listaMarcada.reduce((s, p) => s + (p.valor_total || 0), 0)
@@ -549,7 +586,7 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setMarcados(new Set(pedidos.map((p) => p.id)))}
+                onClick={() => setMarcados(new Set(visiveis.map((p) => p.id)))}
                 disabled={rodando}
               >
                 Marcar todos
@@ -588,6 +625,17 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
               )}
             </div>
 
+            <Input
+              className="h-8 max-w-md text-xs"
+              placeholder="Filtrar por cliente, CPF/CNPJ, pedido Tray, pedido marketplace, envio ou canal"
+              value={filtro}
+              onChange={(e) => setFiltro(e.target.value)}
+            />
+            {filtro && (
+              <div className="text-slate-500">
+                {visiveis.length} de {pedidos.length} pedido(s) no filtro
+              </div>
+            )}
             <div className="max-h-96 overflow-auto rounded-md border">
               <table className="w-full">
                 <thead className="sticky top-0 bg-slate-50 text-left">
@@ -596,14 +644,17 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
                     <th className="p-1">Nº</th>
                     <th className="p-1">Enviar até</th>
                     <th className="p-1">Canal</th>
+                    <th className="p-1">Data pedido</th>
+                    <th className="p-1">Pedido Tray</th>
                     <th className="p-1">Pedido marketplace</th>
                     <th className="p-1">Cliente</th>
+                    <th className="p-1">CPF/CNPJ</th>
                     <th className="p-1 text-right">Total</th>
                     <th className="p-1">Situação</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {pedidos.map((p) => (
+                  {visiveis.map((p) => (
                     <tr key={p.id} className="border-t">
                       <td className="p-1">
                         <input
@@ -619,8 +670,11 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
                         <span className="text-slate-400">{grupoDe(p)}</span>
                       </td>
                       <td className="p-1">{nomeCanal(p.canal_externo)}</td>
-                      <td className="p-1">{p.pedido_marketplace || p.pedido_externo_id}</td>
+                      <td className="p-1">{dataBr(p.data_emissao)}</td>
+                      <td className="p-1">{p.pedido_externo_id}</td>
+                      <td className="p-1">{p.pedido_marketplace}</td>
                       <td className="p-1">{p.cliente_nome}</td>
+                      <td className="p-1 whitespace-nowrap">{fmtDoc(p.cliente_doc)}</td>
                       <td className="p-1 text-right">{fmt(p.valor_total || 0)}</td>
                       <td className="p-1">
                         {p.status === 'Pedido em aberto'
