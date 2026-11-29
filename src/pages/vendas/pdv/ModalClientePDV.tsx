@@ -64,6 +64,8 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
   const assinanteId = useAssinanteId()
   const [modalNovoClienteAberto, setModalNovoClienteAberto] = useState(false)
   const inputBuscaRef = useRef<HTMLInputElement>(null)
+  // true quando o cliente destacado veio da pré-seleção automática (não de um clique)
+  const preSelecionadoRef = useRef(false)
 
   useEffect(() => {
     if (aberto) {
@@ -72,23 +74,29 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
       setSelecionado(clienteAtual)
       setClienteDoDocumento(null)
       setTentouConfirmar(false)
+      preSelecionadoRef.current = false
       setTimeout(() => {
         inputBuscaRef.current?.focus()
       }, 100)
     }
   }, [aberto, clienteAtual, cpfCnpjAtual])
 
-  // Busca automática enquanto digita (sem precisar clicar em Buscar)
+  const situacaoDoc = situacaoDocumento(cpfCnpjCupom)
+  // Números já digitados no campo CPF/CNPJ do cupom: também servem para achar o cliente
+  const digitosDoc = normalizarCpfCnpj(cpfCnpjCupom)
+  const termoDoc = situacaoDoc === 'incompleto' && digitosDoc.length >= 4 ? digitosDoc : ''
+  const termoEfetivo = busca.trim() || termoDoc
+
+  // Busca automática enquanto digita (no campo de busca ou no CPF/CNPJ do cupom)
   useEffect(() => {
     if (!aberto) return
     const timer = setTimeout(() => {
-      carregarClientes(busca)
+      carregarClientes(termoEfetivo, Boolean(termoEfetivo))
     }, 300)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busca, aberto, assinanteId])
+  }, [termoEfetivo, aberto, assinanteId])
 
-  const situacaoDoc = situacaoDocumento(cpfCnpjCupom)
   const documentoOk = situacaoDoc === '' || situacaoDoc === 'cpf' || situacaoDoc === 'cnpj'
 
   // CPF/CNPJ válido digitado: procura se já existe cliente cadastrado com esse documento
@@ -97,6 +105,11 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
     if (!aberto || (situacaoDoc !== 'cpf' && situacaoDoc !== 'cnpj')) return
     let ativo = true
     const doc = normalizarCpfCnpj(cpfCnpjCupom)
+    // Documento completo que não é o do cliente pré-selecionado: desfaz a pré-seleção
+    if (preSelecionadoRef.current && normalizarCpfCnpj(selecionado?.cpf_cnpj || '') !== doc) {
+      setSelecionado(null)
+      preSelecionadoRef.current = false
+    }
     buscarClientePorCpfCnpj(doc, undefined, assinanteId || undefined).then((r) => {
       if (ativo && r.ativo && selecionado?.id !== r.ativo.id) setClienteDoDocumento(r.ativo)
     })
@@ -106,7 +119,7 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cpfCnpjCupom, aberto, assinanteId])
 
-  const carregarClientes = async (termo: string) => {
+  const carregarClientes = async (termo: string, preSelecionar = false) => {
     setCarregando(true)
     setErroBusca('')
     try {
@@ -123,15 +136,23 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
       // Esconde da lista o cadastro genérico "Consumidor Final" (sem documento):
       // ele já é representado pela opção "Consumidor Final (Padrão Balcão)" acima,
       // que resolve para esse mesmo cadastro ao finalizar.
-      setClientes(
-        res.items.filter(
-          (c) =>
-            !(
-              c.consumidor_final ||
-              (c.nome_razao_social?.trim().toLowerCase() === 'consumidor final' && !c.cpf_cnpj)
-            ),
-        ),
+      const lista = res.items.filter(
+        (c) =>
+          !(
+            c.consumidor_final ||
+            (c.nome_razao_social?.trim().toLowerCase() === 'consumidor final' && !c.cpf_cnpj)
+          ),
       )
+      setClientes(lista)
+      // Pré-seleciona o primeiro resultado enquanto digita (Enter confirma, setas trocam)
+      if (preSelecionar && lista.length > 0) {
+        setSelecionado(lista[0])
+        preSelecionadoRef.current = true
+      } else if (preSelecionadoRef.current) {
+        // Nada mais bate com o que foi digitado: volta para Consumidor Final
+        setSelecionado(null)
+        preSelecionadoRef.current = false
+      }
     } catch (err: any) {
       console.warn('Erro ao carregar clientes:', err)
       setClientes([])
@@ -147,19 +168,44 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
 
   const handleBuscar = (e: React.FormEvent) => {
     e.preventDefault()
-    carregarClientes(busca)
+    // Enter com cliente pré-selecionado confirma; sem resultado, busca de novo
+    if (busca.trim() && selecionado && clientes.some((c) => c.id === selecionado.id)) {
+      handleSalvar()
+      return
+    }
+    carregarClientes(busca, true)
+  }
+
+  // Setas para cima/baixo trocam o cliente destacado na lista
+  const moverSelecao = (passo: number) => {
+    if (clientes.length === 0) return
+    const idx = selecionado ? clientes.findIndex((c) => c.id === selecionado.id) : -1
+    const novo = Math.min(clientes.length - 1, Math.max(0, idx + passo))
+    setSelecionado(clientes[novo])
+    preSelecionadoRef.current = true
   }
 
   const handleSalvar = () => {
-    if (!documentoOk) {
+    let doc = normalizarCpfCnpj(cpfCnpjCupom)
+    // CPF/CNPJ digitado pela metade que bate com o cliente pré-selecionado: usa o do cadastro
+    if (
+      situacaoDoc === 'incompleto' &&
+      selecionado?.cpf_cnpj &&
+      normalizarCpfCnpj(selecionado.cpf_cnpj).startsWith(doc)
+    ) {
+      doc = normalizarCpfCnpj(selecionado.cpf_cnpj)
+    } else if (selecionado && clientes.some((c) => c.id === selecionado.id) && !doc) {
+      doc = selecionado.cpf_cnpj ? normalizarCpfCnpj(selecionado.cpf_cnpj) : ''
+    } else if (!documentoOk) {
       setTentouConfirmar(true)
       return
     }
-    onConfirmar(selecionado, normalizarCpfCnpj(cpfCnpjCupom))
+    onConfirmar(selecionado, doc)
     onOpenChange(false)
   }
 
   const escolherCliente = (c: Cliente) => {
+    preSelecionadoRef.current = false
     setSelecionado(c)
     setClienteDoDocumento(null)
     // O documento do cupom passa a ser o do cliente escolhido (evita cupom com CPF de outra pessoa)
@@ -208,6 +254,18 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
                 onChange={(e) => {
                   setCpfCnpjCupom(mascararDocumento(e.target.value))
                   setTentouConfirmar(false)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    moverSelecao(1)
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    moverSelecao(-1)
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault()
+                    handleSalvar()
+                  }
                 }}
                 className={`h-9 bg-white text-slate-900 font-mono text-sm ${
                   situacaoDoc === 'invalido' || (tentouConfirmar && !documentoOk)
@@ -275,6 +333,15 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
                     placeholder="Buscar por nome, CPF/CNPJ, código ou telefone..."
                     value={busca}
                     onChange={(e) => setBusca(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault()
+                        moverSelecao(1)
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault()
+                        moverSelecao(-1)
+                      }
+                    }}
                     className="h-9 pl-9 bg-white border-slate-300 text-slate-900 text-xs"
                   />
                 </div>
@@ -290,7 +357,10 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
               <div className="max-h-56 overflow-y-auto space-y-1 border border-slate-200 rounded-lg p-1 bg-slate-50">
                 {/* Opção Consumidor Final Padrão */}
                 <div
-                  onClick={() => setSelecionado(null)}
+                  onClick={() => {
+                    preSelecionadoRef.current = false
+                    setSelecionado(null)
+                  }}
                   className={`flex items-center justify-between p-2 rounded cursor-pointer text-xs ${
                     selecionado === null
                       ? 'bg-blue-600 text-white font-semibold'
@@ -310,9 +380,9 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
                 {!carregando && erroBusca && (
                   <div className="p-2 text-[11px] text-red-600">{erroBusca}</div>
                 )}
-                {!carregando && !erroBusca && busca.trim() && clientes.length === 0 && (
+                {!carregando && !erroBusca && termoEfetivo && clientes.length === 0 && (
                   <div className="p-2 text-[11px] text-slate-500">
-                    Nenhum cliente encontrado para "{busca.trim()}".
+                    Nenhum cliente encontrado para "{termoEfetivo}".
                   </div>
                 )}
                 {clientes.map((c) => {
@@ -320,6 +390,7 @@ export const ModalClientePDV: React.FC<ModalClientePDVProps> = ({
                   return (
                     <div
                       key={c.id}
+                      ref={ativo ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
                       onClick={() => escolherCliente(c)}
                       className={`flex items-center justify-between p-2 rounded cursor-pointer text-xs ${
                         ativo
