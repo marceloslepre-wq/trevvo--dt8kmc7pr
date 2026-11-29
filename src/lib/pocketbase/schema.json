@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T11:00:19.269Z",
+  "generatedAt": "2026-11-29T11:17:37.783Z",
   "collections": [
     {
       "name": "users",
@@ -14051,6 +14051,47 @@
       "indexes": [
         "CREATE INDEX idx_tray_envios_log_empresa ON tray_envios_log (empresa_id, created)",
         "CREATE INDEX idx_tray_envios_log_anuncio ON tray_envios_log (anuncio_id, variacao_id)"
+      ]
+    },
+    {
+      "name": "municipios_ibge",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "codigo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "uf",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "nome_normalizado",
+          "type": "text",
+          "required": true,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_municipios_ibge_codigo ON municipios_ibge (codigo)",
+        "CREATE INDEX idx_municipios_ibge_nome_uf ON municipios_ibge (uf, nome_normalizado)"
       ]
     }
   ]
