@@ -2,6 +2,13 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-11-30 — Deploy-only: commit da árvore de trabalho sincronizada do GitHub + reimplante do backend (cadeia até 0165)
+
+- Rodada **deploy-only**: nenhum arquivo de código, hook ou migration foi alterado (única alteração: este registro, precedência v0.0.604/v0.0.610 — commit sem escrita própria é bloqueado pela plataforma).
+- Estado verificado antes do deploy: migrations `0001…0165` constando como `applied` (próxima livre: 0166, não existe no repositório) — cadeia completa, nenhuma pendente, nenhuma falha; `list_backend_functions` com todas as famílias de rotas do repositório registradas (compras/aprovacao, família fiscal completa, família tray completa, financeiro*\*, vendas_operacoes, caixa*_, master*rotas, mercadolivre*_, shopee*conexao, relatorios*\*, ajuda_trevvo, anuncios_saude, assinatura_rotas) — 1:1 com os 67 hooks do repositório; `list_logs` (hooks e requests) sem erro de inicialização/boot.
+- Ação: registro documental → `run_qa` → `commit_changes` (estado atual da árvore de trabalho) → `deploy_backend` + `apply_migrations` → verificação pós-deploy.
+- Verificação (pós-deploy): `list_backend_functions` com as mesmas famílias registradas e `list_logs` (hooks) sem erro de boot/inicialização; migrations permanecem até 0165 `applied`.
+
 ## 2026-11-30 — Deploy-only: commit da árvore sincronizada do GitHub + aplicações das migrations 0161–0164 e do hook compras_aprovacao
 
 - Rodada **deploy-only**: nenhum arquivo de código foi alterado (única alteração: este registro). Migrations e hooks existentes não foram tocados.
