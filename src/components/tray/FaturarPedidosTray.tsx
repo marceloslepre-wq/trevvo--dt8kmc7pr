@@ -56,6 +56,8 @@ interface PedidoFat {
   cliente_nome: string
   cliente_doc: string
   data_emissao: string
+  entrega_resumo: string
+  entrega_completo: string
 }
 
 interface ConfigCanal {
@@ -150,6 +152,13 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
       const [recs, cfgs, fps, ints] = await Promise.all([
         pb.collection('vendas').getFullList<
           PedidoFat & {
+            entrega_logradouro?: string
+            entrega_numero?: string
+            entrega_complemento?: string
+            entrega_bairro?: string
+            entrega_municipio?: string
+            entrega_uf?: string
+            entrega_cep?: string
             expand?: { cliente_id?: { nome_razao_social?: string; cpf_cnpj?: string } }
           }
         >({
@@ -158,7 +167,7 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
             `(status = 'Pedido em aberto' || (status = 'Finalizada' && ` +
             `documento_fiscal_status != 'Autorizada' && documento_fiscal_status != 'Cancelada'))`,
           fields:
-            'id,numero,status,valor_total,canal_externo,pedido_externo_id,pedido_marketplace,envio_marketplace,rastreio_marketplace,enviar_ate,documento_fiscal_status,data_emissao,expand.cliente_id.nome_razao_social,expand.cliente_id.cpf_cnpj',
+            'id,numero,status,valor_total,canal_externo,pedido_externo_id,pedido_marketplace,envio_marketplace,rastreio_marketplace,enviar_ate,documento_fiscal_status,data_emissao,entrega_logradouro,entrega_numero,entrega_complemento,entrega_bairro,entrega_municipio,entrega_uf,entrega_cep,expand.cliente_id.nome_razao_social,expand.cliente_id.cpf_cnpj',
           expand: 'cliente_id',
           sort: 'enviar_ate,numero',
           batch: 500,
@@ -187,6 +196,20 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
           cliente_nome: r.expand?.cliente_id?.nome_razao_social || '-',
           cliente_doc: r.expand?.cliente_id?.cpf_cnpj || '',
           data_emissao: r.data_emissao || '',
+          entrega_resumo: r.entrega_logradouro
+            ? `${r.entrega_municipio || ''}/${r.entrega_uf || ''}`
+            : '',
+          entrega_completo: r.entrega_logradouro
+            ? [
+                `${r.entrega_logradouro}, ${r.entrega_numero || 'S/N'}`,
+                r.entrega_complemento,
+                r.entrega_bairro,
+                `${r.entrega_municipio || ''}/${r.entrega_uf || ''}`,
+                r.entrega_cep ? `CEP ${r.entrega_cep}` : '',
+              ]
+                .filter(Boolean)
+                .join(' - ')
+            : '',
         })),
       )
       const mapa: Record<string, ConfigCanal> = {}
@@ -647,6 +670,7 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
                     <th className="p-1">Pedido marketplace</th>
                     <th className="p-1">Cliente</th>
                     <th className="p-1">CPF/CNPJ</th>
+                    <th className="p-1">Entrega (vai na NF-e)</th>
                     <th className="p-1 text-right">Total</th>
                     <th className="p-1">Situação</th>
                   </tr>
@@ -673,6 +697,14 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
                       <td className="p-1">{p.pedido_marketplace}</td>
                       <td className="p-1">{p.cliente_nome}</td>
                       <td className="p-1 whitespace-nowrap">{fmtDoc(p.cliente_doc)}</td>
+                      <td
+                        className="p-1 whitespace-nowrap"
+                        title={
+                          p.entrega_completo || 'Pedido sem endereço próprio: usa o do cadastro'
+                        }
+                      >
+                        {p.entrega_resumo || <span className="text-slate-400">do cadastro</span>}
+                      </td>
                       <td className="p-1 text-right">{fmt(p.valor_total || 0)}</td>
                       <td className="p-1">
                         {p.status === 'Pedido em aberto'

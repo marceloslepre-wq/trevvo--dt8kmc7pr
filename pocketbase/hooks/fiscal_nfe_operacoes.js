@@ -722,6 +722,24 @@ routerAdd(
               destinatarioCpfCnpj = cpfCnpjConsumidor.replace(/\D/g, '')
             }
 
+            // Endereço de entrega gravado no próprio pedido (ex.: pedido da Tray para outro endereço):
+            // para não contribuinte, a NF-e sai com o endereço do pedido, não o do cadastro.
+            if (venda && indicadorIe !== '1') {
+              const entLogr = venda.getString('entrega_logradouro') || ''
+              const entIbge = (venda.getString('entrega_codigo_municipio_ibge') || '').trim()
+              if (entLogr && entIbge.length === 7) {
+                destinatarioLogradouro = entLogr
+                destinatarioNumero = venda.getString('entrega_numero') || 'S/N'
+                destinatarioBairro = venda.getString('entrega_bairro') || ''
+                destinatarioCep = (venda.getString('entrega_cep') || '').replace(/\D/g, '')
+                destinatarioComplemento = venda.getString('entrega_complemento') || ''
+                destinatarioMunicipio = venda.getString('entrega_municipio') || ''
+                destinatarioIbge = entIbge
+                destinatarioUf =
+                  (venda.getString('entrega_uf') || '').trim().toUpperCase() || destinatarioUf
+              }
+            }
+
             if (!destinatarioCpfCnpj && !destinatarioIdEstrangeiro) {
               pendencias.push('Cliente sem CPF/CNPJ informado para emissão de NF-e (modelo 55).')
             }
