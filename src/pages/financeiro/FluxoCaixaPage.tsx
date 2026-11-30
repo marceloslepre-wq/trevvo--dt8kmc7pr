@@ -122,6 +122,7 @@ export const FluxoCaixaPage: React.FC = () => {
 
   const [agrupamento, setAgrupamento] = useState<AgrupamentoFluxo>('dia')
   const [incluirVencidos, setIncluirVencidos] = useState<boolean>(true)
+  const [incluirComprasPrevistas, setIncluirComprasPrevistas] = useState<boolean>(false)
   const [contasDisponiveis, setContasDisponiveis] = useState<ContaFinanceira[]>([])
 
   const dataInicio = filtros.periodo?.dataInicio || hojeIso
@@ -178,6 +179,7 @@ export const FluxoCaixaPage: React.FC = () => {
         dataFim,
         agrupamento,
         incluirVencidos,
+        incluirComprasPrevistas,
         contasIds:
           contasSelecionadasIds.length === 0 ||
           contasSelecionadasIds.length === contasDisponiveis.length
@@ -200,6 +202,7 @@ export const FluxoCaixaPage: React.FC = () => {
     dataFim,
     agrupamento,
     incluirVencidos,
+    incluirComprasPrevistas,
     contasSelecionadasIds,
     contasDisponiveis.length,
   ])
@@ -363,6 +366,23 @@ export const FluxoCaixaPage: React.FC = () => {
                   onCheckedChange={(c) => setIncluirVencidos(Boolean(c))}
                 />
                 <span className="font-medium">Incluir títulos vencidos em aberto</span>
+              </label>
+              <label
+                className="flex items-center gap-2 cursor-pointer bg-white px-3 py-2 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 select-none"
+                title="Pedidos de compra aprovados ou enviados e ainda não recebidos entram como a pagar previsto"
+              >
+                <Checkbox
+                  checked={incluirComprasPrevistas}
+                  onCheckedChange={(c) => setIncluirComprasPrevistas(Boolean(c))}
+                />
+                <span className="font-medium">
+                  Compras previstas
+                  {incluirComprasPrevistas && resumo
+                    ? ` (${(resumo.periodos || [])
+                        .reduce((s, p) => s + (p.comprasPrevistas || 0), 0)
+                        .toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`
+                    : ''}
+                </span>
               </label>
             </div>
           </div>

@@ -870,6 +870,7 @@ export const NotaEntradaConferenciaPage: React.FC = () => {
           // ou o pedido que já estiver vinculado à nota
           const pedidosFiltrados = res.items.filter(
             (p) =>
+              p.status === 'Aprovado' ||
               p.status === 'Enviado' ||
               p.status === 'Parcialmente recebido' ||
               p.id === nota.pedido_compra_id,

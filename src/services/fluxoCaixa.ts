@@ -31,6 +31,8 @@ export interface FiltrosFluxoCaixa {
   contasIds?: string[] // vazio ou indefinido = todas das empresas marcadas
   agrupamento: AgrupamentoFluxo
   incluirVencidos: boolean
+  /** Soma ao "a pagar previsto" as duplicatas de pedidos de compra aprovados/enviados não recebidos */
+  incluirComprasPrevistas?: boolean
 }
 
 export interface ItemComposicaoFluxo {
@@ -65,6 +67,8 @@ export interface PeriodoFluxoCaixa {
   ehPassado: boolean
   ehAtual: boolean
   ehFuturo: boolean
+  /** Parte de aPagarPrevisto que vem de pedidos de compra (0 se a opção estiver desligada) */
+  comprasPrevistas?: number
   itens: ItemComposicaoFluxo[]
 }
 
@@ -639,6 +643,45 @@ export async function apurarFluxoCaixa(filtros: FiltrosFluxoCaixa): Promise<Resu
         empresa_id: tit.empresa_id,
       })
     }
+  }
+
+  // 10b. Compras previstas (pedidos de compra Aprovados / Enviados / Parcialmente recebidos)
+  if (filtros.incluirComprasPrevistas) {
+    const { listarComprasPrevistas } = await import('@/services/impactoCompra')
+    const compras = await listarComprasPrevistas({ empresaIds: empresaIdsEfetivas })
+    compras.forEach((cp, iCp) => {
+      const venc = (cp.data_vencimento || '').slice(0, 10)
+      if (cp.valor <= 0 || venc > dataFim) return
+      let alvo: PeriodoFluxoCaixa | undefined
+      let idxAlvo = -1
+      if (venc < hojeIso || venc < dataInicio) {
+        if (!incluirVencidos || !primeiroPeriodo) return
+        alvo = primeiroPeriodo
+        idxAlvo = 0
+      } else {
+        alvo = encontrarPeriodo(venc)
+        if (!alvo || alvo.ehPassado) return
+        idxAlvo = periodos.indexOf(alvo)
+      }
+      const empAcum = acumPorEmpresa[idxAlvo].get(cp.empresa_id)
+      if (empAcum) {
+        empAcum.aPagarPrevisto = Number((empAcum.aPagarPrevisto + cp.valor).toFixed(2))
+      }
+      alvo.aPagarPrevisto = Number((alvo.aPagarPrevisto + cp.valor).toFixed(2))
+      alvo.comprasPrevistas = Number(((alvo.comprasPrevistas || 0) + cp.valor).toFixed(2))
+      alvo.itens.push({
+        id: `pc-${cp.pedido_id}-${iCp}`,
+        tipo: 'Pagar Previsto',
+        data: venc,
+        descricao: `Pedido de compra #${cp.numero} (${cp.status}, previsto)`,
+        entidadeNome: cp.fornecedor_nome || 'Fornecedor',
+        documentoNumero: `PC ${cp.numero}`,
+        valor: cp.valor,
+        origem: 'Pedido de compra',
+        status: 'Previsto',
+        empresa_id: cp.empresa_id,
+      })
+    })
   }
 
   // 11. Calcular Saldo Inicial, Totais e Saldo Final encadeados por período

@@ -20,6 +20,7 @@ import {
   ChevronLeft,
   ChevronRight,
   RefreshCw,
+  Hourglass,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -49,6 +50,8 @@ import {
   StatusPedidoCompra,
   listarPedidosCompra,
   enviarPedidoCompra,
+  solicitarAprovacaoPedidoCompra,
+  listarPedidosAguardandoAprovacao,
   reabrirPedidoCompra,
   cancelarPedidoCompra,
   duplicarPedidoCompra,
@@ -58,7 +61,7 @@ import { listarUsuarios, Usuario } from '@/services/usuarios'
 
 export const PedidosCompraListaPage: React.FC = () => {
   const { empresaAtiva } = useEmpresaAtiva()
-  const { pode } = usePermissoes()
+  const { pode, administrador } = usePermissoes()
   const { toast } = useToast()
   const navigate = useNavigate()
 
@@ -84,6 +87,29 @@ export const PedidosCompraListaPage: React.FC = () => {
   const [pedidoParaCancelar, setPedidoParaCancelar] = useState<PedidoCompra | null>(null)
   const [motivoCancelamento, setMotivoCancelamento] = useState('')
   const [cancelando, setCancelando] = useState(false)
+
+  // Pedidos aguardando aprovação (todas as empresas visíveis), para o aviso do administrador
+  const [aguardando, setAguardando] = useState<PedidoCompra[]>([])
+  const carregarAguardando = useCallback(() => {
+    listarPedidosAguardandoAprovacao()
+      .then(setAguardando)
+      .catch(() => setAguardando([]))
+  }, [])
+  useEffect(() => {
+    carregarAguardando()
+  }, [carregarAguardando])
+  const resumoAguardando = useMemo(() => {
+    const porEmpresa = new Map<string, { nome: string; qtd: number; valor: number }>()
+    for (const p of aguardando) {
+      const nome =
+        p.expand?.empresa_id?.nome_fantasia || p.expand?.empresa_id?.razao_social || 'Empresa'
+      const atual = porEmpresa.get(p.empresa_id) || { nome, qtd: 0, valor: 0 }
+      atual.qtd += 1
+      atual.valor += Number(p.valor_total || 0)
+      porEmpresa.set(p.empresa_id, atual)
+    }
+    return Array.from(porEmpresa.values())
+  }, [aguardando])
 
   // Carregar listas auxiliares
   useEffect(() => {
@@ -149,14 +175,29 @@ export const PedidosCompraListaPage: React.FC = () => {
       })
       return
     }
-    if (!confirm(`Deseja enviar o Pedido #${pedido.numero}?`)) return
+    const paraAprovacao = pedido.status === 'Rascunho'
+    if (
+      !confirm(
+        paraAprovacao
+          ? `Enviar o Pedido #${pedido.numero} para aprovação do administrador?`
+          : `Marcar o Pedido #${pedido.numero} como enviado ao fornecedor?`,
+      )
+    )
+      return
     try {
-      await enviarPedidoCompra(pedido.id, empresaAtiva!.id)
+      if (paraAprovacao) {
+        await solicitarAprovacaoPedidoCompra(pedido.id, empresaAtiva!.id)
+      } else {
+        await enviarPedidoCompra(pedido.id, empresaAtiva!.id)
+      }
       toast({
-        title: 'Pedido enviado com sucesso',
-        description: `O Pedido #${pedido.numero} agora está com status "Enviado".`,
+        title: paraAprovacao ? 'Enviado para aprovação' : 'Pedido enviado com sucesso',
+        description: paraAprovacao
+          ? `O Pedido #${pedido.numero} aguarda a aprovação do administrador.`
+          : `O Pedido #${pedido.numero} agora está com status "Enviado".`,
       })
       carregarPedidos()
+      carregarAguardando()
     } catch (err: unknown) {
       toast({
         title: 'Erro ao enviar pedido',
@@ -183,6 +224,7 @@ export const PedidosCompraListaPage: React.FC = () => {
         description: `O Pedido #${pedido.numero} voltou para status "Rascunho".`,
       })
       carregarPedidos()
+      carregarAguardando()
     } catch (err: unknown) {
       toast({
         title: 'Erro ao reabrir pedido',
@@ -212,6 +254,7 @@ export const PedidosCompraListaPage: React.FC = () => {
       setPedidoParaCancelar(null)
       setMotivoCancelamento('')
       carregarPedidos()
+      carregarAguardando()
     } catch (err: unknown) {
       toast({
         title: 'Erro ao cancelar',
@@ -334,6 +377,21 @@ export const PedidosCompraListaPage: React.FC = () => {
             Rascunho
           </Badge>
         )
+      case 'Aguardando aprovação':
+        return (
+          <Badge
+            variant="outline"
+            className="bg-orange-50 text-orange-700 border-orange-300 font-medium"
+          >
+            Aguardando aprovação
+          </Badge>
+        )
+      case 'Aprovado':
+        return (
+          <Badge variant="outline" className="bg-teal-50 text-teal-700 border-teal-300 font-medium">
+            Aprovado
+          </Badge>
+        )
       case 'Enviado':
         return (
           <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300 font-medium">
@@ -414,6 +472,43 @@ export const PedidosCompraListaPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Aviso ao administrador: pedidos aguardando aprovação */}
+      {administrador && resumoAguardando.length > 0 && (
+        <div className="p-3 bg-orange-50 border border-orange-200 rounded-lg text-xs text-orange-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Hourglass className="h-4 w-4 text-orange-600 shrink-0" />
+            <span>
+              <strong>
+                {aguardando.length}{' '}
+                {aguardando.length === 1 ? 'pedido aguarda' : 'pedidos aguardam'} sua aprovação
+              </strong>
+              {': '}
+              {resumoAguardando
+                .map(
+                  (r) =>
+                    `${r.nome} ${r.qtd} (${r.valor.toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    })})`,
+                )
+                .join(' • ')}
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 text-xs border-orange-300 text-orange-800 hover:bg-orange-100"
+            onClick={() => {
+              setStatusFiltro('Aguardando aprovação')
+              setPagina(1)
+            }}
+          >
+            Ver na empresa ativa
+          </Button>
+        </div>
+      )}
+
       {/* Barra de Filtros */}
       <Card className="border-slate-200 shadow-xs">
         <CardContent className="p-4 space-y-3">
@@ -446,6 +541,8 @@ export const PedidosCompraListaPage: React.FC = () => {
               <SelectContent>
                 <SelectItem value="todos">Status: Todos</SelectItem>
                 <SelectItem value="Rascunho">Rascunho</SelectItem>
+                <SelectItem value="Aguardando aprovação">Aguardando aprovação</SelectItem>
+                <SelectItem value="Aprovado">Aprovado</SelectItem>
                 <SelectItem value="Enviado">Enviado</SelectItem>
                 <SelectItem value="Parcialmente recebido">Parcialmente recebido</SelectItem>
                 <SelectItem value="Recebido">Recebido</SelectItem>
@@ -593,7 +690,10 @@ export const PedidosCompraListaPage: React.FC = () => {
                       ? `${pedido.percentual_recebido}%`
                       : pedido.status === 'Recebido'
                         ? '100%'
-                        : pedido.status === 'Rascunho' || pedido.status === 'Enviado'
+                        : pedido.status === 'Rascunho' ||
+                            pedido.status === 'Aguardando aprovação' ||
+                            pedido.status === 'Aprovado' ||
+                            pedido.status === 'Enviado'
                           ? '0%'
                           : '-'
 
@@ -636,33 +736,45 @@ export const PedidosCompraListaPage: React.FC = () => {
                             </Link>
                           </Button>
 
-                          {/* Enviar */}
-                          {pedido.status === 'Rascunho' && pode('compras', 'editar') && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleEnviar(pedido)}
-                              className="h-7 w-7 text-blue-600 hover:text-blue-800 hover:bg-blue-50"
-                              title="Enviar Pedido"
-                            >
-                              <Send className="h-4 w-4" />
-                            </Button>
-                          )}
+                          {/* Enviar para aprovação (Rascunho) ou marcar enviado (Aprovado) */}
+                          {(pedido.status === 'Rascunho' || pedido.status === 'Aprovado') &&
+                            pode('compras', 'editar') && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleEnviar(pedido)}
+                                className="h-7 w-7 text-blue-600 hover:text-blue-800 hover:bg-blue-50"
+                                title={
+                                  pedido.status === 'Rascunho'
+                                    ? 'Enviar para aprovação'
+                                    : 'Marcar como enviado ao fornecedor'
+                                }
+                              >
+                                {pedido.status === 'Rascunho' ? (
+                                  <Hourglass className="h-4 w-4" />
+                                ) : (
+                                  <Send className="h-4 w-4" />
+                                )}
+                              </Button>
+                            )}
 
                           {/* Reabrir */}
-                          {pedido.status === 'Enviado' && pode('compras', 'editar') && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleReabrir(pedido)}
-                              className="h-7 w-7 text-amber-600 hover:text-amber-800 hover:bg-amber-50"
-                              title="Reabrir para Rascunho"
-                            >
-                              <RotateCcw className="h-4 w-4" />
-                            </Button>
-                          )}
+                          {(pedido.status === 'Enviado' ||
+                            pedido.status === 'Aprovado' ||
+                            pedido.status === 'Aguardando aprovação') &&
+                            pode('compras', 'editar') && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleReabrir(pedido)}
+                                className="h-7 w-7 text-amber-600 hover:text-amber-800 hover:bg-amber-50"
+                                title="Reabrir para Rascunho"
+                              >
+                                <RotateCcw className="h-4 w-4" />
+                              </Button>
+                            )}
 
                           {/* Duplicar */}
                           {pode('compras', 'criar') && (
@@ -679,7 +791,10 @@ export const PedidosCompraListaPage: React.FC = () => {
                           )}
 
                           {/* Cancelar (só Rascunho ou Enviado) */}
-                          {(pedido.status === 'Rascunho' || pedido.status === 'Enviado') &&
+                          {(pedido.status === 'Rascunho' ||
+                            pedido.status === 'Aguardando aprovação' ||
+                            pedido.status === 'Aprovado' ||
+                            pedido.status === 'Enviado') &&
                             pode('compras', 'excluir') && (
                               <Button
                                 type="button"
