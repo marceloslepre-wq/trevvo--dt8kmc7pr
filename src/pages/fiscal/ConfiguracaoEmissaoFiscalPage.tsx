@@ -866,6 +866,7 @@ export const ConfiguracaoEmissaoFiscalPage: React.FC = () => {
                   </Label>
                   <Input
                     id="codigo_token"
+                    autoComplete="off"
                     placeholder="Ex: MATRIZ, LOJA01, ECOMMERCE (ou deixe vazio para token padrão)"
                     value={codigoToken}
                     onChange={(e) =>
@@ -976,6 +977,7 @@ export const ConfiguracaoEmissaoFiscalPage: React.FC = () => {
                       </div>
                       <Input
                         id="token_homologacao"
+                        autoComplete="new-password"
                         type="password"
                         placeholder="Novo token de homologação..."
                         value={tokenHomologacaoInput}
@@ -1023,6 +1025,7 @@ export const ConfiguracaoEmissaoFiscalPage: React.FC = () => {
                       </div>
                       <Input
                         id="token_producao"
+                        autoComplete="new-password"
                         type="password"
                         placeholder="Novo token de produção..."
                         value={tokenProducaoInput}
@@ -1933,8 +1936,7 @@ export const ConfiguracaoEmissaoFiscalPage: React.FC = () => {
                 Você está prestes a ativar o <strong>Ambiente de PRODUÇÃO</strong> para a empresa{' '}
                 <strong>{empresaAtiva?.nome_fantasia || empresaAtiva?.razao_social}</strong>.
                 <br />
-                <br />
-                A partir de agora, qualquer documento emitido (NF-e ou NFC-e) terá{' '}
+                <br />A partir de agora, qualquer documento emitido (NF-e ou NFC-e) terá{' '}
                 <strong>validade jurídica e fiscal definitiva perante a SEFAZ</strong>, gerando
                 obrigações tributárias reais.
               </DialogDescription>
