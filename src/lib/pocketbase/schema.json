@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T13:06:34.206Z",
+  "generatedAt": "2026-11-30T13:10:37.740Z",
   "collections": [
     {
       "name": "users",
@@ -4825,8 +4825,8 @@
       "apiRules": {
         "list": "@request.auth.id != '' && empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))",
         "view": "@request.auth.id != '' && empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))",
-        "create": "@request.auth.id != '' && empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))",
-        "update": "@request.auth.id != '' && empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))",
+        "create": "(@request.auth.id != '' && empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))) && (@request.body.status:isset = false || @request.body.status = 'Rascunho') && @request.body.aprovado_por_id:isset = false && @request.body.aprovado_em:isset = false",
+        "update": "(@request.auth.id != '' && empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))) && (@request.body.status:isset = false || (@request.body.status != 'Aprovado' && (@request.body.status != 'Enviado' || status = 'Aprovado' || status = 'Enviado'))) && @request.body.aprovado_por_id:isset = false && @request.body.aprovado_por_nome:isset = false && @request.body.aprovado_em:isset = false && (status = 'Rascunho' || (@request.body.valor_total:isset = false && @request.body.fornecedor_id:isset = false && @request.body.condicao_pagamento_id:isset = false))",
         "delete": "@request.auth.id != '' && empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))"
       },
       "fields": [
@@ -4881,7 +4881,15 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["Rascunho", "Enviado", "Parcialmente recebido", "Recebido", "Cancelado"]
+          "selectValues": [
+            "Rascunho",
+            "Aguardando aprovação",
+            "Aprovado",
+            "Enviado",
+            "Parcialmente recebido",
+            "Recebido",
+            "Cancelado"
+          ]
         },
         {
           "name": "valor_produtos",
@@ -4970,6 +4978,66 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "aprovado_por_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aprovado_por_nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reprovado_por_nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "motivo_reprovacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "enviado_aprovacao_por_nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aprovado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reprovado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "enviado_aprovacao_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "parcelas_previstas",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "parcelas_editadas",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -4987,9 +5055,9 @@
       "apiRules": {
         "list": "@request.auth.id != '' && pedido_id.empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= pedido_id.empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))",
         "view": "@request.auth.id != '' && pedido_id.empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= pedido_id.empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))",
-        "create": "@request.auth.id != '' && pedido_id.empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= pedido_id.empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))",
-        "update": "@request.auth.id != '' && pedido_id.empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= pedido_id.empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))",
-        "delete": "@request.auth.id != '' && pedido_id.empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= pedido_id.empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))"
+        "create": "(@request.auth.id != '' && pedido_id.empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= pedido_id.empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))) && pedido_id.status = 'Rascunho'",
+        "update": "(@request.auth.id != '' && pedido_id.empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= pedido_id.empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))) && pedido_id.status = 'Rascunho'",
+        "delete": "(@request.auth.id != '' && pedido_id.empresa_id.assinante_id = @request.auth.assinante_id && (@request.auth.tipo = 'master' || @request.auth.is_admin = true || (@collection.usuarios_empresas.empresa_id ?= pedido_id.empresa_id && @collection.usuarios_empresas.auth_user_id ?= @request.auth.id && @collection.usuarios_empresas.ativo = true))) && pedido_id.status = 'Rascunho'"
       },
       "fields": [
         {
@@ -8684,6 +8752,54 @@
         },
         {
           "name": "nome_consumidor",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "entrega_cep",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "entrega_logradouro",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "entrega_numero",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "entrega_complemento",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "entrega_bairro",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "entrega_municipio",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "entrega_uf",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "entrega_codigo_municipio_ibge",
           "type": "text",
           "required": false,
           "system": false
