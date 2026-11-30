@@ -8,6 +8,7 @@ export type AcaoAuditoria =
   | 'exclusao'
   | 'CANCELAR_ITEM_PDV'
   | 'CANCELAR_VENDA_PDV_EM_ANDAMENTO'
+  | 'DESCARTAR_VENDA_ENVIADA_CAIXA'
 
 export interface LogAuditoriaItem {
   id?: string
