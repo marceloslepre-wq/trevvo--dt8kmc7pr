@@ -658,6 +658,23 @@ routerAdd('POST', '/notas-entrada/lancar', (c) => {
               'nota_ultima_compra',
               ('NF ' + nota.getInt('numero') + ' - ' + fornecedorNome).slice(0, 200),
             )
+            // Origem da mercadoria segue a última compra (como no sistema anterior).
+            // Quem revende o importado pelo fornecedor usa 2 (no lugar de 1) e 7 (no lugar de 6).
+            const origemXml = String(item.getString('origem') || '').trim()
+            if (origemEstoque !== 'DEVOLUCAO_VENDA' && /^[0-8]$/.test(origemXml)) {
+              const origemRevenda = origemXml === '1' ? '2' : origemXml === '6' ? '7' : origemXml
+              if (String(prod.getString('origem') || '') !== origemRevenda) {
+                console.log(
+                  '[nota_entrada_lancar] origem do produto ' +
+                    prod.getString('codigo') +
+                    ': ' +
+                    (prod.getString('origem') || '(vazia)') +
+                    ' -> ' +
+                    origemRevenda,
+                )
+                prod.set('origem', origemRevenda)
+              }
+            }
             txApp.save(prod)
           }
         } catch (errPc) {
