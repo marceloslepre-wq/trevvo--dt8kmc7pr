@@ -154,6 +154,31 @@ export const ARTIGOS_AJUDA: ArtigoAjuda[] = [
     dicas: ['Use apenas para números que nunca foram usados em nota autorizada.'],
   },
   {
+    id: 'notas-antigas',
+    titulo: 'Como achar e reimprimir uma nota antiga do Uniplus?',
+    rota: '/fiscal/notas-antigas',
+    caminho: 'Fiscal > Notas Antigas (Uniplus)',
+    termos: [
+      'nota antiga',
+      'uniplus',
+      'segunda via',
+      'reimprimir danfe',
+      'danfe pdf',
+      'nota do cliente',
+      'cpf',
+    ],
+    passos: [
+      'Abra Fiscal > Notas Antigas (Uniplus).',
+      'Digite o CPF/CNPJ, o nome do cliente ou o número da nota e clique na lupa.',
+      'Na nota desejada, clique em DANFE.',
+      'Na janela que abrir, clique em "Imprimir / Salvar em PDF" e escolha a impressora ou "Salvar como PDF".',
+    ],
+    dicas: [
+      'Para carregar notas, o administrador usa "Importar XMLs" e escolhe o ZIP exportado do Uniplus. Notas repetidas são puladas.',
+      'Essas notas são só consulta: não mexem em estoque, financeiro, livros fiscais nem SPED.',
+    ],
+  },
+  {
     id: 'exportar-xmls',
     titulo: 'Como enviar os XMLs do mês para a contabilidade?',
     rota: '/fiscal/exportar-xmls',
