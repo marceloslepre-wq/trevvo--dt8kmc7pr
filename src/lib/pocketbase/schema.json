@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T13:10:37.740Z",
+  "generatedAt": "2026-11-30T14:14:51.879Z",
   "collections": [
     {
       "name": "users",
@@ -3360,6 +3360,30 @@
         {
           "name": "rebaixa_percentual",
           "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "preco_compra",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "creditos_compra_unitario",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "data_ultima_compra",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nota_ultima_compra",
+          "type": "text",
           "required": false,
           "system": false
         }
