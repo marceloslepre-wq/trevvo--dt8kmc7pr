@@ -471,10 +471,19 @@ export const ConfiguracaoEmissaoFiscalPage: React.FC = () => {
     diasAteVencimentoCertificado >= 0 &&
     diasAteVencimentoCertificado <= 30
 
+  // Garante que a página volte a aceitar cliques depois de fechar o modal de Produção.
+  function liberarCliquesDaPagina() {
+    setTimeout(() => {
+      document.body.style.pointerEvents = ''
+    }, 300)
+  }
+
   function handleAmbienteChange(novo: AmbienteFiscal) {
     if (novo === 'Produção' && ambiente !== 'Produção') {
       setTextoConfirmacaoProducao('')
-      setModalProducaoAberto(true)
+      // Abre o modal só depois que a lista (Select) terminar de fechar: abrir no mesmo
+      // ciclo deixava o body com pointer-events: none e a página travada para o mouse.
+      setTimeout(() => setModalProducaoAberto(true), 0)
       return
     }
     setAmbiente(novo)
@@ -491,6 +500,7 @@ export const ConfiguracaoEmissaoFiscalPage: React.FC = () => {
     }
     setAmbiente('Produção')
     setModalProducaoAberto(false)
+    liberarCliquesDaPagina()
     toast({
       title: 'Ambiente alterado para Produção',
       description: 'Lembre-se de clicar em "Salvar Configuração" para gravar.',
@@ -1925,7 +1935,13 @@ export const ConfiguracaoEmissaoFiscalPage: React.FC = () => {
         )}
 
         {/* Modal de confirmação: Troca para PRODUÇÃO */}
-        <Dialog open={modalProducaoAberto} onOpenChange={setModalProducaoAberto}>
+        <Dialog
+          open={modalProducaoAberto}
+          onOpenChange={(aberto) => {
+            setModalProducaoAberto(aberto)
+            if (!aberto) liberarCliquesDaPagina()
+          }}
+        >
           <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-red-600">
@@ -1957,7 +1973,13 @@ export const ConfiguracaoEmissaoFiscalPage: React.FC = () => {
             </div>
 
             <DialogFooter className="gap-2 sm:gap-0">
-              <Button variant="outline" onClick={() => setModalProducaoAberto(false)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setModalProducaoAberto(false)
+                  liberarCliquesDaPagina()
+                }}
+              >
                 Cancelar
               </Button>
               <Button
