@@ -19,6 +19,9 @@ import {
   Clock,
   Package,
   FileCheck,
+  ShieldCheck,
+  ShieldX,
+  Hourglass,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -57,6 +60,9 @@ import {
   obterPedidoCompraPorId,
   salvarPedidoCompra,
   enviarPedidoCompra,
+  solicitarAprovacaoPedidoCompra,
+  decidirAprovacaoPedidoCompra,
+  pedidoLiberado,
   reabrirPedidoCompra,
   cancelarPedidoCompra,
   duplicarPedidoCompra,
@@ -79,7 +85,7 @@ export const PedidoCompraFormPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const isEdicao = Boolean(id && id !== 'novo')
   const { empresaAtiva } = useEmpresaAtiva()
-  const { pode } = usePermissoes()
+  const { pode, administrador } = usePermissoes()
   const { toast } = useToast()
   const navigate = useNavigate()
 
@@ -113,6 +119,11 @@ export const PedidoCompraFormPage: React.FC = () => {
   const [motivoCancelamento, setMotivoCancelamento] = useState('')
   const [cancelando, setCancelando] = useState(false)
 
+  // Aprovação
+  const [modalReprovarAberto, setModalReprovarAberto] = useState(false)
+  const [motivoReprovacao, setMotivoReprovacao] = useState('')
+  const [decidindo, setDecidindo] = useState(false)
+
   // Status atual
   const statusAtual: StatusPedidoCompra = pedidoOriginal ? pedidoOriginal.status : 'Rascunho'
   const isRascunho = statusAtual === 'Rascunho'
@@ -121,6 +132,14 @@ export const PedidoCompraFormPage: React.FC = () => {
     statusAtual === 'Recebido' ||
     statusAtual === 'Cancelado'
   const somenteLeitura = !isRascunho || (!pode('compras', 'editar') && isEdicao)
+  const liberado = pedidoLiberado(statusAtual)
+  const aguardandoAprovacao = statusAtual === 'Aguardando aprovação'
+  const formatarDataHora = (iso?: string) => {
+    if (!iso) return ''
+    const d = new Date(iso.replace(' ', 'T'))
+    if (isNaN(d.getTime())) return ''
+    return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+  }
 
   // Carregar lista de compradores
   useEffect(() => {
@@ -377,7 +396,7 @@ export const PedidoCompraFormPage: React.FC = () => {
 
       toast({
         title: 'Pedido salvo com sucesso',
-        description: `Pedido #${salvo.numero} gravado como Rascunho.`,
+        description: `Pedido #${salvo.numero} gravado como Rascunho. Quando terminar, clique em "Enviar para aprovação".`,
       })
 
       if (!isEdicao) {
@@ -397,9 +416,81 @@ export const PedidoCompraFormPage: React.FC = () => {
   }
 
   // Ações de fluxo
+  const handleSolicitarAprovacao = async () => {
+    if (!pedidoOriginal || !empresaAtiva?.id) return
+    if (
+      !confirm(
+        `Enviar o Pedido #${pedidoOriginal.numero} para aprovação do administrador? Ele não poderá ser alterado enquanto aguarda.`,
+      )
+    )
+      return
+    try {
+      const ped = await solicitarAprovacaoPedidoCompra(pedidoOriginal.id, empresaAtiva.id)
+      setPedidoOriginal(ped)
+      toast({
+        title: 'Enviado para aprovação',
+        description: `O Pedido #${ped.numero} aguarda a aprovação do administrador.`,
+      })
+    } catch (err: unknown) {
+      toast({
+        title: 'Erro ao enviar para aprovação',
+        description: err instanceof Error ? err.message : 'Falha na operação',
+        variant: 'destructive',
+      })
+    }
+  }
+
+  const handleAprovar = async () => {
+    if (!pedidoOriginal) return
+    if (!confirm(`Aprovar o Pedido #${pedidoOriginal.numero}?`)) return
+    setDecidindo(true)
+    try {
+      const ped = await decidirAprovacaoPedidoCompra(pedidoOriginal.id, 'aprovar')
+      setPedidoOriginal(ped)
+      toast({
+        title: 'Pedido aprovado',
+        description: `O Pedido #${ped.numero} está liberado para impressão e envio ao fornecedor.`,
+      })
+    } catch (err: unknown) {
+      toast({
+        title: 'Erro ao aprovar',
+        description: err instanceof Error ? err.message : 'Falha na aprovação',
+        variant: 'destructive',
+      })
+    } finally {
+      setDecidindo(false)
+    }
+  }
+
+  const handleConfirmarReprovacao = async () => {
+    if (!pedidoOriginal || !motivoReprovacao.trim()) return
+    setDecidindo(true)
+    try {
+      const ped = await decidirAprovacaoPedidoCompra(
+        pedidoOriginal.id,
+        'reprovar',
+        motivoReprovacao.trim(),
+      )
+      setPedidoOriginal(ped)
+      setModalReprovarAberto(false)
+      toast({
+        title: 'Pedido reprovado',
+        description: `O Pedido #${ped.numero} voltou para Rascunho com o motivo informado.`,
+      })
+    } catch (err: unknown) {
+      toast({
+        title: 'Erro ao reprovar',
+        description: err instanceof Error ? err.message : 'Falha na reprovação',
+        variant: 'destructive',
+      })
+    } finally {
+      setDecidindo(false)
+    }
+  }
+
   const handleEnviar = async () => {
     if (!pedidoOriginal || !empresaAtiva?.id) return
-    if (!confirm(`Deseja enviar o Pedido #${pedidoOriginal.numero}?`)) return
+    if (!confirm(`Marcar o Pedido #${pedidoOriginal.numero} como enviado ao fornecedor?`)) return
     try {
       const ped = await enviarPedidoCompra(pedidoOriginal.id, empresaAtiva.id)
       setPedidoOriginal(ped)
@@ -488,6 +579,14 @@ export const PedidoCompraFormPage: React.FC = () => {
   }
 
   const handleImprimir = () => {
+    if (!liberado) {
+      toast({
+        title: 'Pedido não aprovado',
+        description: 'A impressão só é liberada depois da aprovação do administrador.',
+        variant: 'destructive',
+      })
+      return
+    }
     window.print()
   }
 
@@ -502,7 +601,17 @@ export const PedidoCompraFormPage: React.FC = () => {
   return (
     <div className="space-y-6 pb-16">
       {/* Elemento de impressão invisível em tela e estilizado para print */}
-      <div className="hidden print:block print:p-6 print:text-black print:bg-white">
+      {!liberado && (
+        <div className="hidden print:block print:p-6 print:text-black print:bg-white">
+          <p className="text-lg font-bold">Pedido de compra não aprovado</p>
+          <p className="text-sm">A impressão só é liberada depois da aprovação do administrador.</p>
+        </div>
+      )}
+      <div
+        className={
+          liberado ? 'hidden print:block print:p-6 print:text-black print:bg-white' : 'hidden'
+        }
+      >
         <div className="border-b-2 border-black pb-4 mb-4 flex justify-between items-start">
           <div>
             <h1 className="text-xl font-bold uppercase">
@@ -683,13 +792,17 @@ export const PedidoCompraFormPage: React.FC = () => {
                   className={`text-xs font-semibold ${
                     statusAtual === 'Rascunho'
                       ? 'bg-slate-100 text-slate-700'
-                      : statusAtual === 'Enviado'
-                        ? 'bg-blue-50 text-blue-700'
-                        : statusAtual === 'Recebido'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : statusAtual === 'Cancelado'
-                            ? 'bg-rose-50 text-rose-700'
-                            : 'bg-amber-50 text-amber-700'
+                      : statusAtual === 'Aguardando aprovação'
+                        ? 'bg-orange-50 text-orange-700'
+                        : statusAtual === 'Aprovado'
+                          ? 'bg-teal-50 text-teal-700'
+                          : statusAtual === 'Enviado'
+                            ? 'bg-blue-50 text-blue-700'
+                            : statusAtual === 'Recebido'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : statusAtual === 'Cancelado'
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-amber-50 text-amber-700'
                   }`}
                 >
                   {statusAtual}
@@ -710,6 +823,8 @@ export const PedidoCompraFormPage: React.FC = () => {
             variant="outline"
             size="sm"
             onClick={handleImprimir}
+            disabled={!liberado}
+            title={liberado ? undefined : 'Liberado após a aprovação do administrador'}
             className="text-xs h-9 text-slate-700"
           >
             <Printer className="h-4 w-4 mr-1.5 text-slate-500" />
@@ -733,7 +848,9 @@ export const PedidoCompraFormPage: React.FC = () => {
           {/* Gerar nota de entrada (Enviado ou Parcialmente recebido) */}
           {isEdicao &&
             id &&
-            (statusAtual === 'Enviado' || statusAtual === 'Parcialmente recebido') && (
+            (statusAtual === 'Aprovado' ||
+              statusAtual === 'Enviado' ||
+              statusAtual === 'Parcialmente recebido') && (
               <Button
                 type="button"
                 size="sm"
@@ -745,23 +862,58 @@ export const PedidoCompraFormPage: React.FC = () => {
               </Button>
             )}
 
-          {/* Reabrir (Enviado -> Rascunho) */}
-          {isEdicao && statusAtual === 'Enviado' && pode('compras', 'editar') && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleReabrir}
-              className="text-xs h-9 text-amber-700 border-amber-300 hover:bg-amber-50"
-            >
-              <RotateCcw className="h-4 w-4 mr-1.5" />
-              Reabrir Pedido
-            </Button>
+          {/* Aprovar / Reprovar (somente administrador) */}
+          {isEdicao && aguardandoAprovacao && administrador && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setMotivoReprovacao('')
+                  setModalReprovarAberto(true)
+                }}
+                disabled={decidindo}
+                className="text-xs h-9 text-rose-700 border-rose-300 hover:bg-rose-50"
+              >
+                <ShieldX className="h-4 w-4 mr-1.5" />
+                Reprovar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleAprovar}
+                disabled={decidindo}
+                className="text-xs h-9 bg-teal-600 hover:bg-teal-700 text-white"
+              >
+                <ShieldCheck className="h-4 w-4 mr-1.5" />
+                Aprovar
+              </Button>
+            </>
           )}
 
-          {/* Cancelar (Rascunho ou Enviado) */}
+          {/* Reabrir (Aguardando aprovação / Aprovado / Enviado -> Rascunho) */}
           {isEdicao &&
-            (statusAtual === 'Rascunho' || statusAtual === 'Enviado') &&
+            (statusAtual === 'Enviado' || statusAtual === 'Aprovado' || aguardandoAprovacao) &&
+            pode('compras', 'editar') && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleReabrir}
+                className="text-xs h-9 text-amber-700 border-amber-300 hover:bg-amber-50"
+              >
+                <RotateCcw className="h-4 w-4 mr-1.5" />
+                Reabrir Pedido
+              </Button>
+            )}
+
+          {/* Cancelar (antes de qualquer recebimento) */}
+          {isEdicao &&
+            (statusAtual === 'Rascunho' ||
+              aguardandoAprovacao ||
+              statusAtual === 'Aprovado' ||
+              statusAtual === 'Enviado') &&
             pode('compras', 'excluir') && (
               <Button
                 type="button"
@@ -778,8 +930,22 @@ export const PedidoCompraFormPage: React.FC = () => {
               </Button>
             )}
 
-          {/* Enviar (Rascunho -> Enviado) */}
+          {/* Enviar para aprovação (Rascunho -> Aguardando aprovação) */}
           {isEdicao && statusAtual === 'Rascunho' && pode('compras', 'editar') && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleSolicitarAprovacao}
+              className="text-xs h-9 text-orange-700 border-orange-300 hover:bg-orange-50"
+            >
+              <Hourglass className="h-4 w-4 mr-1.5" />
+              Enviar para aprovação
+            </Button>
+          )}
+
+          {/* Marcar como enviado ao fornecedor (Aprovado -> Enviado) */}
+          {isEdicao && statusAtual === 'Aprovado' && pode('compras', 'editar') && (
             <Button
               type="button"
               variant="outline"
@@ -788,7 +954,7 @@ export const PedidoCompraFormPage: React.FC = () => {
               className="text-xs h-9 text-blue-700 border-blue-300 hover:bg-blue-50"
             >
               <Send className="h-4 w-4 mr-1.5" />
-              Enviar Pedido
+              Marcar como enviado
             </Button>
           )}
 
@@ -815,6 +981,54 @@ export const PedidoCompraFormPage: React.FC = () => {
           <span>
             Este pedido está com status <strong>{statusAtual}</strong>. Conforme regras do sistema,
             pedidos recebidos ou cancelados são imutáveis e não podem ser alterados.
+          </span>
+        </div>
+      )}
+
+      {aguardandoAprovacao && (
+        <div className="print:hidden p-3 bg-orange-50 border border-orange-200 rounded-lg text-xs text-orange-800 flex items-center gap-2">
+          <Hourglass className="h-4 w-4 text-orange-600 shrink-0" />
+          <span>
+            Pedido <strong>aguardando aprovação</strong> do administrador
+            {pedidoOriginal?.enviado_aprovacao_por_nome
+              ? ` (enviado por ${pedidoOriginal.enviado_aprovacao_por_nome}${
+                  pedidoOriginal.enviado_aprovacao_em
+                    ? ` em ${formatarDataHora(pedidoOriginal.enviado_aprovacao_em)}`
+                    : ''
+                })`
+              : ''}
+            . Impressão e envio ao fornecedor ficam bloqueados até a aprovação.
+            {administrador && ' Use os botões Aprovar ou Reprovar acima.'}
+          </span>
+        </div>
+      )}
+
+      {liberado && pedidoOriginal?.aprovado_por_nome && (
+        <div className="print:hidden p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-800 flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 text-teal-600 shrink-0" />
+          <span>
+            Aprovado por <strong>{pedidoOriginal.aprovado_por_nome}</strong>
+            {pedidoOriginal.aprovado_em
+              ? ` em ${formatarDataHora(pedidoOriginal.aprovado_em)}`
+              : ''}
+            .
+            {statusAtual === 'Aprovado' &&
+              ' Já pode imprimir e enviar ao fornecedor. Depois, clique em "Marcar como enviado".'}
+          </span>
+        </div>
+      )}
+
+      {isRascunho && pedidoOriginal?.motivo_reprovacao && (
+        <div className="print:hidden p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-center gap-2">
+          <ShieldX className="h-4 w-4 text-rose-600 shrink-0" />
+          <span>
+            Reprovado
+            {pedidoOriginal.reprovado_por_nome ? ` por ${pedidoOriginal.reprovado_por_nome}` : ''}
+            {pedidoOriginal.reprovado_em
+              ? ` em ${formatarDataHora(pedidoOriginal.reprovado_em)}`
+              : ''}
+            : <strong>{pedidoOriginal.motivo_reprovacao}</strong>. Ajuste o pedido e envie para
+            aprovação de novo.
           </span>
         </div>
       )}
@@ -1289,6 +1503,48 @@ export const PedidoCompraFormPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Modal de Reprovação */}
+      <Dialog open={modalReprovarAberto} onOpenChange={setModalReprovarAberto}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reprovar Pedido de Compra</DialogTitle>
+            <DialogDescription>
+              O Pedido #{pedidoOriginal?.numero} volta para Rascunho e o comprador vê o motivo.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <Label className="text-xs font-semibold text-slate-700">
+              Motivo da reprovação <span className="text-rose-500">*</span>
+            </Label>
+            <Textarea
+              value={motivoReprovacao}
+              onChange={(e) => setMotivoReprovacao(e.target.value)}
+              placeholder="Ex.: negociar prazo de 60 dias, reduzir quantidade..."
+              rows={3}
+              className="text-xs"
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setModalReprovarAberto(false)}
+              disabled={decidindo}
+            >
+              Voltar
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleConfirmarReprovacao}
+              disabled={decidindo || !motivoReprovacao.trim()}
+            >
+              {decidindo ? 'Reprovando...' : 'Confirmar Reprovação'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal de Confirmação de Cancelamento */}
       <Dialog open={modalCancelarAberto} onOpenChange={setModalCancelarAberto}>

@@ -8,6 +8,8 @@ import { registrarAuditoria } from '@/services/auditoria'
 
 export type StatusPedidoCompra =
   | 'Rascunho'
+  | 'Aguardando aprovação'
+  | 'Aprovado'
   | 'Enviado'
   | 'Parcialmente recebido'
   | 'Recebido'
@@ -38,6 +40,14 @@ export interface PedidoCompra {
   created_by?: string
   updated_by?: string
   percentual_recebido?: number
+  aprovado_por_id?: string
+  aprovado_por_nome?: string
+  aprovado_em?: string
+  reprovado_por_nome?: string
+  reprovado_em?: string
+  motivo_reprovacao?: string
+  enviado_aprovacao_por_nome?: string
+  enviado_aprovacao_em?: string
   expand?: {
     empresa_id?: Empresa
     fornecedor_id?: Fornecedor
@@ -506,8 +516,106 @@ export async function salvarPedidoCompra(
   return obterPedidoCompraPorId(pedidoId!)
 }
 
+/** Status em que o pedido já foi liberado pelo administrador (pode imprimir / enviar). */
+export function pedidoLiberado(status?: string): boolean {
+  return (
+    status === 'Aprovado' ||
+    status === 'Enviado' ||
+    status === 'Parcialmente recebido' ||
+    status === 'Recebido'
+  )
+}
+
 /**
- * Enviar pedido: Rascunho -> Enviado
+ * Enviar para aprovação: Rascunho -> Aguardando aprovação
+ */
+export async function solicitarAprovacaoPedidoCompra(
+  pedidoId: string,
+  empresaAtivaId: string,
+): Promise<PedidoCompraCompleto> {
+  const pedido = await obterPedidoCompraPorId(pedidoId)
+
+  if (pedido.status !== 'Rascunho') {
+    throw new Error(`Apenas pedidos em Rascunho podem ir para aprovação (atual: ${pedido.status}).`)
+  }
+  if (pedido.empresa_id !== empresaAtivaId) {
+    throw new Error('Apenas a empresa dona do pedido pode enviá-lo para aprovação.')
+  }
+  if (pedido.itens.length === 0) {
+    throw new Error('O pedido não possui itens.')
+  }
+
+  const auth = pb.authStore.record as { name?: string; email?: string } | null
+  await pb.collection('pedidos_compra').update(pedido.id, {
+    status: 'Aguardando aprovação',
+    enviado_aprovacao_por_nome: auth?.name || auth?.email || '',
+    enviado_aprovacao_em: new Date().toISOString(),
+    updated_by: pb.authStore.record?.id || null,
+  })
+
+  await registrarAuditoria({
+    acao: 'alteracao',
+    tabela: 'pedidos_compra',
+    registro_id: pedido.id,
+    empresa_id: pedido.empresa_id,
+    valores_depois: {
+      acao_fluxo: 'SOLICITACAO_APROVACAO',
+      numero: pedido.numero,
+      status: 'Aguardando aprovação',
+      valor_total: pedido.valor_total,
+    },
+  })
+
+  return obterPedidoCompraPorId(pedido.id)
+}
+
+/**
+ * Aprovar ou reprovar (somente administrador; validado no servidor).
+ */
+export async function decidirAprovacaoPedidoCompra(
+  pedidoId: string,
+  acao: 'aprovar' | 'reprovar',
+  motivo?: string,
+): Promise<PedidoCompraCompleto> {
+  const antes = await obterPedidoCompraPorId(pedidoId)
+  try {
+    await pb.send('/backend/v1/compras/pedidos/aprovacao', {
+      method: 'POST',
+      body: { pedido_id: pedidoId, acao, motivo: motivo || '' },
+    })
+  } catch (err: unknown) {
+    const e = err as { response?: { message?: string }; message?: string }
+    throw new Error(e?.response?.message || e?.message || 'Falha ao registrar a decisão.')
+  }
+
+  await registrarAuditoria({
+    acao: 'alteracao',
+    tabela: 'pedidos_compra',
+    registro_id: pedidoId,
+    empresa_id: antes.empresa_id,
+    valores_depois: {
+      acao_fluxo: acao === 'aprovar' ? 'APROVACAO' : 'REPROVACAO',
+      numero: antes.numero,
+      status_anterior: antes.status,
+      valor_total: antes.valor_total,
+      motivo: motivo || '',
+    },
+  })
+
+  return obterPedidoCompraPorId(pedidoId)
+}
+
+/** Pedidos aguardando aprovação em todas as empresas que o usuário enxerga. */
+export async function listarPedidosAguardandoAprovacao(): Promise<PedidoCompra[]> {
+  return pb.collection('pedidos_compra').getFullList<PedidoCompra>({
+    filter: "status = 'Aguardando aprovação' && ativo = true",
+    sort: '-updated',
+    expand: 'empresa_id,fornecedor_id',
+  })
+}
+
+/**
+ * Marcar como enviado ao fornecedor: Aprovado -> Enviado
  */
 export async function enviarPedidoCompra(
   pedidoId: string,
@@ -515,8 +623,12 @@ export async function enviarPedidoCompra(
 ): Promise<PedidoCompraCompleto> {
   const pedido = await obterPedidoCompraPorId(pedidoId)
 
-  if (pedido.status !== 'Rascunho') {
-    throw new Error(`Apenas pedidos em Rascunho podem ser enviados (atual: ${pedido.status}).`)
+  if (pedido.status !== 'Aprovado') {
+    throw new Error(
+      pedido.status === 'Rascunho' || pedido.status === 'Aguardando aprovação'
+        ? 'O pedido precisa ser aprovado pelo administrador antes de ir ao fornecedor.'
+        : `Apenas pedidos Aprovados podem ser enviados (atual: ${pedido.status}).`,
+    )
   }
 
   if (pedido.empresa_id !== empresaAtivaId) {
@@ -548,7 +660,8 @@ export async function enviarPedidoCompra(
 }
 
 /**
- * Reabrir pedido: Enviado -> Rascunho (apenas quem tem permissão de editar)
+ * Reabrir pedido: Aguardando aprovação / Aprovado / Enviado -> Rascunho.
+ * Depois de editar, o pedido precisa de nova aprovação.
  */
 export async function reabrirPedidoCompra(
   pedidoId: string,
@@ -556,9 +669,13 @@ export async function reabrirPedidoCompra(
 ): Promise<PedidoCompraCompleto> {
   const pedido = await obterPedidoCompraPorId(pedidoId)
 
-  if (pedido.status !== 'Enviado') {
+  if (
+    pedido.status !== 'Enviado' &&
+    pedido.status !== 'Aprovado' &&
+    pedido.status !== 'Aguardando aprovação'
+  ) {
     throw new Error(
-      `Apenas pedidos com status "Enviado" podem ser reabertos (atual: ${pedido.status}).`,
+      `Apenas pedidos aguardando aprovação, aprovados ou enviados podem ser reabertos (atual: ${pedido.status}).`,
     )
   }
 

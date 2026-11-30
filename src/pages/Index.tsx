@@ -412,7 +412,7 @@ export default function Index() {
             pb
               .collection('pedidos_compra')
               .getList(1, 1, {
-                filter: `empresa_id = '${empresaAtiva.id}' && (status = 'Enviado' || status = 'Parcialmente recebido') && ativo = true`,
+                filter: `empresa_id = '${empresaAtiva.id}' && (status = 'Aprovado' || status = 'Enviado' || status = 'Parcialmente recebido') && ativo = true`,
               })
               .then((res) => setPedidosCompraAbertosCount(res.totalItems))
               .catch(() => setPedidosCompraAbertosCount(0)),
