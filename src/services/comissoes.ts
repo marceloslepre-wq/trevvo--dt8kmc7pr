@@ -86,6 +86,32 @@ export async function apurarComissoes(filtros: FiltrosComissao): Promise<ItemCom
   return res.comissoes
 }
 
+/** Espera crescente (ms) usada pelo retry de erros 429 (rate limit do PocketBase). */
+const esperarMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Executa uma chamada getFullList com retry simples em HTTP 429 (Too Many Requests):
+ * até 2 novas tentativas com espera crescente (~1s, ~2s) antes de propagar o erro.
+ * Resiliência a picos transitórios de requisições na apuração de comissões.
+ */
+async function getFullListComRetry<T = any>(
+  colecao: string,
+  opcoes: Record<string, unknown>,
+): Promise<T[]> {
+  const tentativas = 3
+  let ultimoErro: unknown
+  for (let i = 0; i < tentativas; i++) {
+    try {
+      return await pb.collection(colecao).getFullList<T>(opcoes as any)
+    } catch (erro: any) {
+      ultimoErro = erro
+      if (erro?.status !== 429 || i === tentativas - 1) throw erro
+      await esperarMs(1000 * (i + 1))
+    }
+  }
+  throw ultimoErro
+}
+
 /**
  * Apuração completa: comissões por vendedor + quebra por empresa.
  * As vendas respeitam TODAS as empresas marcadas no filtro (filtro OR),
@@ -109,7 +135,7 @@ export async function apurarComissoesDetalhado(
     condsVendedores.push(`id = '${vendedor_id}'`)
   }
 
-  const usuariosList = await pb.collection('usuarios').getFullList({
+  const usuariosList = await getFullListComRetry('usuarios', {
     filter: condsVendedores.join(' && '),
     sort: 'nome',
   })
@@ -130,7 +156,8 @@ export async function apurarComissoesDetalhado(
     condsVendas.push(`vendedor_id = '${vendedor_id}'`)
   }
 
-  const vendasPeriodo = await pb.collection('vendas').getFullList({
+  // Uma única busca do período (fora de qualquer loop), agrupamento em memória por vendedor_id.
+  const vendasPeriodo = await getFullListComRetry('vendas', {
     filter: condsVendas.join(' && '),
     sort: 'data_emissao,numero',
     expand: 'cliente_id,vendedor_id,venda_origem_id',
@@ -139,7 +166,7 @@ export async function apurarComissoesDetalhado(
   // Se base for "Venda recebida", precisamos buscar o status de recebimento dos títulos em contas_receber
   const titulosPorVenda = new Map<string, { total: number; recebido: number }>()
   if (base_calculo === 'Venda recebida') {
-    const titulos = await pb.collection('contas_receber').getFullList({
+    const titulos = await getFullListComRetry('contas_receber', {
       filter: `${filtroEmpresa} && ativo = true`,
       fields: 'origem_id,valor_original,valor_recebido,saldo,status',
     })

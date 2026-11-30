@@ -85,11 +85,13 @@ export const ComissoesPage: React.FC = () => {
   const dataInicioEfetiva = filtros.periodo?.dataInicio || primeiroDiaMes
   const dataFimEfetiva = filtros.periodo?.dataFim || hojeIso
   // Multiempresa: usar TODAS as empresas marcadas, não só a primeira (padrão Itens Comprados)
-  const empresasEfetivas: string[] = (filtros.empresas_ids || []).filter(Boolean).length
-    ? (filtros.empresas_ids || []).filter(Boolean)
-    : empresaAtiva?.id
-      ? [empresaAtiva.id]
-      : []
+  // useMemo: a identidade estável da lista evita recriar carregarApuracao (useCallback) a cada
+  // render e, com isso, re-disparar o useEffect e refazer as consultas em rajada (HTTP 429).
+  const empresasEfetivas: string[] = useMemo(() => {
+    const marcadas = (filtros.empresas_ids || []).filter(Boolean)
+    if (marcadas.length > 0) return marcadas
+    return empresaAtiva?.id ? [empresaAtiva.id] : []
+  }, [filtros.empresas_ids, empresaAtiva?.id])
   const empresaIdEfetiva = empresasEfetivas[0] || ''
   // "Ver só o total consolidado" (FiltrosRelatorio): oculta a quebra por empresa
   const verSoTotal = filtros.ver_so_total === true
