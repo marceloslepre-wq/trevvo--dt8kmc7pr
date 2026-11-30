@@ -2,6 +2,14 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-11-30 — Deploy-only: commit da árvore sincronizada do GitHub + aplicações das migrations 0161–0164 e do hook compras_aprovacao
+
+- Rodada **deploy-only**: nenhum arquivo de código foi alterado (única alteração: este registro). Migrations e hooks existentes não foram tocados.
+- Causa central confirmada: as migrations `0161_pedidos_compra_aprovacao.js`, `0162_pedidos_compra_parcelas_previstas.js`, `0163_pedidos_compra_status_aprovacao_campo.js` e `0164_vendas_endereco_entrega.js` e o hook `pocketbase/hooks/compras_aprovacao.js` existiam apenas na árvore de trabalho (sincronizados do GitHub), sem commit — o deploy empacota o estado comitado, e o `apply_migrations` das rodadas anteriores rodou sem os arquivos, sem efeito real no banco (live state parado na 0160).
+- Ação: commit do estado atual da árvore de trabalho (registrando os 5 arquivos acima) → `deploy_backend` → `apply_migrations` → verificação real no live state.
+- A 0163 substitui o select `status` de `pedidos_compra` por um campo novo com o MESMO id (lição das migrations 0147–0151: alterar `campo.values` não persiste), garantindo `Aguardando aprovação` e `Aprovado` entre as opções. A 0164 adiciona os campos de endereço de entrega (`entrega_*`) em `vendas` (snapshot usado pela NF-e da Tray).
+- Verificação (pós-deploy, live state): `list_migrations` com 0161–0164 como applied; `db_describe_object('vendas')` com os campos `entrega_cep`…`entrega_codigo_municipio_ibge` além de `envio_marketplace`/`rastreio_marketplace`/`enviar_ate` (0156); `db_describe_object('pedidos_compra')` com status com `Aguardando aprovação`/`Aprovado` e os campos de aprovação (0161) e parcelas previstas (0162); `list_backend_functions` com a rota POST /backend/v1/compras/pedidos/aprovacao (hook `compras_aprovacao`).
+
 ## 2026-11-30 — Deploy-only: reaplicação das migrations 0161 e 0162 (aprovação de pedidos de compra) com verificação real
 
 - Correção da rodada anterior desta mesma solicitação: seu relatório havia dito "apply_migrations ok", mas as verificações ao vivo desta rodada provaram o contrário — `list_migrations` mostrava a cadeia parada em `0160_pdv_vendas_pendentes.js` (0161 e 0162 não constavam como applied), o schema live de `pedidos_compra` não tinha os campos das duas migrations e `list_backend_functions` não registrava o hook `compras_aprovacao`.
