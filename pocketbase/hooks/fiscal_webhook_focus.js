@@ -2250,7 +2250,7 @@ routerAdd(
         pagamentosVenda = $app.findRecordsByFilter(
           'vendas_pagamentos',
           `venda_id = '${vendaIdDoc}' && ativo = true`,
-          'parcela,created',
+          'created',
         )
       } catch (_) {
         pagamentosVenda = []

@@ -546,7 +546,7 @@ routerAdd('POST', '/backend/v1/fiscal/montar-rascunho', (c) => {
           pagamentosOrigem = txApp.findRecordsByFilter(
             'vendas_pagamentos',
             `venda_id = '${idOrigem}' && ativo = true`,
-            'parcela,created',
+            'created',
           )
         } catch (_) {
           pagamentosOrigem = []
