@@ -2,6 +2,13 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-11-30 — Deploy-only: commit da árvore de trabalho + reimplante do backend (repetição da rodada v0.0.612)
+
+- Rodada **deploy-only**: nenhum arquivo de código, hook ou migration foi alterado (única alteração: este registro, precedência v0.0.604/v0.0.610/v0.0.612 — commit sem escrita própria é bloqueado pela plataforma).
+- Contexto: na rodada anterior (v0.0.612, commit 91a1203) a sincronização com o GitHub falhou com "Request timeout – pods-manager not responding" — o commit pode não ter chegado ao GitHub (fora do alcance da rodada, apenas registrado).
+- Estado verificado antes do deploy: migrations `0001…0165` constando como `applied` (próxima livre: 0166, não existe no repositório) — cadeia completa, nenhuma pendente, nenhuma falha.
+- Ação: registro documental → `run_qa` → `commit_changes` (estado atual da árvore de trabalho) → `deploy_backend` + `apply_migrations` → verificação pós-deploy (`list_backend_functions`, `list_migrations`, `list_logs`).
+
 ## 2026-11-30 — Deploy-only: commit da árvore de trabalho sincronizada do GitHub + reimplante do backend (cadeia até 0165)
 
 - Rodada **deploy-only**: nenhum arquivo de código, hook ou migration foi alterado (única alteração: este registro, precedência v0.0.604/v0.0.610 — commit sem escrita própria é bloqueado pela plataforma).
