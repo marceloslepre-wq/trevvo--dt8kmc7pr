@@ -111,7 +111,7 @@ export async function apurarComissoesDetalhado(
 
   const usuariosList = await pb.collection('usuarios').getFullList({
     filter: condsVendedores.join(' && '),
-    sort: 'name',
+    sort: 'nome',
   })
 
   const mapaVendedores = new Map<string, (typeof usuariosList)[0]>()
