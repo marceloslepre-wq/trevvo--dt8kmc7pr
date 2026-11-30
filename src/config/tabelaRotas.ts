@@ -665,12 +665,12 @@ export const ROTAS: ItemRota[] = [
   },
   {
     rota: '/fiscal/configuracoes',
-    rotulo: 'Configuração de Emissão',
-    grupo: 'Fiscal',
+    rotulo: 'Emissão fiscal (Focus)',
+    grupo: 'Configurações',
     modulo: 'notas_saida',
     acaoMinima: 'ver',
-    ordem: 10,
-    ocultoNoMenu: true,
+    ordem: 21,
+    icone: Settings,
   },
 
   // ---------- Relatórios ----------
