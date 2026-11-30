@@ -1167,11 +1167,11 @@ routerAdd(
 
               if (!ehSimples) {
                 if (['01', '02'].includes(cstPis) && aliqPis > 0) {
-                  basePis = valorBaseInicial
+                  basePis = Math.max(0, round2(valorBaseInicial - valorIcms))
                   valorPis = round2(basePis * (aliqPis / 100))
                 }
                 if (['01', '02'].includes(cstCofins) && aliqCofins > 0) {
-                  baseCofins = valorBaseInicial
+                  baseCofins = Math.max(0, round2(valorBaseInicial - valorIcms))
                   valorCofins = round2(baseCofins * (aliqCofins / 100))
                 }
               }
@@ -1262,7 +1262,10 @@ routerAdd(
               let valorIbs = 0
               let valorCbs = 0
               if (informarIbsCbs) {
-                baseIbsCbs = valorBaseInicial
+                baseIbsCbs = Math.max(
+                  0,
+                  round2(valorBaseInicial - valorIcms - valorPis - valorCofins),
+                )
                 const aliqIbsTotal = (aliqIbsUf + aliqIbsMun) / 100
                 valorIbs = round2(baseIbsCbs * aliqIbsTotal)
                 valorCbs = round2(baseIbsCbs * (aliqCbs / 100))
