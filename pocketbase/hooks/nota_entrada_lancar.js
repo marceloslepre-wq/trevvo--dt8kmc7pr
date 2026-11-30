@@ -625,6 +625,45 @@ routerAdd('POST', '/notas-entrada/lancar', (c) => {
           txApp.save(pf)
         }
 
+        // 4b. Preço de compra (valor da nota, antes dos créditos de impostos) da última compra.
+        // Informativo: grava sempre, independente da opção de atualizar custo; nota mais
+        // antiga que a última registrada não sobrescreve.
+        try {
+          const qtdPc = item.getFloat('quantidade_estoque') || 0
+          const brutoPc =
+            (item.getFloat('valor_produto') || 0) -
+            (item.getFloat('valor_desconto') || 0) +
+            (item.getFloat('valor_frete') || 0) +
+            (item.getFloat('valor_seguro') || 0) +
+            (item.getFloat('valor_outras') || 0) +
+            (item.getFloat('valor_ipi') || 0) +
+            (item.getFloat('valor_icms_st') || 0) +
+            (item.getFloat('valor_fcp_st') || 0)
+          const creditosPc =
+            (item.getFloat('valor_credito_icms') || 0) +
+            (item.getFloat('valor_credito_ipi') || 0) +
+            (item.getFloat('valor_credito_pis') || 0) +
+            (item.getFloat('valor_credito_cofins') || 0)
+          const dataPc = String(dataEmissao || dataEntrada || '').slice(0, 10)
+          const dataAnteriorPc = String(prod.getString('data_ultima_compra') || '').slice(0, 10)
+          if (
+            qtdPc > 0 &&
+            brutoPc > 0 &&
+            (!dataAnteriorPc || !dataPc || dataPc >= dataAnteriorPc)
+          ) {
+            prod.set('preco_compra', Math.round((brutoPc / qtdPc) * 10000) / 10000)
+            prod.set('creditos_compra_unitario', Math.round((creditosPc / qtdPc) * 10000) / 10000)
+            prod.set('data_ultima_compra', dataPc)
+            prod.set(
+              'nota_ultima_compra',
+              ('NF ' + nota.getInt('numero') + ' - ' + fornecedorNome).slice(0, 200),
+            )
+            txApp.save(prod)
+          }
+        } catch (errPc) {
+          console.log('[nota_entrada_lancar] preco_compra não gravado: ' + errPc)
+        }
+
         // 5. Atualizar custo do produto se checkbox marcada
         let precoCustoNovo = prod.getFloat('preco_custo') || 0
         let custoFinalNovo = prod.getFloat('custo_final') || 0
