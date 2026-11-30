@@ -57,6 +57,8 @@ interface Estado {
   proximo: number
   linhas: LinhaResultado[]
   substituir: boolean
+  /** Só produtos ativos que já têm anúncio conhecido (valor gravado no canal ou vínculo). */
+  somenteComAnuncio?: boolean
   terminadoEm: string
 }
 
@@ -138,7 +140,12 @@ function escolherAnuncio(lista: AnuncioPrecoML[]): AnuncioPrecoML | null {
   return validos[0]
 }
 
-async function montarFila(empresaId: string, assinanteId: string | null): Promise<ItemFila[]> {
+async function montarFila(
+  empresaId: string,
+  assinanteId: string | null,
+  canalId: string,
+  somenteComAnuncio: boolean,
+): Promise<ItemFila[]> {
   const filtroAss = assinanteId ? ` && assinante_id = '${assinanteId}'` : ''
   const comRef = await pb.collection('produtos').getFullList<{
     id: string
@@ -161,6 +168,39 @@ async function montarFila(empresaId: string, assinanteId: string | null): Promis
     fields: 'produto_id',
     requestKey: null,
   })
+  if (somenteComAnuncio) {
+    // Anúncio conhecido = já tem preço/recebido gravado no canal ML ou vínculo à mão.
+    const noCanal = await pb.collection('produtos_precos_canal').getFullList<{
+      produto_id: string
+    }>({
+      filter: pb.filter('canal_id = {:c}', { c: canalId }),
+      fields: 'produto_id',
+      requestKey: null,
+    })
+    const comAnuncio = new Set([
+      ...noCanal.map((x) => x.produto_id),
+      ...vinc.map((v) => v.produto_id),
+    ])
+    const ativos = new Set(comRef.filter((p) => p.ativo !== false).map((p) => p.id))
+    const doVinculo = Array.from(new Set(vinc.map((v) => v.produto_id))).filter(
+      (id) => !vistos.has(id),
+    )
+    const filaAtiva = fila.filter((it) => ativos.has(it.id) && comAnuncio.has(it.id))
+    for (const id of doVinculo) {
+      try {
+        const p = await pb
+          .collection('produtos')
+          .getOne<{ id: string; codigo: string; nome: string; ativo: boolean }>(id, {
+            fields: 'id,codigo,nome,ativo',
+            requestKey: null,
+          })
+        if (p.ativo !== false) filaAtiva.push({ id: p.id, codigo: p.codigo, nome: p.nome })
+      } catch {
+        // produto apagado: ignora
+      }
+    }
+    return filaAtiva
+  }
   const faltam = Array.from(new Set(vinc.map((v) => v.produto_id))).filter((id) => !vistos.has(id))
   for (const id of faltam) {
     try {
@@ -282,8 +322,14 @@ async function rodar(
         return
       }
       canalId = canal.id
-      gravarEstado(empresaId, { ...vazio(), rodando: true, modo, substituir: atual.substituir })
-      fila = await montarFila(empresaId, assinanteId)
+      gravarEstado(empresaId, {
+        ...vazio(),
+        rodando: true,
+        modo,
+        substituir: atual.substituir,
+        somenteComAnuncio: atual.somenteComAnuncio,
+      })
+      fila = await montarFila(empresaId, assinanteId, canal.id, !!atual.somenteComAnuncio)
       if (modo === 'teste') fila = fila.slice(0, TESTE)
       proximo = 0
       linhas = []
@@ -427,6 +473,16 @@ export const PreencherPrecosML: React.FC<Props> = ({ empresaId }) => {
             disabled={rodando}
           />
           Substituir os valores que o produto já tem no canal
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={!!estado.somenteComAnuncio}
+            onCheckedChange={(v) =>
+              gravarEstado(empresaId, { ...estado, somenteComAnuncio: v === true })
+            }
+            disabled={rodando}
+          />
+          Só produtos ativos que já têm anúncio (mais rápido; desmarcado = todos os produtos)
         </label>
 
         <div className="flex flex-wrap items-center gap-2">
