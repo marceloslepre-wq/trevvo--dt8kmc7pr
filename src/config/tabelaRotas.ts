@@ -49,6 +49,7 @@ import {
   ClipboardList,
   Globe,
   Smartphone,
+  Archive,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -607,6 +608,15 @@ export const ROTAS: ItemRota[] = [
     acaoMinima: 'ver',
     ordem: 4,
     icone: FileText,
+  },
+  {
+    rota: '/fiscal/notas-antigas',
+    rotulo: 'Notas Antigas (Uniplus)',
+    grupo: 'Fiscal',
+    modulo: 'notas_saida',
+    acaoMinima: 'ver',
+    ordem: 4.5,
+    icone: Archive,
   },
   {
     rota: '/fiscal/inutilizacao',
