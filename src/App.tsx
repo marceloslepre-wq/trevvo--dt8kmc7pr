@@ -108,6 +108,7 @@ import DocumentosFiscaisPage from '@/pages/fiscal/DocumentosFiscaisPage'
 import IntermediadoresPage from '@/pages/fiscal/IntermediadoresPage'
 import InutilizacaoPage from '@/pages/fiscal/InutilizacaoPage'
 import ExportarXmlsPage from '@/pages/fiscal/ExportarXmlsPage'
+import NotasHistoricasPage from '@/pages/fiscal/NotasHistoricasPage'
 import ConfiguracaoSpedPage from '@/pages/fiscal/ConfiguracaoSpedPage'
 import SpedFiscalPage from '@/pages/fiscal/SpedFiscalPage'
 import SpedRelatorioConferenciaPage from '@/pages/fiscal/SpedRelatorioConferenciaPage'
@@ -399,6 +400,7 @@ const App = () => (
                     <Route path="/fiscal/intermediadores" element={<IntermediadoresPage />} />
                     <Route path="/fiscal/inutilizacao" element={<InutilizacaoPage />} />
                     <Route path="/fiscal/exportar-xmls" element={<ExportarXmlsPage />} />
+                    <Route path="/fiscal/notas-antigas" element={<NotasHistoricasPage />} />
                     <Route path="/fiscal/sped" element={<SpedFiscalPage />} />
                     <Route path="/fiscal/sped/configuracoes" element={<ConfiguracaoSpedPage />} />
                     <Route
