@@ -2,6 +2,12 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-11-30 — Deploy-only: conferência dos 6 arquivos da limpeza-movimentos com o GitHub (cf71f63) + commit + reimplante com recarga de master_limpeza_movimentos.js
+
+- Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro e a reescrita byte-a-byte do hook alvo para forçar a recarga, precedência v0.0.604/v0.0.610/v0.0.612/v0.0.616/v0.0.620-628 — commit sem escrita própria é bloqueado pela plataforma).
+- Contexto: o usuário está em /master (MasterRoute) e vai usar a limpeza do movimento de teste antes da virada. Conferidos com o GitHub main (commit cf71f63, merge do PR #124 — escala N em ProdutoAbaFiscal.tsx e produtos.ts): `pocketbase/hooks/master_limpeza_movimentos.js`, `src/components/master/LimpezaDadosTeste.tsx`, `src/services/limpezaTestes.ts`, `src/pages/master/MasterPage.tsx`, `src/services/produtos.ts` e `src/components/ProdutoAbaFiscal.tsx` — todos idênticos ao repositório, nada a trazer.
+- Ação: registro documental → `run_qa` → `commit_changes` → como `deploy_backend` empacota só arquivos escritos na rodada (lição v0.0.607/608), reescrita byte-a-byte de `master_limpeza_movimentos.js` (conteúdo idêntico, nenhuma linha alterada) → `run_qa` + `commit_changes` → `deploy_backend` + `apply_migrations` → verificação pós-deploy (`list_backend_functions` com POST /backend/v1/master/limpeza-movimentos-v3) + teste anônimo da rota (esperado 401/403, não 404).
+
 ## 2026-11-30 — Deploy-only: commit da árvore de trabalho + reimplante de rotina do backend (precedência v0.0.620-626)
 
 - Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro, precedência v0.0.604/v0.0.610/v0.0.612/v0.0.616/v0.0.620-626 — commit sem escrita própria é bloqueado pela plataforma).
