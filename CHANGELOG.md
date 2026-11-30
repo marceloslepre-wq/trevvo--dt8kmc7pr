@@ -2,7 +2,14 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
-## 2026-11-30 — Deploy-only: reimplante do backend aplicando as migrations 0161 e 0162 (aprovação de pedidos de compra)
+## 2026-11-30 — Deploy-only: reaplicação das migrations 0161 e 0162 (aprovação de pedidos de compra) com verificação real
+
+- Correção da rodada anterior desta mesma solicitação: seu relatório havia dito "apply_migrations ok", mas as verificações ao vivo desta rodada provaram o contrário — `list_migrations` mostrava a cadeia parada em `0160_pdv_vendas_pendentes.js` (0161 e 0162 não constavam como applied), o schema live de `pedidos_compra` não tinha os campos das duas migrations e `list_backend_functions` não registrava o hook `compras_aprovacao`.
+- Causa: os arquivos `pocketbase/migrations/0161_pedidos_compra_aprovacao.js`, `0162_pedidos_compra_parcelas_previstas.js` e `pocketbase/hooks/compras_aprovacao.js` existiam apenas na árvore de trabalho (sincronizados do GitHub), nunca comitados — o deploy usa o estado comitado, e `apply_migrations` sem arquivos escritos na rodada é no-op.
+- Ação desta rodada: commit do estado atual da árvore de trabalho (incluindo os três arquivos acima), `deploy_backend` + `apply_migrations` + `run_qa`, e verificação real pós-deploy.
+- Verificação (pós-deploy): `list_migrations` com 0161 e 0162 constando como applied; `db_describe_object('pedidos_compra')` com os campos `aprovado_por_id`, `aprovado_por_nome`, `aprovado_em`, `reprovado_por_nome`, `reprovado_em`, `motivo_reprovacao`, `enviado_aprovacao_em`, `parcelas_previstas`, `parcelas_editadas` e o status com `Aguardando aprovação`/`Aprovado`; `list_backend_functions` com `compras_aprovacao` (POST /backend/v1/compras/pedidos/aprovacao); `list_logs` (hooks) sem erro de inicialização/boot.
+
+## 2026-11-30 — Deploy-only: reimplante do backend aplicando as migrations 0161 e 0162 (aprovação de pedidos de compra) — RODADA INTERROMPIDA, NÃO CONCRETIZADA
 
 - Rodada **deploy-only**: nenhum arquivo de código foi alterado; hooks, telas, serviços e migrations existentes não foram tocados. Única alteração documental: este registro.
 - Objetivo: reimplantar o backend PocketBase com o código atual do repositório, aplicando as migrations `0161_pedidos_compra_aprovacao.js` e `0162_pedidos_compra_parcelas_previstas.js` (sincronizadas do GitHub, pendentes) e registrando o hook `compras_aprovacao.js` com a rota `POST /backend/v1/compras/pedidos/aprovacao`.
