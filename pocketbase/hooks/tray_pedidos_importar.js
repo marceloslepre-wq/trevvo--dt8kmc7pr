@@ -566,6 +566,19 @@ routerAdd(
             gravarEndereco(rec)
             mudou = true
           }
+        } else if (doc.length === 11 && end.logradouro && ibge.ibge) {
+          // Pessoa física: o cadastro passa a ter o endereço do pedido mais recente.
+          // Pessoa jurídica nunca é alterada aqui (endereço fiscal da empresa).
+          const igual =
+            soDigitos(rec.getString('cep')) === end.cep &&
+            String(rec.getString('logradouro')).toUpperCase() ===
+              String(end.logradouro).toUpperCase() &&
+            String(rec.getString('numero')).toUpperCase() === String(end.numero).toUpperCase()
+          if (!igual) {
+            gravarEndereco(rec)
+            mudou = true
+            avisos.push('Endereço do cadastro atualizado com o endereço deste pedido')
+          }
         }
         if (!rec.getString('email') && email) {
           rec.set('email', email)
@@ -583,7 +596,7 @@ routerAdd(
           $app.save(rec)
         }
         if (achado.duplicado) avisos.push('CPF/CNPJ repetido no cadastro de clientes')
-        return { id: rec.id, novo: false, nome: achado.nome, avisos: avisos }
+        return { id: rec.id, novo: false, nome: achado.nome, avisos: avisos, ibge: ibge }
       }
 
       const col = $app.findCollectionByNameOrId('clientes')
@@ -616,6 +629,7 @@ routerAdd(
         novo: true,
         nome: rec.getString('nome_razao_social'),
         avisos: avisos,
+        ibge: ibge,
       }
     }
 
@@ -1120,6 +1134,18 @@ routerAdd(
           venda.set('envio_marketplace', exp.envio)
           venda.set('rastreio_marketplace', exp.rastreio)
           venda.set('enviar_ate', exp.enviar_ate)
+          // Endereço de entrega do próprio pedido (a NF-e usa este, não o do cadastro)
+          if (end.logradouro) {
+            const ibgeEnt = cliente.ibge || {}
+            venda.set('entrega_cep', end.cep)
+            venda.set('entrega_logradouro', end.logradouro)
+            venda.set('entrega_numero', end.numero)
+            venda.set('entrega_complemento', end.complemento)
+            venda.set('entrega_bairro', end.bairro)
+            venda.set('entrega_municipio', ibgeEnt.cidade || end.municipio)
+            venda.set('entrega_uf', ibgeEnt.uf || end.uf)
+            venda.set('entrega_codigo_municipio_ibge', ibgeEnt.ibge || '')
+          }
           venda.set('ativo', true)
           venda.set('created_by', auth.id)
           venda.set('updated_by', auth.id)
