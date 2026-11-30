@@ -515,7 +515,7 @@ routerAdd(
         pagamentosOrigem = $app.findRecordsByFilter(
           'vendas_pagamentos',
           `venda_id = '${vendaId}' && ativo = true`,
-          'parcela,created',
+          'created',
         )
       } catch (_) {
         pagamentosOrigem = []
@@ -1005,10 +1005,62 @@ routerAdd(
             forma_pagamento: tpag,
             valor_pagamento: round2(pg.getFloat('valor') || 0),
           }
-          const bandeira = (pg.getString('bandeira') || '').trim()
-          const codAut = (pg.getString('codigo_autorizacao') || pg.getString('nsu') || '').trim()
-          if (bandeira) itemPg.bandeira_operadora = bandeira
-          if (codAut) itemPg.numero_autorizacao = codAut
+          // Cartão / PIX: grupo do cartão com tpIntegra 2 (maquininha não integrada ao PDV).
+          // Bandeira digitada no PDV (texto livre, ex. "Visa") vira o código tBand da SEFAZ;
+          // texto desconhecido não é enviado (código inválido rejeita a nota).
+          if (tpag === '03' || tpag === '04' || tpag === '17') {
+            itemPg.tipo_integracao = 2
+          }
+          let bandeiraTxt = (pg.getString('bandeira') || '').trim().toLowerCase()
+          try {
+            bandeiraTxt = bandeiraTxt.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          } catch (_) {}
+          bandeiraTxt = bandeiraTxt.replace(/[^a-z0-9]/g, '')
+          const mapaBandeiras = {
+            visa: '01',
+            mastercard: '02',
+            master: '02',
+            amex: '03',
+            americanexpress: '03',
+            sorocred: '04',
+            diners: '05',
+            dinersclub: '05',
+            elo: '06',
+            hipercard: '07',
+            aura: '08',
+            cabal: '09',
+            alelo: '10',
+            banescard: '11',
+            calcard: '12',
+            credz: '13',
+            discover: '14',
+            goodcard: '15',
+            greencard: '16',
+            hiper: '17',
+            jcb: '18',
+            mais: '19',
+            maxvan: '20',
+            policard: '21',
+            redecompras: '22',
+            sodexo: '23',
+            valecard: '24',
+            verocheque: '25',
+            vr: '26',
+            ticket: '27',
+          }
+          let codBandeira = ''
+          if (/^\d{2}$/.test(bandeiraTxt)) codBandeira = bandeiraTxt
+          else if (bandeiraTxt && mapaBandeiras[bandeiraTxt])
+            codBandeira = mapaBandeiras[bandeiraTxt]
+          const codAut = (pg.getString('codigo_autorizacao') || pg.getString('nsu') || '')
+            .trim()
+            .slice(0, 20)
+          if (codBandeira && (tpag === '03' || tpag === '04')) {
+            itemPg.bandeira_operadora = codBandeira
+          }
+          if (codAut && (tpag === '03' || tpag === '04' || tpag === '17')) {
+            itemPg.numero_autorizacao = codAut
+          }
           formasPagamentoFocus.push(itemPg)
         }
       } else {
