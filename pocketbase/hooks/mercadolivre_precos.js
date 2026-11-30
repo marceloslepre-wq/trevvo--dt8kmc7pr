@@ -570,7 +570,13 @@ routerAdd(
           const recebido =
             tarifa === null
               ? null
-              : Number((preco - tarifa - (custoEnvio === null ? 0 : custoEnvio)).toFixed(2))
+              : Number(
+                  // Só desconta o envio quando o anúncio tem frete grátis (o vendedor paga).
+                  // Sem frete grátis quem paga é o comprador (ex.: abaixo de R$ 79).
+                  (preco - tarifa - (freteGratis && custoEnvio !== null ? custoEnvio : 0)).toFixed(
+                    2,
+                  ),
+                )
 
           anuncios.push({
             anuncio_id: itemId,
