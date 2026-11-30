@@ -603,40 +603,27 @@ export default function Index() {
 
                   // O ERP não guarda certificado A1: ele fica instalado na Focus NFe e as notas
                   // são autorizadas por lá. O card considera "gerenciado" quando a empresa tem
-                  // credencial Focus com token (coleção credenciais_fiscais / rota de credenciais)
-                  // ou quando o último "Testar Conexão" (config_emissao_fiscal.
+                  // credencial Focus com token (rota GET /backend/v1/fiscal/credenciais,
+                  // que também cobre token vindo de segredo do servidor) ou quando o
+                  // último "Testar Conexão" (config_emissao_fiscal.
                   // ultimo_teste_conexao_sucesso) foi bem-sucedido — o teste só passa com
                   // token válido. Um teste com falha desmente o estado "gerenciado".
+                  // A leitura vai SEMPRE pela rota do backend, nunca direto na coleção
+                  // credenciais_fiscais (restrita a superusers; usuário comum leva 403).
                   let temTokenFocus = false
                   try {
-                    const credsRes = await pb.collection('credenciais_fiscais').getFullList({
-                      filter: `empresa_id = '${empresaAtiva.id}'`,
-                    })
-                    temTokenFocus = credsRes.some(
-                      (cr: any) =>
-                        (cr.token_homologacao || '').trim() !== '' ||
-                        (cr.token_producao || '').trim() !== '',
+                    const rota = (await pb.send('/backend/v1/fiscal/credenciais', {
+                      query: { empresa_id: empresaAtiva.id },
+                    })) as any
+                    temTokenFocus = Boolean(
+                      rota &&
+                      (rota.cadastrado ||
+                        (rota.origem_efetiva && rota.origem_efetiva !== 'nenhuma')),
                     )
                   } catch (_) {
+                    // Sem permissão (rota exige administrador) ou rota indisponível:
+                    // segue sem considerar token Focus (o "Testar Conexão" ainda cobre)
                     temTokenFocus = false
-                  }
-                  if (!temTokenFocus) {
-                    // A rota do backend também considera token vindo de segredo do servidor
-                    // (origem 'segredo' em obterTokenFocus), cobrindo empresas sem registro
-                    // na coleção credenciais_fiscais
-                    try {
-                      const rota = (await pb.send('/backend/v1/fiscal/credenciais', {
-                        query: { empresa_id: empresaAtiva.id },
-                      })) as any
-                      temTokenFocus = Boolean(
-                        rota &&
-                        (rota.cadastrado ||
-                          (rota.origem_efetiva && rota.origem_efetiva !== 'nenhuma')),
-                      )
-                    } catch (_) {
-                      // Sem permissão (rota exige administrador) ou rota indisponível:
-                      // mantém o que a coleção respondeu
-                    }
                   }
 
                   const testeFalhou = cfgFiscal.ultimo_teste_conexao_sucesso === false
