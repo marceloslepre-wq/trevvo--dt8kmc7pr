@@ -84,6 +84,7 @@ import { listarTodasMarcasAtivas, Marca } from '@/services/marcas'
 import ImportarProdutosUniplusDialog from '@/components/produtos/ImportarProdutosUniplusDialog'
 import ImportarCodigosTrayDialog from '@/components/produtos/ImportarCodigosTrayDialog'
 import ImportarAnvisaDialog from '@/components/produtos/ImportarAnvisaDialog'
+import ImportarOrigemCestDialog from '@/components/produtos/ImportarOrigemCestDialog'
 import ImportarPrecosDialog from '@/components/produtos/ImportarPrecosDialog'
 import { listarTodosFornecedoresAtivos, Fornecedor } from '@/services/fornecedores'
 
@@ -164,6 +165,7 @@ export const ProdutosLista: React.FC = () => {
   const [importarUniplusAberto, setImportarUniplusAberto] = useState(false)
   const [importarTrayAberto, setImportarTrayAberto] = useState(false)
   const [importarAnvisaAberto, setImportarAnvisaAberto] = useState(false)
+  const [importarOrigemAberto, setImportarOrigemAberto] = useState(false)
   const [importarPrecosAberto, setImportarPrecosAberto] = useState(false)
   const [arquivoCSV, setArquivoCSV] = useState<File | null>(null)
   const [validandoCSV, setValidandoCSV] = useState(false)
@@ -686,6 +688,17 @@ export const ProdutosLista: React.FC = () => {
               >
                 <Upload size={14} className="mr-1.5" />
                 Registros ANVISA
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setImportarOrigemAberto(true)}
+                className="text-xs h-9 border-slate-200 text-slate-700 hover:bg-slate-100"
+                title="Corrige a origem da mercadoria e o CEST dos produtos por arquivo"
+              >
+                <Upload size={14} className="mr-1.5" />
+                Origem e CEST
               </Button>
 
               <Button
@@ -1721,6 +1734,11 @@ export const ProdutosLista: React.FC = () => {
       <ImportarAnvisaDialog
         aberto={importarAnvisaAberto}
         onFechar={() => setImportarAnvisaAberto(false)}
+        onConcluido={carregarDados}
+      />
+      <ImportarOrigemCestDialog
+        aberto={importarOrigemAberto}
+        onFechar={() => setImportarOrigemAberto(false)}
         onConcluido={carregarDados}
       />
     </div>
