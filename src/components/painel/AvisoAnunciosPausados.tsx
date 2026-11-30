@@ -28,9 +28,9 @@ const SITUACOES: { chave: string; rotulo: string; classe: string; dica: string }
   },
   {
     chave: 'Pausado sem motivo',
-    rotulo: 'pausados com estoque',
+    rotulo: 'pausados com saldo no Trevvo',
     classe: 'bg-amber-100 text-amber-800',
-    dica: 'Pausados, com estoque no canal e sem motivo informado',
+    dica: 'Pausados sem motivo, com saldo no Trevvo na empresa (dá para vender)',
   },
   {
     chave: 'Estoque divergente',

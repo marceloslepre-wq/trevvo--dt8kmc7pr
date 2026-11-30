@@ -127,10 +127,11 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId }) => {
         </CardTitle>
         <CardDescription>
           Todo dia às 6h o Trevvo confere os anúncios e lista os que estão fora do ar por regra do
-          Mercado Livre, os pausados com estoque no ML sem motivo (conferindo o estoque na Tray: se
-          a Tray está sem estoque ou com o produto inativo, a pausa é normal e não entra na lista) e
-          os sem estoque no ML que têm saldo no Trevvo. Os mais vendidos aparecem primeiro. Nada é
-          alterado no Mercado Livre nem na Tray.
+          Mercado Livre, os pausados sem motivo que têm saldo no Trevvo nesta empresa (sem saldo no
+          Trevvo, com produto suspenso ou com a Tray sem estoque, a pausa é normal e não entra na
+          lista) e os sem estoque no ML que têm saldo no Trevvo. Anúncios de produtos suspensos no
+          Trevvo não entram. O produto do anúncio vem primeiro do vínculo e só depois do SKU. Os
+          mais vendidos aparecem primeiro. Nada é alterado no Mercado Livre nem na Tray.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
