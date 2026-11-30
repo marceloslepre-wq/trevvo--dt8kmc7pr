@@ -2144,11 +2144,11 @@ routerAdd(
         let baseCofinsIt = 0
         let valorCofinsIt = 0
         if (!ehSimplesDoc && ['01', '02'].includes(cstPisIt) && aliqPisIt > 0) {
-          basePisIt = valorBaseIt
+          basePisIt = Math.max(0, round2Re(valorBaseIt - valorIcmsIt))
           valorPisIt = round2Re(basePisIt * (aliqPisIt / 100))
         }
         if (!ehSimplesDoc && ['01', '02'].includes(cstCofinsIt) && aliqCofinsIt > 0) {
-          baseCofinsIt = valorBaseIt
+          baseCofinsIt = Math.max(0, round2Re(valorBaseIt - valorIcmsIt))
           valorCofinsIt = round2Re(baseCofinsIt * (aliqCofinsIt / 100))
         }
 
@@ -2214,6 +2214,10 @@ routerAdd(
         }
 
         if (informarIbsCbsDoc) {
+          const baseIbsCbsIt = Math.max(
+            0,
+            round2Re(valorBaseIt - valorIcmsIt - valorPisIt - valorCofinsIt),
+          )
           const cstIbsIt = (regraIt ? regraIt.getString('cst_ibs_cbs') : '') || '000'
           const cClassTribIt = (regraIt ? regraIt.getString('c_class_trib') : '') || '000001'
           const aliqUfIt = regraIt ? regraIt.getFloat('aliquota_ibs_uf') || 0 : 0
@@ -2221,13 +2225,13 @@ routerAdd(
           const aliqCbsIt = regraIt ? regraIt.getFloat('aliquota_cbs') || 0 : 0
           const ufAlq = aliqUfIt > 0 ? aliqUfIt : 0.1
           const cbsAlq = aliqCbsIt > 0 ? aliqCbsIt : 0.9
-          const ufVlr = round2Re(valorBaseIt * (ufAlq / 100))
-          const munVlr = round2Re(valorBaseIt * (aliqMunIt / 100))
+          const ufVlr = round2Re(baseIbsCbsIt * (ufAlq / 100))
+          const munVlr = round2Re(baseIbsCbsIt * (aliqMunIt / 100))
           const ibsTotIt = round2Re(ufVlr + munVlr)
-          const cbsVlrIt = round2Re(valorBaseIt * (cbsAlq / 100))
+          const cbsVlrIt = round2Re(baseIbsCbsIt * (cbsAlq / 100))
           itemNovo.ibs_cbs_situacao_tributaria = cstIbsIt
           itemNovo.ibs_cbs_classificacao_tributaria = cClassTribIt
-          itemNovo.ibs_cbs_base_calculo = valorBaseIt
+          itemNovo.ibs_cbs_base_calculo = baseIbsCbsIt
           itemNovo.ibs_uf_aliquota = ufAlq
           itemNovo.ibs_uf_valor = ufVlr
           itemNovo.ibs_mun_aliquota = aliqMunIt

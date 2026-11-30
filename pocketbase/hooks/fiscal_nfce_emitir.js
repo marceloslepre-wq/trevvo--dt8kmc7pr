@@ -828,11 +828,11 @@ routerAdd(
         let baseCofins = 0
         let valorCofins = 0
         if (!ehSimples && ['01', '02'].includes(cstPis) && aliqPis > 0) {
-          basePis = valorBaseInicial
+          basePis = Math.max(0, round2(valorBaseInicial - valorIcms))
           valorPis = round2(basePis * (aliqPis / 100))
         }
         if (!ehSimples && ['01', '02'].includes(cstCofins) && aliqCofins > 0) {
-          baseCofins = valorBaseInicial
+          baseCofins = Math.max(0, round2(valorBaseInicial - valorIcms))
           valorCofins = round2(baseCofins * (aliqCofins / 100))
         }
 
@@ -853,7 +853,7 @@ routerAdd(
         if (informarIbsCbs) {
           cstIbsCbs = (regraRec ? regraRec.getString('cst_ibs_cbs') : '') || '000'
           cClassTribIbsCbs = (regraRec ? regraRec.getString('c_class_trib') : '') || '000001'
-          baseIbsCbs = valorBaseInicial
+          baseIbsCbs = Math.max(0, round2(valorBaseInicial - valorIcms - valorPis - valorCofins))
           const aliqUfRegra = regraRec ? regraRec.getFloat('aliquota_ibs_uf') || 0 : 0
           const aliqMunRegra = regraRec ? regraRec.getFloat('aliquota_ibs_municipio') || 0 : 0
           const aliqCbsRegra = regraRec ? regraRec.getFloat('aliquota_cbs') || 0 : 0
