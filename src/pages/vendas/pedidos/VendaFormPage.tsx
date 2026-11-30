@@ -1276,6 +1276,28 @@ export const VendaFormPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Endereço de entrega gravado no próprio pedido (ex.: pedido da Tray) */}
+            {(() => {
+              const v = vendaAtual as (Venda & Record<string, unknown>) | null
+              const logr = v ? String(v.entrega_logradouro || '') : ''
+              if (!v || !logr) return null
+              const txt = [
+                `${logr}, ${String(v.entrega_numero || 'S/N')}`,
+                String(v.entrega_complemento || ''),
+                String(v.entrega_bairro || ''),
+                `${String(v.entrega_municipio || '')}/${String(v.entrega_uf || '')}`,
+                v.entrega_cep ? `CEP ${String(v.entrega_cep)}` : '',
+              ]
+                .filter(Boolean)
+                .join(' - ')
+              return (
+                <div className="p-2 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800">
+                  <strong>Endereço de entrega deste pedido</strong> (vai na NF-e no lugar do
+                  endereço do cadastro): {txt}
+                </div>
+              )
+            })()}
+
             {/* Quadro de Crédito do Cliente (visível quando cliente selecionado não for consumidor final) */}
             {clienteSelecionado && !clienteSelecionado.consumidor_final && (
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-2">
