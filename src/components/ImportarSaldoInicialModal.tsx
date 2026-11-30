@@ -13,7 +13,7 @@ import { AlertCircle, Upload, CheckCircle2, FileSpreadsheet, Loader2 } from 'luc
 import { toast } from '@/hooks/use-toast'
 import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
 import { movimentarEstoque, ItemMovimentacaoEstoque } from '@/services/estoque'
-import { Produto } from '@/services/produtos'
+import { Produto, ativarProduto } from '@/services/produtos'
 import pb from '@/lib/pocketbase/client'
 
 export interface ImportarSaldoInicialModalProps {
@@ -43,6 +43,7 @@ export const ImportarSaldoInicialModal: React.FC<ImportarSaldoInicialModalProps>
   const [linhas, setLinhas] = useState<LinhaCsvImport[]>([])
   const [processandoArquivo, setProcessandoArquivo] = useState(false)
   const [salvando, setSalvando] = useState(false)
+  const [progresso, setProgresso] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Reseta ao fechar
@@ -88,16 +89,21 @@ export const ImportarSaldoInicialModal: React.FC<ImportarSaldoInicialModalProps>
           ? 1
           : 0
 
-      // Carregar produtos da base para conferência rápida
+      // Carregar produtos da base para conferência rápida. Inclui os suspensos (ativo = false,
+      // ex.: importados do Uniplus sem venda recente): quem recebe saldo é reativado na importação.
       const todosProdutos = await pb.collection('produtos').getFullList<Produto>({
-        filter: 'ativo = true',
         expand: 'unidade_id',
+        batch: 500,
       })
 
       const mapaPorGtin = new Map<string, Produto>()
       const mapaPorCodigo = new Map<number, Produto>()
 
-      todosProdutos.forEach((p) => {
+      // Ativos por último, para que prevaleçam quando o mesmo GTIN/código aparecer duas vezes.
+      const ordenados = [...todosProdutos].sort(
+        (a, b) => Number(a.ativo !== false) - Number(b.ativo !== false),
+      )
+      ordenados.forEach((p) => {
         if (p.gtin) mapaPorGtin.set(p.gtin.trim().toLowerCase(), p)
         mapaPorCodigo.set(p.codigo, p)
       })
@@ -190,6 +196,31 @@ export const ImportarSaldoInicialModal: React.FC<ImportarSaldoInicialModalProps>
 
     setSalvando(true)
     try {
+      // O servidor recusa movimento de produto inativo: reativa antes os suspensos com saldo.
+      const suspensos = Array.from(
+        new Set(
+          linhasValidas
+            .filter((l) => l.produtoEncontrado!.ativo === false)
+            .map((l) => l.produtoEncontrado!.id),
+        ),
+      )
+      for (let i = 0; i < suspensos.length; i++) {
+        setProgresso(`Reativando produtos suspensos: ${i + 1} de ${suspensos.length}`)
+        let tentativa = 0
+        for (;;) {
+          try {
+            await ativarProduto(suspensos[i])
+            break
+          } catch (e) {
+            tentativa++
+            const status = (e as { status?: number })?.status
+            if (tentativa >= 5 || (status !== 429 && status !== 0)) throw e
+            await new Promise((r) => setTimeout(r, 1500 * tentativa))
+          }
+        }
+      }
+      setProgresso('Gravando saldos...')
+
       const agoraIso = new Date().toISOString()
       const itensParaMovimentar: ItemMovimentacaoEstoque[] = linhasValidas.map((l) => ({
         empresa_id: empresaAtiva.id,
@@ -230,6 +261,7 @@ export const ImportarSaldoInicialModal: React.FC<ImportarSaldoInicialModalProps>
       })
     } finally {
       setSalvando(false)
+      setProgresso('')
     }
   }
 
@@ -323,6 +355,12 @@ export const ImportarSaldoInicialModal: React.FC<ImportarSaldoInicialModalProps>
                 <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-xs">
                   {linhasValidas.length} válida(s)
                 </Badge>
+                {linhasValidas.some((l) => l.produtoEncontrado?.ativo === false) && (
+                  <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-xs">
+                    {linhasValidas.filter((l) => l.produtoEncontrado?.ativo === false).length}{' '}
+                    suspenso(s) serão reativados
+                  </Badge>
+                )}
                 {linhasComErro.length > 0 && (
                   <Badge className="bg-rose-100 text-rose-800 border-rose-200 text-xs">
                     {linhasComErro.length} com erro
@@ -392,6 +430,11 @@ export const ImportarSaldoInicialModal: React.FC<ImportarSaldoInicialModalProps>
                               <AlertCircle className="h-3 w-3 shrink-0" />
                               {l.erro}
                             </span>
+                          ) : l.produtoEncontrado?.ativo === false ? (
+                            <span className="text-amber-700 font-medium flex items-center gap-1 text-[11px]">
+                              <CheckCircle2 className="h-3 w-3 shrink-0" />
+                              Pronto (produto suspenso, será reativado)
+                            </span>
                           ) : (
                             <span className="text-emerald-700 font-medium flex items-center gap-1 text-[11px]">
                               <CheckCircle2 className="h-3 w-3 shrink-0" />
@@ -409,6 +452,9 @@ export const ImportarSaldoInicialModal: React.FC<ImportarSaldoInicialModalProps>
         </div>
 
         <DialogFooter className="gap-2 border-t border-slate-100 pt-3">
+          {progresso && (
+            <span className="mr-auto self-center text-xs text-slate-600">{progresso}</span>
+          )}
           <Button
             type="button"
             variant="outline"
