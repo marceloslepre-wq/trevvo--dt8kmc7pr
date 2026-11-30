@@ -759,7 +759,7 @@ export function ProdutoAbaFiscal({
               {formData.indicador_escala_relevante === 'N' && (
                 <div>
                   <Label className="text-xs font-semibold text-slate-700 block mb-1">
-                    CNPJ do Fabricante <span className="text-rose-600">*</span>
+                    CNPJ do Fabricante
                   </Label>
                   <Input
                     type="text"
@@ -769,6 +769,12 @@ export function ProdutoAbaFiscal({
                     className="h-9 text-xs bg-white font-mono"
                     maxLength={18}
                   />
+                  {!erros.cnpj_fabricante &&
+                    (formData.cnpj_fabricante || '').replace(/\D/g, '').length !== 14 && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Sem o CNPJ do fabricante, o produto é salvo como escala relevante (S).
+                      </p>
+                    )}
                   {erros.cnpj_fabricante && (
                     <span className="text-[11px] text-rose-600 block mt-1">
                       {erros.cnpj_fabricante}
