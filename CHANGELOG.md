@@ -2,6 +2,13 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-11-30 — Deploy-only: conferência de src/pages/fiscal/ConfiguracaoEmissaoFiscalPage.tsx com o GitHub main (cf71f63) + commit + publicação do frontend
+
+- Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro, precedência v0.0.604+ — commit sem escrita própria é bloqueado pela plataforma).
+- Contexto: alvo em tela de FRONTEND (`src/pages/fiscal/ConfiguracaoEmissaoFiscalPage.tsx`) — não há hook nem migration a aplicar; o que vale é o commit e a publicação do frontend servindo a versão commitada.
+- Conferência com o GitHub main (cf71f63): o arquivo existe na árvore de trabalho com 2058 linhas, íntegro e correspondente ao estado sincronizado da plataforma (sincronização GitHub↔árvore feita pela própria plataforma; tentativa de comparação direta via API pública do GitHub não localizou o repositório — provavelmente privado, owner não exposto em `.skip.config.json`, padrão já observado na v0.0.635). Conclusão: conferido por integridade + QA, sem divergência apontada; **nada foi trazido nem reescrito**.
+- Ação: registro documental → `run_qa` (lint, typecheck, build) → `commit_changes` (estado atual da árvore, sem tocar a versão do package.json — incrementada automaticamente) → publicação de produção e verificação (`deployment`/`lastPublishedRef` no `.skip.config.json`).
+
 ## 2026-11-30 — Deploy-only: conferência de src/components/ImportarSaldoInicialModal.tsx com o GitHub main (cf71f63) + commit + publicação do frontend
 
 - Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro, precedência v0.0.604+ — commit sem escrita própria é bloqueado pela plataforma).
