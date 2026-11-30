@@ -37,6 +37,12 @@ export interface Produto {
 
   // Preços
   preco_custo?: number
+  /** Preço de compra da última nota (por unidade de estoque, antes dos créditos) */
+  preco_compra?: number
+  /** Créditos de ICMS/IPI/PIS/COFINS por unidade na última nota */
+  creditos_compra_unitario?: number
+  data_ultima_compra?: string
+  nota_ultima_compra?: string
   outras_despesas_percentual?: number
   rebaixa_percentual?: number
   custo_final?: number

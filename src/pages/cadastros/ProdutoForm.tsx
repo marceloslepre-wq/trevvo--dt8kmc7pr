@@ -1416,6 +1416,66 @@ export const ProdutoForm: React.FC = () => {
         <TabsContent value="precos" className="space-y-4">
           <Card>
             <CardContent className="pt-6 space-y-5 text-xs">
+              {/* Preço de compra da última nota (informativo, gravado pela entrada de nota) */}
+              {(() => {
+                const pc = Number(formData.preco_compra || 0)
+                const cred = Number(formData.creditos_compra_unitario || 0)
+                const brl = (v: number) =>
+                  v.toLocaleString('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 4,
+                  })
+                if (!(pc > 0)) {
+                  return (
+                    <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 text-slate-600">
+                      <strong>Preço de compra (última nota):</strong> ainda sem nota de entrada
+                      lançada no Trevvo para este produto.
+                    </div>
+                  )
+                }
+                const liquido = Math.round((pc - cred) * 10000) / 10000
+                const custoAtual = Number(formData.preco_custo || 0)
+                const difere =
+                  custoAtual > 0 && Math.abs(custoAtual - liquido) > Math.max(0.01, liquido * 0.01)
+                const [a, m, d] = String(formData.data_ultima_compra || '').split('-')
+                const data = a && m && d ? `${d}/${m}/${a}` : ''
+                return (
+                  <div
+                    className={`p-3 rounded-lg border ${
+                      difere ? 'border-amber-300 bg-amber-50' : 'border-emerald-200 bg-emerald-50'
+                    } space-y-1`}
+                  >
+                    <div className="flex flex-wrap gap-x-6 gap-y-1">
+                      <span>
+                        Preço de compra (valor da nota):{' '}
+                        <strong className="font-mono">{brl(pc)}</strong>
+                      </span>
+                      <span>
+                        Créditos de impostos (ICMS/IPI/PIS/COFINS):{' '}
+                        <strong className="font-mono">− {brl(cred)}</strong>
+                      </span>
+                      <span>
+                        Custo líquido da compra:{' '}
+                        <strong className="font-mono">{brl(liquido)}</strong>
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {formData.nota_ultima_compra || 'Última nota'}
+                      {data ? ` em ${data}` : ''}. Valores por unidade de estoque; o preço de compra
+                      inclui IPI, ICMS-ST, frete e despesas da nota, menos descontos.
+                    </div>
+                    {difere && (
+                      <div className="text-[11px] text-amber-800">
+                        O Preço de Custo abaixo ({brl(custoAtual)}) está diferente do custo líquido
+                        da última nota. Confira se a entrada foi lançada sem atualizar o custo.
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {/* Preço de Custo */}
                 <div>
