@@ -2,6 +2,12 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-11-30 — Deploy-only: commit da árvore de trabalho + reimplante de rotina do backend (precedência v0.0.620-626)
+
+- Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro, precedência v0.0.604/v0.0.610/v0.0.612/v0.0.616/v0.0.620-626 — commit sem escrita própria é bloqueado pela plataforma).
+- Contexto: rodada de rotina — commit do estado atual da árvore de trabalho + reimplante do backend + verificação das migrations, sem criar nada novo.
+- Ação: registro documental → `run_qa` → `commit_changes` → `deploy_backend` + `apply_migrations` → verificação pós-deploy (`list_backend_functions`, `list_migrations`, `list_logs`). Sem arquivo identificado como novo do GitHub, nenhuma reescrita byte-a-byte foi feita — se o deploy não recarregar hooks de fato, será reportado honestamente.
+
 ## 2026-11-30 — Deploy-only: commit da árvore de trabalho + reimplante de rotina do backend
 
 - Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro, precedência v0.0.604/v0.0.610/v0.0.612/v0.0.616/v0.0.620-624 — commit sem escrita própria é bloqueado pela plataforma).
