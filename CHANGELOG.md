@@ -2,6 +2,12 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-11-30 — Deploy-only: commit da árvore de trabalho + reimplante do backend (recarga do hook anuncios_saude.js atualizado pelo GitHub)
+
+- Rodada **deploy-only**: nenhum arquivo de código, hook ou migration foi alterado (única alteração: este registro e a reescrita byte-a-byte do hook alvo, precedência v0.0.604/v0.0.610/v0.0.612/v0.0.616/v0.0.620-622 — commit sem escrita própria é bloqueado pela plataforma).
+- Contexto: usuário sincronizou o GitHub; `pocketbase/hooks/anuncios_saude.js` (saúde dos anúncios ML — rota POST /backend/v1/anuncios-saude/verificar e cron `anuncios_saude_monitor` a cada 5 min) foi atualizado na árvore de trabalho e o backend precisa ser reimplantado para recarregá-lo.
+- Ação: reescrita byte-a-byte do `anuncios_saude.js` (conteúdo idêntico ao que veio do GitHub, nenhuma linha alterada) → registro documental → `run_qa` → `commit_changes` → `deploy_backend` + `apply_migrations` → verificação pós-deploy (`list_backend_functions`, `list_migrations`, `list_logs`).
+
 ## 2026-11-30 — Deploy-only: commit da árvore de trabalho + reimplante do backend (recarga do hook mercadolivre_precos.js atualizado pelo GitHub)
 
 - Rodada **deploy-only**: nenhum arquivo de código, hook ou migration foi alterado (única alteração: este registro, precedência v0.0.604/v0.0.610/v0.0.612/v0.0.616 — commit sem escrita própria é bloqueado pela plataforma).
