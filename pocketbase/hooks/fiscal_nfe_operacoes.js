@@ -631,7 +631,7 @@ routerAdd(
               pagamentosOrigem = txApp.findRecordsByFilter(
                 'vendas_pagamentos',
                 "venda_id = '" + vendaId + "' && ativo = true",
-                'parcela,created',
+                'created',
               )
             } catch (_) {
               pagamentosOrigem = []
