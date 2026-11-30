@@ -9,7 +9,7 @@
  *
  * Situações gravadas:
  *  - 'Política'            pausado/inativo/em revisão/finalizado pelo canal por regra (ANVISA, catálogo...)
- *  - 'Pausado sem motivo'  pausado, com estoque no canal, sem motivo informado pelo canal
+ *  - 'Pausado sem motivo'  pausado, com saldo no Trevvo na empresa, sem motivo informado
  *  - 'Estoque divergente'  sem estoque no canal, mas o Trevvo tem saldo na empresa
  *
  * Como roda:
@@ -297,8 +297,29 @@ cronAdd('anuncios_saude_monitor', '*/5 * * * *', () => {
   // Pausa feita pelo próprio vendedor (manual ou pela Tray): não é regra do ML.
   const MOTIVOS_VENDEDOR = { paused_by_seller: true }
 
-  // Produto do Trevvo pelo SKU (referência) ou pelo vínculo do anúncio.
+  // Produto do Trevvo pelo vínculo do anúncio (vale primeiro: foi conferido à mão) ou pelo
+  // SKU (referência). O SKU pode estar errado no ML (ex.: matrícula do Uniplus no lugar do
+  // código da Tray), então só é usado quando não há vínculo.
   function produtoDoAnuncio(assinanteId, empresaId, anuncioId, skus) {
+    try {
+      if ($app.hasTable('produtos_vinculos_anuncios')) {
+        const v = $app.findRecordsByFilter(
+          'produtos_vinculos_anuncios',
+          "empresa_id = '" +
+            empresaId +
+            "' && marketplace = 'mercadolivre' && anuncio_id = '" +
+            anuncioId +
+            "'",
+          '',
+          1,
+          0,
+        )
+        if (v && v.length > 0) {
+          const pv = $app.findRecordById('produtos', v[0].getString('produto_id'))
+          if (pv) return pv
+        }
+      }
+    } catch (_) {}
     for (let i = 0; i < skus.length; i++) {
       const sku = skus[i]
       if (!sku || !/^[A-Za-z0-9._\-\/ ]{1,60}$/.test(sku)) continue
@@ -313,22 +334,6 @@ cronAdd('anuncios_saude_monitor', '*/5 * * * *', () => {
         if (recs && recs.length > 0) return recs[0]
       } catch (_) {}
     }
-    try {
-      if ($app.hasTable('produtos_vinculos_anuncios')) {
-        const v = $app.findRecordsByFilter(
-          'produtos_vinculos_anuncios',
-          "empresa_id = '" +
-            empresaId +
-            "' && marketplace = 'mercadolivre' && anuncio_id = '" +
-            anuncioId +
-            "'",
-          '',
-          1,
-          0,
-        )
-        if (v && v.length > 0) return $app.findRecordById('produtos', v[0].getString('produto_id'))
-      }
-    } catch (_) {}
     return null
   }
 
@@ -397,16 +402,17 @@ cronAdd('anuncios_saude_monitor', '*/5 * * * *', () => {
         }
       } catch (_) {}
     }
-    for (let i = 0; i < skus.length; i++) {
-      const sku = String(skus[i] || '').trim()
-      let m = sku.match(/^([0-9]{1,12})$/)
-      if (m) add('produto', m[1])
-      m = sku.match(/^[0-9]{1,12}[-_]([0-9]{1,12})$/)
-      if (m) add('variacao', m[1])
-    }
+    // A referência do produto já identificado (vínculo ou SKU) vale antes do SKU cru.
     if (produto) {
       const ref = produto.getString('referencia').trim()
       if (/^[0-9]{1,12}$/.test(ref)) add('produto', ref)
+    }
+    for (let i = 0; i < skus.length; i++) {
+      const sku = String(skus[i] || '').trim()
+      let m = sku.match(/^([0-9]{1,12})$/)
+      if (m && !produto) add('produto', m[1])
+      m = sku.match(/^[0-9]{1,12}[-_]([0-9]{1,12})$/)
+      if (m) add('variacao', m[1])
     }
     for (let i = 0; i < skus.length; i++) {
       const sku = String(skus[i] || '').trim()
@@ -627,6 +633,8 @@ cronAdd('anuncios_saude_monitor', '*/5 * * * *', () => {
     const problemas = []
     let contaTrayEmpresa = undefined
     let pausadosSemEstoqueTray = 0
+    let pausadosSemSaldoTrevvo = 0
+    let ignoradosSuspensos = 0
     for (let i = 0; i < ids.length; i += 20) {
       const lote = ids.slice(i, i + 20)
       const r = chamarML('/items?ids=' + lote.join(',') + '&include_attributes=all', token)
@@ -671,7 +679,12 @@ cronAdd('anuncios_saude_monitor', '*/5 * * * *', () => {
         const produto = produtoDoAnuncio(assinanteId, empresaId, String(item.id), skus)
         const saldo = produto ? saldoTrevvo(empresaId, produto.id) : 0
 
+        const produtoSuspenso = !!produto && produto.getBool('ativo') === false
         if (subsUteis.length > 0 || statusItem === 'under_review' || statusItem === 'inactive') {
+          if (produtoSuspenso) {
+            ignoradosSuspensos++
+            continue // produto suspenso no Trevvo (não vendemos mais): não é pendência
+          }
           situacao = 'Política'
           const ex = explicarSubStatus(subsUteis[0] || '', statusItem)
           motivo = ex[0]
@@ -688,6 +701,12 @@ cronAdd('anuncios_saude_monitor', '*/5 * * * *', () => {
           } else {
             continue // pausado só por falta de estoque: não é problema
           }
+        } else if (statusItem === 'paused' && (!produto || produtoSuspenso || saldo <= 0)) {
+          // Pausado sem produto identificado, com produto suspenso ou sem saldo no Trevvo na
+          // empresa: não há o que vender, então não é pendência. (O estoque que o ML mostra
+          // pode ser sobra antiga: a Tray não zera o ML quando pausa.)
+          pausadosSemSaldoTrevvo++
+          continue
         } else if (statusItem === 'paused') {
           // A Tray pausa o anúncio quando o produto fica sem estoque (ou inativo) nela, mas não
           // zera o estoque do ML. Confere na Tray antes de acusar "pausado sem motivo".
@@ -804,6 +823,8 @@ cronAdd('anuncios_saude_monitor', '*/5 * * * *', () => {
     // Quantos anúncios vieram de cada fonte (para conferir a cobertura).
     for (const f in fontes) resumo['fonte_' + f] = fontes[f]
     resumo.pausados_sem_estoque_tray = pausadosSemEstoqueTray
+    resumo.pausados_sem_saldo_trevvo = pausadosSemSaldoTrevvo
+    resumo.politica_produto_suspenso = ignoradosSuspensos
     return { lidos: ids.length, problemas: problemas.length, resumo: resumo }
   }
 

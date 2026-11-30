@@ -268,8 +268,14 @@ export interface ResumoCanal {
   margemMedia: number
 }
 
-/** Contagem por canal, só dos produtos com preço/recebido gravado no canal. */
-export function resumirPorCanal(base: BaseMargens): ResumoCanal[] {
+/**
+ * Contagem por canal, só dos produtos com preço/recebido gravado no canal.
+ * somenteAtivos: ignora produtos suspensos (usado no aviso do Painel).
+ */
+export function resumirPorCanal(
+  base: BaseMargens,
+  opcoes: { somenteAtivos?: boolean } = {},
+): ResumoCanal[] {
   return base.canais.map((canal) => {
     const id = canal.id as string
     let produtos = 0
@@ -282,6 +288,7 @@ export function resumirPorCanal(base: BaseMargens): ResumoCanal[] {
     for (const l of base.linhas) {
       const c = l.celulas[id]
       if (!c || !c.temDados) continue
+      if (opcoes.somenteAtivos && !l.produto.ativo) continue
       produtos++
       if (!c.faixa) {
         semCusto++

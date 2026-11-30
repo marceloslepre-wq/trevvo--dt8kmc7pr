@@ -6,7 +6,7 @@ import { carregarBaseMargens, resumirPorCanal, ResumoCanal } from '@/services/ma
 
 /**
  * Aviso do Painel: canais com produtos de margem negativa (vermelho) ou entre 0 e 20%
- * (amarelo), contando só produtos com preço/valor recebido gravado no canal.
+ * (amarelo), contando só produtos ativos com preço/valor recebido gravado no canal.
  * Cada canal leva ao relatório Margem por canal já filtrado.
  */
 export const AvisoMargemCanais: React.FC = () => {
@@ -17,7 +17,12 @@ export const AvisoMargemCanais: React.FC = () => {
     let ativo = true
     carregarBaseMargens({ assinanteId })
       .then((base) => {
-        if (ativo) setResumo(resumirPorCanal(base).filter((r) => r.vermelha > 0 || r.amarela > 0))
+        if (ativo)
+          setResumo(
+            resumirPorCanal(base, { somenteAtivos: true }).filter(
+              (r) => r.vermelha > 0 || r.amarela > 0,
+            ),
+          )
       })
       .catch(() => {
         /* sem acesso ou sem canais: não mostra o aviso */
