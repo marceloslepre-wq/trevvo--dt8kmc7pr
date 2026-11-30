@@ -48,6 +48,8 @@ export interface PedidoCompra {
   motivo_reprovacao?: string
   enviado_aprovacao_por_nome?: string
   enviado_aprovacao_em?: string
+  parcelas_previstas?: { numero: number; data_vencimento: string; valor: number }[] | null
+  parcelas_editadas?: boolean
   expand?: {
     empresa_id?: Empresa
     fornecedor_id?: Fornecedor
@@ -128,6 +130,9 @@ export interface SalvarPedidoCompraInput {
   valor_desconto?: number
   valor_frete?: number
   valor_outras_despesas?: number
+  /** Duplicatas previstas (simulação do contas a pagar). Só gravadas quando editadas. */
+  parcelas_previstas?: { numero: number; data_vencimento: string; valor: number }[]
+  parcelas_editadas?: boolean
   itens: NovoItemPedidoCompraInput[]
 }
 
@@ -418,6 +423,8 @@ export async function salvarPedidoCompra(
       valor_total: valorTotal,
       observacao: input.observacao || '',
       observacao_fornecedor: input.observacao_fornecedor || '',
+      parcelas_previstas: input.parcelas_editadas ? input.parcelas_previstas || [] : null,
+      parcelas_editadas: Boolean(input.parcelas_editadas),
       ativo: true,
       created_by: pb.authStore.record?.id || null,
       updated_by: pb.authStore.record?.id || null,
@@ -461,6 +468,8 @@ export async function salvarPedidoCompra(
       valor_total: valorTotal,
       observacao: input.observacao || '',
       observacao_fornecedor: input.observacao_fornecedor || '',
+      parcelas_previstas: input.parcelas_editadas ? input.parcelas_previstas || [] : null,
+      parcelas_editadas: Boolean(input.parcelas_editadas),
       ativo: true,
       updated_by: pb.authStore.record?.id || null,
     })

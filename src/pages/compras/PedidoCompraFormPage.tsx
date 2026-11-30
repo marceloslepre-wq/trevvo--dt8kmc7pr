@@ -54,6 +54,8 @@ import { Fornecedor, obterFornecedorPorId } from '@/services/fornecedores'
 import { listarUsuarios, Usuario } from '@/services/usuarios'
 import { Produto } from '@/services/produtos'
 import { obterSaldoAtual } from '@/services/estoque'
+import { CardImpactoFinanceiro } from '@/pages/compras/CardImpactoFinanceiro'
+import { ParcelaPrevista, dataBaseParcelas, normalizarParcelas } from '@/services/impactoCompra'
 import {
   PedidoCompraCompleto,
   NovoItemPedidoCompraInput,
@@ -119,6 +121,10 @@ export const PedidoCompraFormPage: React.FC = () => {
   const [motivoCancelamento, setMotivoCancelamento] = useState('')
   const [cancelando, setCancelando] = useState(false)
 
+  // Duplicatas previstas (simulação do contas a pagar)
+  const [parcelasPrevistas, setParcelasPrevistas] = useState<ParcelaPrevista[]>([])
+  const [parcelasEditadas, setParcelasEditadas] = useState(false)
+
   // Aprovação
   const [modalReprovarAberto, setModalReprovarAberto] = useState(false)
   const [motivoReprovacao, setMotivoReprovacao] = useState('')
@@ -166,6 +172,10 @@ export const PedidoCompraFormPage: React.FC = () => {
         setValorDesconto(ped.valor_desconto || 0)
         setValorFrete(ped.valor_frete || 0)
         setValorOutrasDespesas(ped.valor_outras_despesas || 0)
+        if (ped.parcelas_editadas) {
+          setParcelasPrevistas(normalizarParcelas(ped.parcelas_previstas))
+          setParcelasEditadas(true)
+        }
 
         // Busca dados do fornecedor
         try {
@@ -382,6 +392,8 @@ export const PedidoCompraFormPage: React.FC = () => {
         valor_desconto: valorDesconto,
         valor_frete: valorFrete,
         valor_outras_despesas: valorOutrasDespesas,
+        parcelas_previstas: parcelasEditadas ? parcelasPrevistas : undefined,
+        parcelas_editadas: parcelasEditadas,
         itens: itens.map((i) => ({
           produto_id: i.produto_id,
           quantidade: i.quantidade,
@@ -1502,6 +1514,27 @@ export const PedidoCompraFormPage: React.FC = () => {
             </Card>
           </div>
         </div>
+
+        {/* Impacto no financeiro */}
+        {!carregando && empresaAtiva?.id && (
+          <CardImpactoFinanceiro
+            pedidoId={isEdicao ? id : undefined}
+            empresaId={pedidoOriginal?.empresa_id || empresaAtiva.id}
+            valorTotal={totaisCalculados.valorTotal}
+            condicaoPagamentoId={condicaoPagamentoId || undefined}
+            dataBase={dataBaseParcelas({
+              data_previsao_entrega: dataPrevisaoEntrega,
+              data_emissao: dataEmissao,
+            })}
+            parcelas={parcelasPrevistas}
+            editadas={parcelasEditadas}
+            somenteLeitura={somenteLeitura}
+            onChange={(lista, editadas) => {
+              setParcelasPrevistas(lista)
+              setParcelasEditadas(editadas)
+            }}
+          />
+        )}
       </div>
 
       {/* Modal de Reprovação */}
