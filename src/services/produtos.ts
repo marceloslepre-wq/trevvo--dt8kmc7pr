@@ -857,10 +857,12 @@ export async function validarDadosProduto(
         console.warn('Verificação de existência de CEST falhou:', err)
       }
 
-      // Se houver CEST e indicador_escala_relevante for "N", cnpj_fabricante é obrigatório
+      // Indicador "N" (escala não relevante) só vale com o CNPJ do fabricante. Sem CNPJ, o
+      // produto é salvo como "S" (os produtos importados vieram com "N" vazio por padrão).
+      // Só bloqueia quando o CNPJ foi digitado incompleto.
       if (dados.indicador_escala_relevante === 'N') {
         const cnpjFab = (dados.cnpj_fabricante || '').replace(/\D/g, '')
-        if (!cnpjFab || cnpjFab.length !== 14) {
+        if (cnpjFab && cnpjFab.length !== 14) {
           erros.cnpj_fabricante =
             'CNPJ do fabricante é obrigatório quando a escala não é relevante.'
           temErroFiscal = true
@@ -1115,7 +1117,11 @@ export async function salvarProduto(
     tipo_item_sped: dados.tipo_item_sped || '00',
     codigo_genero: codigoGeneroFinal || '',
     codigo_servico_lc116: dados.codigo_servico_lc116 || '',
-    indicador_escala_relevante: dados.indicador_escala_relevante || 'N',
+    indicador_escala_relevante:
+      dados.indicador_escala_relevante === 'N' &&
+      (dados.cnpj_fabricante || '').replace(/\D/g, '').length !== 14
+        ? 'S'
+        : dados.indicador_escala_relevante || 'S',
     cnpj_fabricante: dados.cnpj_fabricante?.replace(/\D/g, '') || '',
     c_benef: dados.c_benef || '',
     codigo_anp: dados.codigo_anp || '',
