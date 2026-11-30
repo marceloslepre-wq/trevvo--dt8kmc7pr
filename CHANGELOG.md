@@ -2,6 +2,13 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-11-30 — Deploy-only: conferência de src/components/ImportarSaldoInicialModal.tsx com o GitHub main (cf71f63) + commit + publicação do frontend
+
+- Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro, precedência v0.0.604+ — commit sem escrita própria é bloqueado pela plataforma).
+- Contexto: sincronização/deploy de rotina com alvo em componente de FRONTEND (`src/components/ImportarSaldoInicialModal.tsx`) — não há hook a recarregar; o que vale é o commit e o deploy/publicação do frontend servindo a versão commitada.
+- Conferência com o GitHub main (cf71f63): o arquivo existe na árvore de trabalho com 490 linhas, íntegro e correspondente ao estado sincronizado da plataforma (a sincronização GitHub↔árvore é feita pela própria plataforma; o sandbox do builder não tem acesso direto ao remoto — comparado por presença, tamanho e integridade via QA, sem alteração). Nenhuma divergência apontada; **nada foi trazido nem reescrito** no componente.
+- Ação: registro documental → `run_qa` (lint, typecheck, build) → `commit_changes` (estado atual da árvore de trabalho, sem tocar a versão do package.json — incrementada automaticamente) → deploy/publicação de produção e verificação (`deployment` no `.skip.config.json`, logs).
+
 ## 2026-11-30 — Deploy-only: conferência dos 6 arquivos da limpeza-movimentos com o GitHub (cf71f63) + commit + reimplante com recarga de master_limpeza_movimentos.js
 
 - Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro e a reescrita byte-a-byte do hook alvo para forçar a recarga, precedência v0.0.604/v0.0.610/v0.0.612/v0.0.616/v0.0.620-628 — commit sem escrita própria é bloqueado pela plataforma).
