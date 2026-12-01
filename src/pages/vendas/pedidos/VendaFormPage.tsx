@@ -1,3 +1,4 @@
+import pb from '@/lib/pocketbase/client'
 import { aplicarPrecosDaEmpresa } from '@/services/precosEmpresa'
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -87,6 +88,28 @@ interface LinhaItemForm extends ItemVendaInput {
   tempId: string
   produtoRef?: Produto
   saldoEstoque?: number
+  /** Só para exibição: código (matrícula) e foto do produto no Trevvo */
+  codigoProduto?: string
+  fotoUrl?: string
+}
+
+/** Código e miniatura do produto, para ajudar na separação. */
+const dadosVisuaisProduto = (p?: { codigo?: number | string; foto?: string } | null) => {
+  if (!p) return { codigoProduto: '', fotoUrl: '' }
+  let fotoUrl = ''
+  try {
+    if (p.foto) {
+      fotoUrl = pb.files.getURL(p as unknown as Record<string, unknown>, p.foto, {
+        thumb: '100x100',
+      })
+    }
+  } catch {
+    fotoUrl = ''
+  }
+  return {
+    codigoProduto: p.codigo !== undefined && p.codigo !== null ? String(p.codigo) : '',
+    fotoUrl,
+  }
 }
 
 export const VendaFormPage: React.FC = () => {
@@ -239,6 +262,10 @@ export const VendaFormPage: React.FC = () => {
               cst_cofins: it.cst_cofins,
               perfil_tributario_id: it.perfil_tributario_id,
               saldoEstoque: saldo,
+              ...dadosVisuaisProduto(
+                (it as { expand?: { produto_id?: { codigo?: number; foto?: string } } }).expand
+                  ?.produto_id,
+              ),
             }
           }),
         )
@@ -432,6 +459,7 @@ export const VendaFormPage: React.FC = () => {
       perfil_tributario_id: prod.perfil_tributario_id || '',
       saldoEstoque: saldo,
       produtoRef: prod,
+      ...dadosVisuaisProduto(prod as unknown as { codigo?: number; foto?: string }),
     }
 
     setItens((prev) => [...prev, novoItem])
@@ -1498,12 +1526,33 @@ export const VendaFormPage: React.FC = () => {
                     <td className="py-2.5 px-3 text-center text-slate-400 font-mono">{idx + 1}</td>
 
                     <td className="py-2.5 px-3">
-                      <div className="font-medium text-slate-900">{it.descricao}</div>
-                      {it.preco_tabela !== undefined && it.preco_tabela > 0 && (
-                        <div className="text-[10px] text-slate-400">
-                          Tabela: R$ {Number(it.preco_tabela).toFixed(2)}
+                      <div className="flex items-center gap-2">
+                        {it.fotoUrl ? (
+                          <img
+                            src={it.fotoUrl}
+                            alt=""
+                            loading="lazy"
+                            className="h-12 w-12 shrink-0 rounded border border-slate-200 bg-white object-contain"
+                          />
+                        ) : (
+                          <div className="h-12 w-12 shrink-0 rounded border border-dashed border-slate-200 bg-slate-50" />
+                        )}
+                        <div>
+                          <div className="font-medium text-slate-900">
+                            {it.codigoProduto && (
+                              <span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700">
+                                {it.codigoProduto}
+                              </span>
+                            )}
+                            {it.descricao}
+                          </div>
+                          {it.preco_tabela !== undefined && it.preco_tabela > 0 && (
+                            <div className="text-[10px] text-slate-400">
+                              Tabela: R$ {Number(it.preco_tabela).toFixed(2)}
+                            </div>
+                          )}
                         </div>
-                      )}
+                      </div>
                     </td>
 
                     <td className="py-2.5 px-2 text-center">
