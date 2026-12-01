@@ -340,6 +340,7 @@ export interface LoteImportacaoTray {
   importados: PedidoImportadoTray[]
   ignorados: PedidoIgnoradoTray[]
   ja_importados: number
+  envios_completados?: number
   outros_status: number
   fora_do_periodo?: number
 }
