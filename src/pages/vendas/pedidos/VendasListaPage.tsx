@@ -40,6 +40,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useToast } from '@/hooks/use-toast'
+import { imprimirDanfeEtiquetas } from '@/lib/danfeEtiqueta'
 import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
 import { usePermissoes } from '@/contexts/PermissoesContext'
 import {
@@ -839,6 +840,24 @@ export const VendasListaPage: React.FC = () => {
                               <Printer className="mr-2 h-3.5 w-3.5" />
                               Imprimir / PDF
                             </DropdownMenuItem>
+
+                            {notasPorVenda[v.id]?.status === 'Autorizada' && (
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  imprimirDanfeEtiquetas([v.id]).catch((err) =>
+                                    toast({
+                                      title: 'Não foi possível gerar a etiqueta',
+                                      description:
+                                        err instanceof Error ? err.message : 'Tente novamente.',
+                                      variant: 'destructive',
+                                    }),
+                                  )
+                                }
+                              >
+                                <Printer className="mr-2 h-3.5 w-3.5" />
+                                DANFE etiqueta 10x15
+                              </DropdownMenuItem>
+                            )}
 
                             <DropdownMenuItem onClick={() => handleWhatsApp(v)}>
                               <Send className="mr-2 h-3.5 w-3.5" />
