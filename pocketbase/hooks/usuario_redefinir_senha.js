@@ -7,10 +7,43 @@ routerAdd(
       return e.json(401, { error: 'Não autorizado.' })
     }
 
+    // Helpers locais ao callback (JSVM): chamar eMaster/assinanteDoUsuario definidos em
+    // outros arquivos falha com ReferenceError -> 400 genérico do PocketBase.
+    function ehMasterLocal(auth) {
+      if (!auth) return false
+      try {
+        const userRec = $app.findRecordById('users', auth.id)
+        return !!(userRec && userRec.getString('tipo') === 'master')
+      } catch (_) {
+        return false
+      }
+    }
+
+    function assinanteIdDoUsuarioLocal(auth) {
+      if (!auth) return ''
+      let rec = null
+      try {
+        rec = $app.findFirstRecordByData('usuarios', 'auth_user_id', auth.id)
+      } catch (_) {
+        rec = null
+      }
+      if (!rec) {
+        try {
+          const emailAuth = auth.getString ? auth.getString('email') : auth.email
+          if (emailAuth) {
+            rec = $app.findFirstRecordByData('usuarios', 'email', emailAuth)
+          }
+        } catch (_) {
+          rec = null
+        }
+      }
+      return rec ? rec.getString('assinante_id') : ''
+    }
+
     // Checar admin exclusivamente pelo perfil do registro em usuarios ligado ao login
     let isAllowed = false
+    let callerUser = null
     try {
-      let callerUser = null
       try {
         callerUser = $app.findFirstRecordByData('usuarios', 'auth_user_id', authRecord.id)
       } catch (_) {
@@ -66,6 +99,9 @@ routerAdd(
         callerAssinanteId = authRecord.getString('assinante_id')
       }
     } catch (_) {}
+    if (!callerAssinanteId) {
+      callerAssinanteId = assinanteIdDoUsuarioLocal(authRecord)
+    }
 
     let usuarioRec
     try {
@@ -80,8 +116,8 @@ routerAdd(
 
     // Isolar por assinante: impedir redefinir senha de usuário de outro assinante
     const targetAssinanteId = usuarioRec.getString('assinante_id')
-    const ehMasterCaller = eMaster(authRecord)
-    const assinanteChamador = assinanteDoUsuario(authRecord)
+    const ehMasterCaller = ehMasterLocal(authRecord)
+    const assinanteChamador = callerAssinanteId || assinanteIdDoUsuarioLocal(authRecord)
     if (!ehMasterCaller && (!assinanteChamador || assinanteChamador !== targetAssinanteId)) {
       return e.json(403, {
         error:
@@ -108,8 +144,16 @@ routerAdd(
       return e.json(404, { error: 'Conta de login do usuário não encontrada no Skip Cloud.' })
     }
 
-    authRec.setPassword(nova_senha)
-    $app.save(authRec)
+    try {
+      authRec.setPassword(nova_senha)
+      $app.save(authRec)
+    } catch (errSave) {
+      return e.json(400, {
+        error:
+          'Falha ao gravar a nova senha: ' +
+          (errSave && errSave.message ? errSave.message : String(errSave)),
+      })
+    }
 
     return e.json(200, { success: true, message: 'Senha redefinida com sucesso.' })
   },
