@@ -2,6 +2,15 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Rodada: conferência de src/components/tray/NotasFiscaisTray.tsx + commit + publicação (sem deploy de backend)
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
+- Alvo conferido por leitura integral na árvore (referência GitHub main cf71f63, padrão das rodadas v0.0.632–710 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolveu 404 sem owner/name; **nada foi trazido do remoto**):
+  - `src/components/tray/NotasFiscaisTray.tsx`: 785 linhas (v0.0.710 registrava 773; o arquivo já estava nestas 785 linhas na árvore desde a rodada anterior — nenhuma alteração nesta rodada), lido integralmente nas linhas 1–785 — export `NotasFiscaisTray` (linha 73) + export default no fechamento (linha 785); listas `pendentes`/`enviadas`/`faturados`/`abertos`; leitura de `vendas` (`origem_externa = 'tray'`) com separação por `tray_envios_log` (tipo 'nota_fiscal', lotes de 40); `visiveis` e `jaTratados` com `useMemo`/derivação estável; execução em lotes de 10 (`LOTE = 10`) via `notasFiscaisTray` e `situacaoPedidosMarketplace`; comparação com lista colada de pedidos aguardando NF (Amazon/Shopee/ML via `tipoCodigo`); CSV com BOM; DANFE etiqueta 10x15 via `imprimirDanfeEtiquetas`; dois AlertDialogs de confirmação ("Enviar notas marcadas" e "Tirar do Trevvo: faturado fora"); chaves/parênteses fechando corretamente — íntegro, sem divergência estrutural.
+- Casamento front↔back confirmado: `notasFiscaisTray` (tray.ts linha 445 → POST /backend/v1/tray/notas-fiscais, hook tray_notas_fiscais.js) e `situacaoPedidosMarketplace` (tray.ts linha 409 → POST /backend/v1/marketplaces/pedidos-situacao, hook mercadolivre_pedidos_situacao.js); tipos `ResultadoNotaTray`/`SituacaoMarketplace` casando com o uso no componente.
+- Deploy de backend NÃO executado (não foi pedido nesta rodada). Migrations: nada tocado.
+- **Publish de produção NÃO disparável pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).** VITE_POCKETBASE_URL segue apontando para shrd00.
+
 ## 2026-12-01 — Rodada: conferência de 5 arquivos (fiscal_transferencias_devolucoes.js + tray_notas_fiscais.js + NotasFiscaisTray.tsx + TransferenciaFormPage.tsx + TransferenciasListaPage.tsx) + commit + deploy do backend com recarga dos 2 hooks + publicação
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (únicas escritas: este registro e as marcas de recarga em comentários de cabeçalho dos 2 hooks alvo, mecanismo v0.0.641+).
