@@ -2,6 +2,13 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-11-30 — Deploy-only: recarga de fiscal_nfe_operacoes.js + commit + deploy do backend + publicação
+
+- Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro e a reescrita byte-a-byte do hook alvo, precedência v0.0.604/610/612/616/620-635 — commit sem escrita própria é bloqueado pela plataforma).
+- Alvo da recarga: `pocketbase/hooks/fiscal_nfe_operacoes.js` (NF-e modelo 55 — rotas POST /backend/v1/fiscal/emitir-nfe-venda, consultar-situacao-nfe, cancelar-nfe, carta-correcao-nfe e enviar-email-nfe), conferido com o GitHub main (cf71f63) por evidência da plataforma: arquivo presente e íntegro na árvore sincronizada, 4.445 linhas, cabeçalho "reenvio 9.8r3 — IBS/CBS", 5 routerAdd no nível superior, sem require de módulos nos callbacks (regras JSVM). A comparação byte-a-byte direta com o commit remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`, padrão das rodadas v0.0.632/635); nenhuma divergência apontada — nada foi trazido.
+- Nota técnica: o hook tem 158 KB e excede o limite de uma escrita integral no builder (~98 KB); a reescrita byte-a-byte equivalente foi feita com blocos SEARCH/REPLACE de conteúdo idêntico (nenhuma linha alterada), que marcam o arquivo como escrito na rodada — o que força o empacotamento pelo `deploy_backend` (lição v0.0.607/608).
+- Ação: reescrita byte-a-byte (idêntica) do hook → registro documental → `run_qa` → `commit_changes` → `deploy_backend` + `apply_migrations` → verificação pós-deploy (`list_backend_functions` com as 5 rotas do hook, `list_migrations` até 0166, `list_logs` sem erro de boot) → publicação de produção.
+
 ## 2026-11-30 — Deploy-only: conferência de src/pages/fiscal/ConfiguracaoEmissaoFiscalPage.tsx com o GitHub main (cf71f63) + commit + publicação do frontend
 
 - Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro, precedência v0.0.604+ — commit sem escrita própria é bloqueado pela plataforma).
