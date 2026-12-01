@@ -641,6 +641,33 @@ routerAdd(
         if (cfop.length === 4) nota.cfop = cfop
         const link = String(doc.getString('danfe_url') || '')
         if (/^https:\/\//.test(link)) nota.link = link
+        // XML autorizado da NF-e (campo "XML Danfe" do formulário da Tray; a Amazon exige).
+        let xmlNota = ''
+        const xmlArquivo = doc.getString('xml_arquivo')
+        if (xmlArquivo) {
+          let fsys = null
+          let reader = null
+          try {
+            fsys = $app.newFilesystem()
+            reader = fsys.getReader(doc.baseFilesPath() + '/' + xmlArquivo)
+            xmlNota = String(toString(reader) || '')
+          } catch (_) {
+            xmlNota = ''
+          } finally {
+            try {
+              if (reader) reader.close()
+            } catch (_) {}
+            try {
+              if (fsys) fsys.close()
+            } catch (_) {}
+          }
+        }
+        if (xmlNota.indexOf(chave) < 0) {
+          res.mensagem =
+            'O XML autorizado desta NF-e não está salvo no Trevvo (a Amazon exige o XML). Nada foi enviado.'
+          continue
+        }
+        nota.xml_danfe = xmlNota
 
         // Formato do corpo (a documentação oficial não foi confirmada):
         //  'form'         = campos planos em form-urlencoded (issue_date=...&number=...)
