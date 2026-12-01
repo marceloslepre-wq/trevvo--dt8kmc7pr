@@ -414,6 +414,22 @@ export interface ItemConferenciaRecebimento {
  * - Se quantidade_recebida < quantidade enviada: TRANSFERENCIA_ENTRADA da quantidade enviada e
  *   lançamento imediato de PERDA no destino com a diferença (motivo: "Divergência na transferência N").
  */
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Repete a chamada em HTTP 429 (limite do servidor): espera 1s, 2s, 4s, 8s, 8s. */
+async function comRetry429<T>(fn: () => Promise<T>): Promise<T> {
+  const atrasos = [1000, 2000, 4000, 8000, 8000]
+  for (let i = 0; ; i++) {
+    try {
+      return await fn()
+    } catch (err) {
+      const status = (err as { status?: number })?.status
+      if (status !== 429 || i >= atrasos.length) throw err
+      await esperar(atrasos[i])
+    }
+  }
+}
+
 export async function receberTransferencia(
   transferenciaId: string,
   empresaAtivaId: string,
@@ -524,23 +540,50 @@ export async function receberTransferencia(
     }
   }
 
+  // Uma tentativa anterior pode ter dado entrada no estoque e parado depois (ex.: HTTP 429 ao
+  // gravar os itens). Nesse caso não movimenta de novo: só termina de gravar itens e status.
+  const entradasAnteriores = await comRetry429(() =>
+    pb.collection('estoque_movimentos').getList(1, 1, {
+      filter: `empresa_id = '${transf.empresa_destino_id}' && documento_id = '${transf.id}' && origem = 'TRANSFERENCIA_ENTRADA'`,
+      fields: 'id',
+      requestKey: null,
+    }),
+  )
+  const jaMovimentou = entradasAnteriores.items.length > 0
+  let perdasAnteriores = false
+  if (jaMovimentou && itensPerdaDivergencia.length > 0) {
+    const p = await comRetry429(() =>
+      pb.collection('estoque_movimentos').getList(1, 1, {
+        filter: `empresa_id = '${transf.empresa_destino_id}' && documento_id = '${transf.id}' && origem = 'PERDA'`,
+        fields: 'id',
+        requestKey: null,
+      }),
+    )
+    perdasAnteriores = p.items.length > 0
+  }
+
   // 1. Movimenta entrada de todos os itens no destino
-  await movimentarEstoque(itensEntrada)
+  if (!jaMovimentou) await movimentarEstoque(itensEntrada)
 
   // 2. Se houver divergências (perdas), movimenta perda no destino
-  if (itensPerdaDivergencia.length > 0) {
+  if (itensPerdaDivergencia.length > 0 && !perdasAnteriores) {
     await movimentarEstoque(itensPerdaDivergencia)
   }
 
-  // 3. Atualiza os itens com as quantidades recebidas e divergências
+  // 3. Atualiza os itens com as quantidades recebidas e divergências (um por vez, com pausa e
+  // nova tentativa em 429: transferências da reposição do dia têm mais de 100 itens).
   for (const item of transf.itens) {
     const recebida = mapaConferencia.has(item.id) ? mapaConferencia.get(item.id)! : item.quantidade
     const divergencia = Number((item.quantidade - recebida).toFixed(4))
-
-    await pb.collection('transferencias_itens').update(item.id, {
-      quantidade_recebida: recebida,
-      divergencia,
-    })
+    if (item.quantidade_recebida === recebida && Number(item.divergencia || 0) === divergencia) {
+      continue
+    }
+    await comRetry429(() =>
+      pb
+        .collection('transferencias_itens')
+        .update(item.id, { quantidade_recebida: recebida, divergencia }, { requestKey: null }),
+    )
+    await esperar(60)
   }
 
   // 4. Atualiza cabeçalho da transferência
