@@ -2,7 +2,7 @@
 
 /**
  * tray_pedidos_importar.js — Integração Tray / IMPORTAÇÃO de pedidos "A ENVIAR"
- * [recarga v0.0.687]
+ * [recarga v0.0.689]
  *
  * Traz para o Trevvo, como "Pedido em aberto" da empresa conectada (loja 02), os pedidos da
  * Tray com status A ENVIAR (ainda sem nota). Mesmas regras da prévia (tray_pedidos.js):

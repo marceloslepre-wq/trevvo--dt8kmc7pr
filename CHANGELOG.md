@@ -2,6 +2,19 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only: conferência de 6 arquivos Tray (tray_pedidos_importar.js + tray.ts + vendas.ts + ImportarPedidosTray + FaturarPedidosTray + NotasFiscaisTray) + commit + deploy do backend com recarga do hook + publicação
+
+- Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a marca de recarga em comentário de cabeçalho do hook alvo, mecanismo v0.0.641+).
+- Alvos conferidos por leitura integral na árvore (árvore sincronizada com o GitHub main, commit de referência cf71f63), padrão das rodadas v0.0.632–688 — a comparação byte-a-byte direta com o commit remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`):
+  - `pocketbase/hooks/tray_pedidos_importar.js`: 1.310 linhas, routerAdd único POST /backend/v1/tray/pedidos/importar fechado com `$apis.requireAuth()` (linha 1309), helpers locais dentro do callback (JSVM, zero require de módulo próprio), lotes de 8, trava por empresa, cliente por CPF/CNPJ com ViaCEP — íntegro, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/services/tray.ts`: 461 linhas, exporta `notasFiscaisTray` (linha 444) para POST /backend/v1/tray/notas-fiscais e `situacaoPedidosMarketplace` para /backend/v1/marketplaces/pedidos-situacao — rotas casando frontend↔backend — íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/services/vendas.ts`: 1.051 linhas, fechamento correto na linha 1051, rotas backend /backend/v1/vendas/\* consistentes com vendas_operacoes.js — íntegro, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/components/tray/ImportarPedidosTray.tsx`: 396 linhas, export default na linha 396, fechamento correto — íntegro, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/components/tray/FaturarPedidosTray.tsx`: 830 linhas, export `FaturarPedidosTray` + export default na linha 830, fechamento correto — íntegro, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/components/tray/NotasFiscaisTray.tsx`: 747 linhas, export default na linha 747, listas "Faturados no Trevvo"/"Em aberto", envio em lotes de 10 via `notasFiscaisTray` + `situacaoPedidosMarketplace` — íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+- Ação: reescrita byte-a-byte do hook `tray_pedidos_importar.js` (marca de recarga `[recarga v0.0.689]` em comentário de cabeçalho, padrão v0.0.681+) para forçar o empacotamento no `deploy_backend` → registro documental → `run_qa` → `commit_changes` → `deploy_backend` → verificação pós-deploy (`list_backend_functions` com POST /backend/v1/tray/pedidos/importar, `list_migrations` 0001–0166, `list_logs(source=hooks)` sem erro de boot). Migrations: nada tocado nesta rodada.
+- **Publish de produção NÃO disparável pelo builder** (padrão v0.0.647–688): **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Deploy-only: conferência de 4 arquivos (danfeEtiqueta.ts + FilaEnvioTray.tsx + NotasFiscaisTray.tsx + VendasListaPage.tsx) + commit + deploy do backend com recarga dos 9 hooks tray\_\*.js + vendas_operacoes.js + publicação
 
 - Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte dos hooks alvo para recarga, mecanismo v0.0.641+).
