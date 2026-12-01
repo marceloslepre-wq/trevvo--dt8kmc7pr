@@ -2,6 +2,15 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only: conferência de fiscal_nfe_operacoes.js + fiscal_documentos_operacoes.js + commit + deploy do backend com recarga dos 2 hooks + publicação
+
+- Rodada **deploy-only**: nenhuma lógica foi alterada. Única alteração: marca `[recarga v0.0.700]` em comentário de cabeçalho dos 2 hooks alvo (reescrita por SEARCH/REPLACE, mecanismo v0.0.641+).
+- Alvos conferidos por leitura estrutural (cabeçalho, rotas, fechamento, zero `require(` de módulo próprio em callbacks), referência GitHub main cf71f63. Comparação byte-a-byte com o remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`) — ressalva registrada; **nada foi trazido do remoto**.
+  - `pocketbase/hooks/fiscal_nfe_operacoes.js` (~161 KB, 4.498 linhas): rotas emitir-nfe-venda (linha 38), consultar-situacao-nfe (2192), cancelar-nfe (2861), carta-correcao-nfe (3472), enviar-email-nfe (4049); `$apis.requireAuth()` em todas (2182, 2852, 3462, 4039, 4497); fechamento `)` na linha 4498 — íntegro.
+  - `pocketbase/hooks/fiscal_documentos_operacoes.js` (~1.995 linhas): rota única montar-rascunho (linha 17), fechamento `})` na linha 1995, checagem inline de `c.auth` (401 sem autenticação), zero require em callbacks — íntegro.
+- Ação: commit → `deploy_backend` → verificação pós-deploy (`list_backend_functions` com as 6 rotas, `list_logs(source=hooks)` sem erro de inicialização).
+- **Publish de produção NÃO disparável pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Deploy-only: conferência de fiscal_nfe_operacoes.js + fiscal_documentos_operacoes.js + fiscal_webhook_focus.js + commit + deploy do backend com recarga dos 3 hooks + publicação
 
 - Rodada **deploy-only**: nenhuma lógica foi alterada. Única alteração: marca `[recarga v0.0.695]` em comentário de cabeçalho dos 3 hooks alvo (reescrita por SEARCH/REPLACE, mecanismo v0.0.641+).
