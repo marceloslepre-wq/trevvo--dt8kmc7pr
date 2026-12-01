@@ -56,6 +56,7 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
   const [importados, setImportados] = useState<PedidoImportadoTray[]>([])
   const [ignorados, setIgnorados] = useState<PedidoIgnoradoTray[]>([])
   const [jaImportados, setJaImportados] = useState(0)
+  const [enviosCompletados, setEnviosCompletados] = useState(0)
   const [terminou, setTerminou] = useState(false)
   const pararRef = useRef(false)
   // Uma identificação por tela aberta: "Tentar estes de novo" continua a mesma rodada.
@@ -118,6 +119,7 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
       setImportados([])
       setIgnorados([])
       setJaImportados(0)
+      setEnviosCompletados(0)
       setTerminou(false)
     } catch (err) {
       toast({
@@ -143,6 +145,7 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
       setImportados([])
       setIgnorados([])
       setJaImportados(0)
+      setEnviosCompletados(0)
     }
     let pagina: number | null = 1
     let jaTotal = 0
@@ -179,6 +182,7 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
           setForaPeriodo(foraTotal)
         }
         setJaImportados(jaTotal)
+        if (r.envios_completados) setEnviosCompletados((n) => n + (r.envios_completados || 0))
         pagina = pedidoIds ? null : r.proxima_pagina
       }
       setTerminou(true)
@@ -243,6 +247,7 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
             <span className="text-slate-600">
               {importados.length} importados · {ignorados.length} com problema
               {jaImportados ? ` · ${jaImportados} já estavam no Trevvo` : ''}
+              {enviosCompletados ? ` · ${enviosCompletados} receberam o código de envio do ML` : ''}
               {foraPeriodo ? ` · ${foraPeriodo} anteriores à data (ignorados)` : ''}
               {terminou ? ' · concluído' : ''}
             </span>

@@ -96,6 +96,11 @@ const fmtDoc = (d: string) => {
   if (n.length === 14) return n.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
   return d || '-'
 }
+const semAcento = (v: string) =>
+  (v || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
 const soAlfaNum = (v: string) => (v || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase()
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const msgErro = (err: unknown) => {
@@ -314,11 +319,11 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
     const f = filtro.trim()
     if (!f) return pedidos
     const fa = soAlfaNum(f)
-    const fl = f.toLowerCase()
+    const fl = semAcento(f)
     return pedidos.filter(
       (p) =>
-        p.cliente_nome.toLowerCase().includes(fl) ||
-        nomeCanal(p.canal_externo).toLowerCase().includes(fl) ||
+        semAcento(p.cliente_nome).includes(fl) ||
+        semAcento(nomeCanal(p.canal_externo)).includes(fl) ||
         (fa !== '' &&
           [
             p.cliente_doc,

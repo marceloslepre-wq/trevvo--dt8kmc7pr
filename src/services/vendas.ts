@@ -822,16 +822,22 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
     const termo = filtros.termo_busca.replace(/'/g, "\\'")
     const num = Number(termo)
     // Também acha pelo número do pedido no marketplace / Tray (pedidos importados)
-    const ext = `pedido_marketplace ~ '${termo}' || pedido_externo_id = '${termo}'`
+    // e pelo código de barras da etiqueta (Envio do ML, rastreio BR...)
+    const ext =
+      `pedido_marketplace ~ '${termo}' || pedido_externo_id = '${termo}'` +
+      ` || envio_marketplace = '${termo}' || rastreio_marketplace = '${termo.toUpperCase()}'`
     if (!isNaN(num) && num > 0) {
       // Também acha pelo nº da NF-e/NFC-e emitida (a etiqueta do ML mostra o nº da nota)
       let porNota = ''
       try {
+        // Chave de acesso (44 dígitos, código de barras do DANFE) ou nº da nota
+        const porChave = /^\d{44}$/.test(termo)
         const docs = await pb
           .collection('documentos_fiscais')
           .getList<{ venda_id: string }>(1, 20, {
             filter:
-              `numero = ${num} && venda_id != ''` +
+              (porChave ? `chave_acesso = '${termo}'` : `numero = ${num}`) +
+              ` && venda_id != ''` +
               (filtros.empresa_id ? ` && empresa_id = '${filtros.empresa_id}'` : ''),
             fields: 'venda_id',
             requestKey: null,
@@ -841,7 +847,9 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
       } catch {
         /* sem acesso aos documentos: busca só pelos outros campos */
       }
-      condicoes.push(`(numero = ${num} || observacao ~ '${termo}' || ${ext}${porNota})`)
+      condicoes.push(
+        `(${num < 1e9 ? `numero = ${num} || ` : ''}observacao ~ '${termo}' || ${ext}${porNota})`,
+      )
     } else {
       condicoes.push(`(observacao ~ '${termo}' || ${ext})`)
     }
