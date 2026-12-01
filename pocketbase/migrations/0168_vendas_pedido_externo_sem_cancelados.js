@@ -5,6 +5,7 @@
  * Agora o índice só vale para vendas não canceladas: um pedido cancelado por engano pode ser
  * reimportado (Importar pedidos > Reimportar pedidos cancelados), e continua impossível ter o
  * mesmo pedido duas vezes ativo. Não altera nenhum dado. Idempotente.
+ * [recarga v0.0.703] — apenas marca de empacotamento; nenhum caractere de lógica alterado.
  */
 migrate(
   (app) => {

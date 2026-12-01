@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T22:31:14.048Z",
+  "generatedAt": "2026-12-01T22:35:06.454Z",
   "collections": [
     {
       "name": "users",
@@ -8840,7 +8840,7 @@
         "CREATE INDEX idx_vendas_terminal ON vendas (pdv_terminal_id)",
         "CREATE INDEX idx_vendas_ativo ON vendas (ativo)",
         "CREATE INDEX idx_vendas_empresa_data_emissao ON vendas (empresa_id, data_emissao)",
-        "CREATE UNIQUE INDEX `idx_vendas_pedido_externo` ON `vendas` (empresa_id, origem_externa, pedido_externo_id) WHERE pedido_externo_id != ''"
+        "CREATE UNIQUE INDEX `idx_vendas_pedido_externo` ON `vendas` (empresa_id, origem_externa, pedido_externo_id) WHERE pedido_externo_id != '' AND status != 'Cancelada'"
       ]
     },
     {
