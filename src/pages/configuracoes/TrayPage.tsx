@@ -28,6 +28,7 @@ import ImportarPedidosTray from '@/components/tray/ImportarPedidosTray'
 import FilaEnvioTray from '@/components/tray/FilaEnvioTray'
 import FaturarPedidosTray from '@/components/tray/FaturarPedidosTray'
 import NotasFiscaisTray from '@/components/tray/NotasFiscaisTray'
+import ListaSeparacaoTray from '@/components/tray/ListaSeparacaoTray'
 import {
   StatusTray,
   desconectarTray,
@@ -352,6 +353,7 @@ export const TrayPage: React.FC = () => {
               <FilaEnvioTray key={`fila-envio-${empresaId}`} empresaId={empresaId} />
               <FaturarPedidosTray key={`faturar-${empresaId}`} empresaId={empresaId} />
               <NotasFiscaisTray key={`notas-${empresaId}`} empresaId={empresaId} />
+              <ListaSeparacaoTray key={`separacao-${empresaId}`} empresaId={empresaId} />
             </>
           )}
 
