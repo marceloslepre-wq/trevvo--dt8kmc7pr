@@ -1839,6 +1839,33 @@ routerAdd(
         })
       }
 
+      // NF-e desta transferência já enviada e ainda em processamento (ex.: a tela parou de
+      // acompanhar após 30s): não envia outra, para não gerar duas notas.
+      try {
+        const docsTrf = $app.findRecordsByFilter(
+          'documentos_fiscais',
+          "transferencia_id = '" +
+            transferenciaId +
+            "' && (status = 'Processando' || status = 'Autorizada')",
+          '-created',
+          1,
+          0,
+        )
+        if (docsTrf && docsTrf.length > 0) {
+          const st = docsTrf[0].getString('status')
+          return c.json(409, {
+            sucesso: false,
+            message:
+              st === 'Autorizada'
+                ? 'Esta transferência já tem NF-e autorizada (nº ' +
+                  docsTrf[0].getString('numero') +
+                  '). Veja em Fiscal > Documentos Fiscais.'
+                : 'A NF-e desta transferência já foi enviada e está em processamento na SEFAZ. ' +
+                  'Consulte a situação em Fiscal > Documentos Fiscais antes de emitir de novo.',
+          })
+        }
+      } catch (_) {}
+
       const empresaOrigemId = transf.getString('empresa_origem_id')
       try {
         exigirEmpresaDoUsuario(authRecord, empresaOrigemId)

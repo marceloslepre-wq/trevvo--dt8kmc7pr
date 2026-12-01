@@ -542,6 +542,38 @@ routerAdd(
         }
         if (acao === 'consultar') {
           res.ok = true
+          // A nota do Trevvo já está no pedido da Tray (enviada por fora ou antes do registro):
+          // grava no log para a venda sair da lista "Pendentes de envio".
+          if (lidas.notas.length > 0 && !res.enviada_pelo_trevvo_em) {
+            try {
+              const docsC = $app.findRecordsByFilter(
+                'documentos_fiscais',
+                "venda_id = '" + vendaId + "' && modelo = '55' && status = 'Autorizada'",
+                '-created',
+                1,
+                0,
+              )
+              const chaveC =
+                docsC && docsC.length > 0
+                  ? String(docsC[0].getString('chave_acesso') || '').replace(/\D/g, '')
+                  : ''
+              let confere = chaveC.length === 44 && lidas.bruto.indexOf(chaveC) >= 0
+              for (let k = 0; k < lidas.notas.length; k++) {
+                if (chaveC.length === 44 && lidas.notas[k].chave === chaveC) confere = true
+              }
+              if (confere) {
+                registrarEnvioNota(
+                  vendaId,
+                  pedidoTray,
+                  docsC[0].getString('numero'),
+                  200,
+                  true,
+                  'Conferida: a nota ' + chaveC + ' já estava no pedido da Tray.',
+                )
+                res.enviada_pelo_trevvo_em = new Date().toISOString()
+              }
+            } catch (_) {}
+          }
           continue
         }
 
