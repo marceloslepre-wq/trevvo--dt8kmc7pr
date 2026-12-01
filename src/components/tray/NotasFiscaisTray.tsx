@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { FileUp, Loader2, RefreshCw, Search } from 'lucide-react'
+import { FileUp, Loader2, Printer, RefreshCw, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import pb from '@/lib/pocketbase/client'
 import { toast } from '@/hooks/use-toast'
+import { imprimirDanfeEtiquetas } from '@/lib/danfeEtiqueta'
 import {
   notasFiscaisTray,
   situacaoPedidosMarketplace,
@@ -559,6 +560,28 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
               >
                 <FileUp className="mr-1 h-3 w-3" />
                 Enviar notas marcadas ({marcados.size})
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={marcados.size === 0}
+                onClick={async () => {
+                  try {
+                    const n = await imprimirDanfeEtiquetas(
+                      linhas.filter((l) => marcados.has(l.id)).map((l) => l.id),
+                    )
+                    if (n === 0) toast({ title: 'Nenhuma NF-e autorizada nos marcados' })
+                  } catch (err) {
+                    toast({
+                      title: 'Não foi possível gerar as etiquetas',
+                      description: msgErro(err),
+                      variant: 'destructive',
+                    })
+                  }
+                }}
+              >
+                <Printer className="mr-1 h-3 w-3" />
+                DANFE etiqueta 10x15 ({marcados.size})
               </Button>
             </>
           )}
