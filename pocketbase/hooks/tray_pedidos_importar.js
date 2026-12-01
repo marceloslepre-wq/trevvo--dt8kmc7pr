@@ -950,6 +950,8 @@ routerAdd(
       const importados = []
       const ignorados = []
       let jaImportados = 0
+      let enviosCompletados = 0
+      let enviosTentados = 0
       let outrosStatus = 0
       let novos = 0
       let paginaConcluida = true
@@ -970,6 +972,53 @@ routerAdd(
         }
         if (jaImportado(empresa.id, pedidoId)) {
           jaImportados++
+          // Pedido já importado sem o código de envio (o ML só gera o "Envio:" depois):
+          // relê o pedido na Tray e completa envio, rastreio e data de envio.
+          if (enviosCompletados + enviosTentados < MAX_NOVOS_POR_CHAMADA) {
+            let vj = null
+            try {
+              vj = $app.findFirstRecordByFilter(
+                'vendas',
+                "empresa_id = '" +
+                  empresa.id +
+                  "' && origem_externa = 'tray' && pedido_externo_id = '" +
+                  pedidoId +
+                  "' && envio_marketplace = '' && canal_externo ~ 'MERCADO' && status != 'Cancelada'",
+              )
+            } catch (_) {
+              vj = null
+            }
+            if (vj) {
+              enviosTentados++
+              try {
+                const rj = lerTray('/orders/' + pedidoId + '/complete')
+                if (rj.status === 200) {
+                  const ej = dadosDeExpedicao(desembrulhar(rj.dados, 'Order'))
+                  let mudou = false
+                  if (ej.envio) {
+                    vj.set('envio_marketplace', ej.envio)
+                    mudou = true
+                  }
+                  if (ej.rastreio && !vj.getString('rastreio_marketplace')) {
+                    vj.set('rastreio_marketplace', ej.rastreio)
+                    mudou = true
+                  }
+                  if (ej.enviar_ate && !vj.getString('enviar_ate')) {
+                    vj.set('enviar_ate', ej.enviar_ate)
+                    mudou = true
+                  }
+                  if (ej.pedido && !vj.getString('pedido_marketplace')) {
+                    vj.set('pedido_marketplace', ej.pedido)
+                    mudou = true
+                  }
+                  if (mudou) {
+                    $app.save(vj)
+                    enviosCompletados++
+                  }
+                }
+              } catch (_) {}
+            }
+          }
           continue
         }
         // Status do resumo da lista (quando veio): pula sem abrir o pedido.
@@ -1244,6 +1293,7 @@ routerAdd(
         importados: importados,
         ignorados: ignorados,
         ja_importados: jaImportados,
+        envios_completados: enviosCompletados,
         outros_status: outrosStatus,
         fora_do_periodo: foraDoPeriodo,
       })
