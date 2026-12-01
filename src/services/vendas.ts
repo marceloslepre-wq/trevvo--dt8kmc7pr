@@ -284,6 +284,11 @@ export interface FiltrosVendas {
   data_inicio?: string
   data_fim?: string
   termo_busca?: string
+  /** Canal do pedido importado: 'MERCADO' | 'SHOPEE' | 'AMAZON' | 'site' | 'loja' */
+  canal?: string
+  /** Prazo de envio: 'atrasados' | 'hoje' | 'amanha' | 'data' (usa envio_data) */
+  envio?: string
+  envio_data?: string
   pagina?: number
   por_pagina?: number
 }
@@ -825,11 +830,48 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
     }
   }
 
+  if (filtros.canal && filtros.canal !== 'todos') {
+    if (filtros.canal === 'loja') {
+      condicoes.push(`origem_externa = ''`)
+    } else if (filtros.canal === 'site') {
+      condicoes.push(
+        `origem_externa != '' && canal_externo !~ 'MERCADO' && canal_externo !~ 'SHOPEE' && canal_externo !~ 'AMAZON'`,
+      )
+    } else {
+      condicoes.push(`canal_externo ~ '${filtros.canal.replace(/'/g, '')}'`)
+    }
+  }
+  if (filtros.envio && filtros.envio !== 'todos') {
+    const dia = (soma: number) => {
+      const d = new Date()
+      d.setDate(d.getDate() + soma)
+      const p = (x: number) => String(x).padStart(2, '0')
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+    }
+    const proximo = (iso: string) => {
+      const d = new Date(iso + 'T12:00:00')
+      d.setDate(d.getDate() + 1)
+      return d.toISOString().slice(0, 10)
+    }
+    // enviar_ate é texto "AAAA-MM-DD HH:MM": compara como texto
+    if (filtros.envio === 'atrasados') {
+      condicoes.push(`enviar_ate != '' && enviar_ate < '${dia(0)}'`)
+    } else if (filtros.envio === 'hoje') {
+      condicoes.push(`enviar_ate >= '${dia(0)}' && enviar_ate < '${dia(1)}'`)
+    } else if (filtros.envio === 'amanha') {
+      condicoes.push(`enviar_ate >= '${dia(1)}' && enviar_ate < '${dia(2)}'`)
+    } else if (filtros.envio === 'data' && /^\d{4}-\d{2}-\d{2}$/.test(filtros.envio_data || '')) {
+      const d = filtros.envio_data as string
+      condicoes.push(`enviar_ate >= '${d}' && enviar_ate < '${proximo(d)}'`)
+    }
+  }
+
   const filterStr = condicoes.join(' && ')
+  const porEnvio = !!filtros.envio && filtros.envio !== 'todos'
 
   const res = await pb.collection('vendas').getList<Venda>(page, perPage, {
     filter: filterStr,
-    sort: '-numero,-data_emissao,-created',
+    sort: porEnvio ? 'enviar_ate,numero' : '-numero,-data_emissao,-created',
     expand: 'empresa_id,cliente_id,vendedor_id',
     requestKey: null,
   })
