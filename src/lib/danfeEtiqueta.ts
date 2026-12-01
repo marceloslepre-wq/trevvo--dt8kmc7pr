@@ -345,7 +345,7 @@ export async function imprimirDanfeEtiquetas(vendaIds: string[]): Promise<number
       const filtroIds = lote.map((id) => `venda_id = '${id}'`).join(' || ')
       const recs = await pb.collection('documentos_fiscais').getFullList<Documento>({
         filter: `(${filtroIds}) && modelo = '55' && status = 'Autorizada'`,
-        expand: 'empresa_id,venda_id,venda_id.cliente_id',
+        expand: 'empresa_id',
         sort: 'numero',
         requestKey: null,
       })
@@ -360,6 +360,21 @@ export async function imprimirDanfeEtiquetas(vendaIds: string[]): Promise<number
       }
     }
     const lista = ids.map((id) => porVenda.get(id)).filter(Boolean) as Documento[]
+    // venda_id em documentos_fiscais é texto (não relação): busca as vendas à parte
+    const vendas = new Map<string, Venda>()
+    for (let i = 0; i < lista.length; i += 40) {
+      const lote = lista.slice(i, i + 40)
+      const recs = await pb.collection('vendas').getFullList<Venda & { id: string }>({
+        filter: lote.map((d) => `id = '${d.venda_id}'`).join(' || '),
+        expand: 'cliente_id',
+        requestKey: null,
+      })
+      for (const v of recs) vendas.set(v.id, v)
+    }
+    for (const d of lista) {
+      const v = vendas.get(d.venda_id)
+      if (v) d.expand = { ...(d.expand || {}), venda_id: v }
+    }
     if (!janela) return lista.length
     if (lista.length === 0) {
       janela.document.body.innerHTML =
