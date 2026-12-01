@@ -16,7 +16,12 @@ import {
 } from '@/components/ui/alert-dialog'
 import pb from '@/lib/pocketbase/client'
 import { toast } from '@/hooks/use-toast'
-import { notasFiscaisTray, type ResultadoNotaTray } from '@/services/tray'
+import {
+  notasFiscaisTray,
+  situacaoPedidosMarketplace,
+  type ResultadoNotaTray,
+  type SituacaoMarketplace,
+} from '@/services/tray'
 
 /**
  * Nota fiscal nos pedidos da Tray.
@@ -67,12 +72,15 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [filtro, setFiltro] = useState('')
   const [confirmar, setConfirmar] = useState(false)
+  const [confirmarFora, setConfirmarFora] = useState(false)
+  const [situacao, setSituacao] = useState<Record<string, SituacaoMarketplace>>({})
   const [formato, setFormato] = useState<'form' | 'form-invoice' | 'json'>('form')
 
   const carregar = useCallback(async () => {
     if (!empresaId) return
     setCarregando(true)
     setEstado({})
+    setSituacao({})
     setMarcados(new Set())
     try {
       const n = Math.min(Math.max(parseInt(dias, 10) || 15, 1), 120)
@@ -186,6 +194,77 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
     }
   }
 
+  const consultarMarketplace = async (ids: string[]) => {
+    try {
+      for (let i = 0; i < ids.length; i += LOTE) {
+        const parte = ids.slice(i, i + LOTE)
+        setRodando(
+          `Consultando o Mercado Livre ${Math.min(i + LOTE, ids.length)} de ${ids.length}...`,
+        )
+        try {
+          const r = await situacaoPedidosMarketplace(empresaId, 'consultar', parte)
+          setSituacao((ant) => {
+            const novo = { ...ant }
+            for (const x of r.resultados || []) novo[x.venda_id] = x
+            return novo
+          })
+        } catch (err) {
+          const msg = msgErro(err)
+          setSituacao((ant) => {
+            const novo = { ...ant }
+            for (const id of parte)
+              novo[id] = { venda_id: id, numero: 0, conclusao: 'indefinido', detalhe: msg }
+            return novo
+          })
+        }
+      }
+    } finally {
+      setRodando('')
+    }
+  }
+
+  const marcarFora = async (ids: string[]) => {
+    let ok = 0
+    const falhas: string[] = []
+    try {
+      for (let i = 0; i < ids.length; i += LOTE) {
+        const parte = ids.slice(i, i + LOTE)
+        setRodando(`Marcando ${Math.min(i + LOTE, ids.length)} de ${ids.length}...`)
+        try {
+          const r = await situacaoPedidosMarketplace(empresaId, 'marcar_fora', parte)
+          for (const x of r.resultados || []) {
+            if (x.ok) ok++
+            else falhas.push(`nº ${x.numero}: ${x.mensagem || ''}`)
+          }
+        } catch (err) {
+          falhas.push(msgErro(err))
+        }
+      }
+    } finally {
+      setRodando('')
+    }
+    toast({
+      title: `${ok} pedido(s) marcados como faturados fora do Trevvo`,
+      description: falhas.length
+        ? falhas.slice(0, 5).join(' | ')
+        : 'Eles saíram de "Pedidos a faturar".',
+      variant: falhas.length ? 'destructive' : undefined,
+    })
+    await carregar()
+  }
+
+  const jaTratados = visiveis.filter((l) => situacao[l.id]?.conclusao === 'ja_tratado')
+
+  const celulaMarketplace = (l: Linha) => {
+    const s = situacao[l.id]
+    if (!s) return <span className="text-slate-400">não consultado</span>
+    if (s.conclusao === 'ja_tratado')
+      return <span className="font-semibold text-red-700">JÁ TRATADO: {s.detalhe}</span>
+    if (s.conclusao === 'pendente')
+      return <span className="text-green-700">Pendente (pode faturar): {s.detalhe}</span>
+    return <span className="text-slate-500">{s.detalhe || 'Indefinido'}</span>
+  }
+
   const alternar = (id: string) =>
     setMarcados((ant) => {
       const novo = new Set(ant)
@@ -284,6 +363,35 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
             <Search className="mr-1 h-3 w-3" />
             Conferir na Tray ({visiveis.length})
           </Button>
+          {lista === 'abertos' && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!rodando || visiveis.length === 0}
+                onClick={() => consultarMarketplace(visiveis.map((l) => l.id))}
+              >
+                <Search className="mr-1 h-3 w-3" />
+                Conferir no Mercado Livre ({visiveis.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!rodando || jaTratados.length === 0}
+                onClick={() => setMarcados(new Set(jaTratados.map((l) => l.id)))}
+              >
+                Marcar os já tratados ({jaTratados.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={!!rodando || marcados.size === 0}
+                onClick={() => setConfirmarFora(true)}
+              >
+                Tirar do Trevvo: faturado fora ({marcados.size})
+              </Button>
+            </>
+          )}
           {lista === 'faturados' && (
             <>
               <Button
@@ -341,7 +449,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
             <table className="w-full">
               <thead className="sticky top-0 bg-slate-50 text-left">
                 <tr>
-                  {lista === 'faturados' && <th className="p-1" />}
+                  <th className="p-1" />
                   <th className="p-1">Nº</th>
                   <th className="p-1">Data</th>
                   <th className="p-1">Canal</th>
@@ -349,21 +457,20 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
                   <th className="p-1">Cliente</th>
                   <th className="p-1 text-right">Total</th>
                   <th className="p-1">Nota na Tray</th>
+                  {lista === 'abertos' && <th className="p-1">Marketplace</th>}
                 </tr>
               </thead>
               <tbody>
                 {visiveis.map((l) => (
                   <tr key={l.id} className="border-t">
-                    {lista === 'faturados' && (
-                      <td className="p-1">
-                        <input
-                          type="checkbox"
-                          checked={marcados.has(l.id)}
-                          disabled={!!rodando}
-                          onChange={() => alternar(l.id)}
-                        />
-                      </td>
-                    )}
+                    <td className="p-1">
+                      <input
+                        type="checkbox"
+                        checked={marcados.has(l.id)}
+                        disabled={!!rodando}
+                        onChange={() => alternar(l.id)}
+                      />
+                    </td>
                     <td className="p-1">{l.numero}</td>
                     <td className="p-1">{dataBr(l.data)}</td>
                     <td className="p-1">{l.canal}</td>
@@ -386,12 +493,42 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
                         </details>
                       )}
                     </td>
+                    {lista === 'abertos' && <td className="p-1">{celulaMarketplace(l)}</td>}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
+
+        <AlertDialog open={confirmarFora} onOpenChange={setConfirmarFora}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Tirar {marcados.size} pedido(s) do Trevvo como "faturado fora"?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Use só para pedidos que já foram faturados pelo Uniplus. Eles ficam como "Cancelada"
+                no Trevvo, com a observação "Faturado fora do Trevvo (Uniplus)", saem de "Pedidos a
+                faturar" e não voltam na próxima importação. Nada é alterado na Tray nem no
+                marketplace. Pedidos com NF-e autorizada no Trevvo não são alterados.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setConfirmarFora(false)
+                  const ids = Array.from(marcados)
+                  setMarcados(new Set())
+                  marcarFora(ids)
+                }}
+              >
+                Tirar do Trevvo
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         <AlertDialog open={confirmar} onOpenChange={setConfirmar}>
           <AlertDialogContent>
