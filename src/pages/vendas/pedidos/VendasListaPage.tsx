@@ -44,6 +44,7 @@ import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
 import { usePermissoes } from '@/contexts/PermissoesContext'
 import {
   listarVendas,
+  numerosNotasDasVendas,
   atualizarOrcamentosExpirados,
   duplicarVenda,
   converterOrcamentoEmPedido,
@@ -72,6 +73,9 @@ export const VendasListaPage: React.FC = () => {
   const podeExcluirVendas = pode('vendas', 'excluir')
 
   const [vendas, setVendas] = useState<Venda[]>([])
+  const [notasPorVenda, setNotasPorVenda] = useState<
+    Record<string, { numero: number; serie: string; status: string }>
+  >({})
   const [totalItems, setTotalItems] = useState(0)
   const [pagina, setPagina] = useState(1)
   const [porPagina] = useState(20)
@@ -135,6 +139,9 @@ export const VendasListaPage: React.FC = () => {
 
       setVendas(res.items)
       setTotalItems(res.totalItems)
+      numerosNotasDasVendas(res.items.map((v) => v.id))
+        .then(setNotasPorVenda)
+        .catch(() => setNotasPorVenda({}))
     } catch (err: unknown) {
       console.error('Erro ao listar vendas:', err)
       toast({
@@ -200,6 +207,7 @@ export const VendasListaPage: React.FC = () => {
 
     const cabecalho = [
       'Número',
+      'NF',
       'Tipo',
       'Status',
       'Data Emissão',
@@ -226,6 +234,9 @@ export const VendasListaPage: React.FC = () => {
 
       return [
         v.numero,
+        notasPorVenda[v.id]
+          ? `${notasPorVenda[v.id].numero}/${notasPorVenda[v.id].serie || ''}`
+          : '',
         v.tipo,
         v.status,
         v.data_emissao || '',
@@ -403,7 +414,7 @@ export const VendasListaPage: React.FC = () => {
               <Input
                 value={termoBusca}
                 onChange={(e) => setTermoBusca(e.target.value)}
-                placeholder="Ex.: 1045, garantia, nº do pedido no marketplace..."
+                placeholder="Nº do pedido, nº da NF, pedido no marketplace..."
                 className="h-8 pl-8 text-xs"
               />
               {termoBusca && (
@@ -664,6 +675,19 @@ export const VendasListaPage: React.FC = () => {
                           <span className="font-mono text-sm">#{v.numero}</span>
                           <span className="text-[10px] text-slate-400 font-normal">({v.tipo})</span>
                         </div>
+                        {notasPorVenda[v.id] && (
+                          <div
+                            className={`mt-0.5 font-mono text-[11px] font-semibold ${
+                              notasPorVenda[v.id].status === 'Autorizada'
+                                ? 'text-emerald-700'
+                                : 'text-slate-400 line-through'
+                            }`}
+                            title={`NF ${notasPorVenda[v.id].status}`}
+                          >
+                            NF {notasPorVenda[v.id].numero}
+                            {notasPorVenda[v.id].serie ? `/${notasPorVenda[v.id].serie}` : ''}
+                          </div>
+                        )}
                       </td>
 
                       {/* Data */}

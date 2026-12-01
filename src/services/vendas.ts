@@ -824,7 +824,24 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
     // Também acha pelo número do pedido no marketplace / Tray (pedidos importados)
     const ext = `pedido_marketplace ~ '${termo}' || pedido_externo_id = '${termo}'`
     if (!isNaN(num) && num > 0) {
-      condicoes.push(`(numero = ${num} || observacao ~ '${termo}' || ${ext})`)
+      // Também acha pelo nº da NF-e/NFC-e emitida (a etiqueta do ML mostra o nº da nota)
+      let porNota = ''
+      try {
+        const docs = await pb
+          .collection('documentos_fiscais')
+          .getList<{ venda_id: string }>(1, 20, {
+            filter:
+              `numero = ${num} && venda_id != ''` +
+              (filtros.empresa_id ? ` && empresa_id = '${filtros.empresa_id}'` : ''),
+            fields: 'venda_id',
+            requestKey: null,
+          })
+        const ids = Array.from(new Set(docs.items.map((d) => d.venda_id).filter(Boolean)))
+        if (ids.length) porNota = ' || ' + ids.map((i) => `id = '${i}'`).join(' || ')
+      } catch {
+        /* sem acesso aos documentos: busca só pelos outros campos */
+      }
+      condicoes.push(`(numero = ${num} || observacao ~ '${termo}' || ${ext}${porNota})`)
     } else {
       condicoes.push(`(observacao ~ '${termo}' || ${ext})`)
     }
@@ -883,6 +900,35 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
     perPage: res.perPage,
     totalPages: res.totalPages,
   }
+}
+
+/**
+ * Nº e série da NF-e/NFC-e autorizada de cada venda (para mostrar na lista ao lado do nº do pedido).
+ */
+export async function numerosNotasDasVendas(
+  vendaIds: string[],
+): Promise<Record<string, { numero: number; serie: string; status: string }>> {
+  const out: Record<string, { numero: number; serie: string; status: string }> = {}
+  const ids = vendaIds.filter(Boolean)
+  for (let i = 0; i < ids.length; i += 40) {
+    const lote = ids.slice(i, i + 40)
+    const docs = await pb
+      .collection('documentos_fiscais')
+      .getFullList<{ venda_id: string; numero: number; serie: string; status: string }>({
+        filter: `(${lote.map((id) => `venda_id = '${id}'`).join(' || ')}) && numero > 0`,
+        fields: 'venda_id,numero,serie,status,created',
+        sort: 'created',
+        requestKey: null,
+      })
+    for (const d of docs) {
+      const atual = out[d.venda_id]
+      // Prefere a autorizada; senão fica com a mais recente
+      if (!atual || d.status === 'Autorizada' || atual.status !== 'Autorizada') {
+        out[d.venda_id] = { numero: d.numero, serie: d.serie, status: d.status }
+      }
+    }
+  }
+  return out
 }
 
 /**
