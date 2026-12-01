@@ -10,6 +10,7 @@
  * - itens_separados: { [vendas_itens.id]: quantidade separada }
  * - embalado_em / embalado_por: quando e quem marcou "Embalado, liberar para entrega"
  * Idempotente.
+ * (recarga: reaplicação da migration 0167 — nenhum conteúdo de lógica alterado)
  */
 migrate(
   (app) => {

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T18:10:18.309Z",
+  "generatedAt": "2026-12-01T18:24:43.807Z",
   "collections": [
     {
       "name": "users",
@@ -13869,6 +13869,87 @@
         "CREATE INDEX idx_notas_hist_empresa_data ON notas_historicas (empresa_id, data)",
         "CREATE INDEX idx_notas_hist_dest_doc ON notas_historicas (dest_doc)",
         "CREATE INDEX idx_notas_hist_numero ON notas_historicas (numero)"
+      ]
+    },
+    {
+      "name": "vendas_separacao",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "view": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "create": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "update": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id && @request.body.assinante_id:isset = false",
+        "delete": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id"
+      },
+      "fields": [
+        {
+          "name": "assinante_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "assinantes"
+        },
+        {
+          "name": "empresa_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "empresas"
+        },
+        {
+          "name": "venda_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "itens_separados",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "separado_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "embalado_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "embalado_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_vsep_venda ON vendas_separacao (venda_id)",
+        "CREATE INDEX idx_vsep_empresa_status ON vendas_separacao (empresa_id, status)"
       ]
     }
   ]
