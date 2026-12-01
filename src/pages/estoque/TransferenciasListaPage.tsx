@@ -584,7 +584,9 @@ export const TransferenciasListaPage: React.FC = () => {
                       ? Boolean(cfgOrigem.emite_documentos_fiscais)
                       : false
                     const podeEmitirNfeTrf =
-                      transf.status === 'Enviada' && !temNfeAutorizada && podeEmitirFiscal
+                      (transf.status === 'Enviada' || transf.status === 'Recebida') &&
+                      !temNfeAutorizada &&
+                      podeEmitirFiscal
 
                     return (
                       <tr
