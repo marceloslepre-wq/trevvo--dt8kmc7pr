@@ -12,7 +12,7 @@
  *    (POST /orders/{id}/invoices). Antes confere na Tray: se a mesma chave já estiver lá, não
  *    envia de novo. Exige administrador e confirmar = true.
  *
- * Só leitura no Trevvo (nenhum campo novo, nenhuma migration): o que vale é o que está na Tray.
+ * Só leitura no Trevvo (nenhum campo novo, nenhuma migration): o que vale é o que está na Tray. (recarga: 2026-12-01)
  * No máximo 25 vendas por chamada.
  * ATENÇÃO JSVM (Goja): nenhuma função no topo do arquivo; sem spread; sem require; rota sem
  * parâmetro de caminho.

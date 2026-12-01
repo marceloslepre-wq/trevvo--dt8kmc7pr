@@ -1,4 +1,4 @@
-// reenvio 9.8r3 — IBS/CBS no payload da NF-e (modelo 55) quando "Destacar IBS e CBS"
+// reenvio 9.8r3 — IBS/CBS no payload da NF-e (modelo 55) quando "Destacar IBS e CBS" (recarga: 2026-12-01)
 // ligado (mesma checagem da NFC-e em fiscal_nfce_emitir.js v0.0.270): grupo gIBSCBS
 // em cada item e valor_total_ibs/valor_total_cbs na nota, com CST/cClassTrib do
 // perfil tributário (default 000/000001) e alíquotas de teste 2026 (CBS 0,9%,
