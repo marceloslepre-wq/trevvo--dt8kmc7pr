@@ -196,6 +196,8 @@ export const VendasListaPage: React.FC = () => {
       'Data Emissão',
       'Cliente',
       'CPF/CNPJ',
+      'Canal',
+      'Pedido marketplace',
       'Vendedor',
       'Valor Produtos',
       'Descontos',
@@ -219,6 +221,8 @@ export const VendasListaPage: React.FC = () => {
         v.data_emissao || '',
         `"${cliNome.replace(/"/g, '""')}"`,
         `"${cliDoc}"`,
+        `"${String((v as typeof v & { canal_externo?: string }).canal_externo || '').replace(/"/g, '""')}"`,
+        `"${String((v as typeof v & { pedido_marketplace?: string }).pedido_marketplace || '')}"`,
         `"${vendNome.replace(/"/g, '""')}"`,
         Number(v.valor_produtos || 0).toFixed(2),
         (Number(v.valor_desconto_itens || 0) + Number(v.valor_desconto_total || 0)).toFixed(2),
@@ -388,7 +392,7 @@ export const VendasListaPage: React.FC = () => {
               <Input
                 value={termoBusca}
                 onChange={(e) => setTermoBusca(e.target.value)}
-                placeholder="Ex.: 1045, garantia..."
+                placeholder="Ex.: 1045, garantia, nº do pedido no marketplace..."
                 className="h-8 pl-8 text-xs"
               />
               {termoBusca && (
@@ -547,6 +551,7 @@ export const VendasListaPage: React.FC = () => {
                   <th className="py-3 px-3">Número</th>
                   <th className="py-3 px-3">Data</th>
                   <th className="py-3 px-3">Cliente</th>
+                  <th className="py-3 px-3">Canal</th>
                   <th className="py-3 px-3">Vendedor</th>
                   <th className="py-3 px-3 text-right">Total (R$)</th>
                   <th className="py-3 px-3 text-center">Status</th>
@@ -606,6 +611,44 @@ export const VendasListaPage: React.FC = () => {
                             {cli?.cpf_cnpj || v.cpf_cnpj_consumidor}
                           </div>
                         )}
+                      </td>
+
+                      {/* Canal de venda (pedidos importados da Tray / marketplaces) */}
+                      <td className="py-3 px-3">
+                        {(() => {
+                          const ext = v as typeof v & {
+                            canal_externo?: string
+                            pedido_marketplace?: string
+                            origem_externa?: string
+                          }
+                          const canal = (ext.canal_externo || '').trim()
+                          if (!canal && !ext.origem_externa) {
+                            return <span className="text-[11px] text-slate-400">Loja</span>
+                          }
+                          const nome = canal || 'Loja virtual'
+                          const up = nome.toUpperCase()
+                          const cor = up.includes('MERCADO')
+                            ? 'bg-yellow-100 text-yellow-800 border-yellow-300'
+                            : up.includes('SHOPEE')
+                              ? 'bg-orange-100 text-orange-800 border-orange-300'
+                              : up.includes('AMAZON')
+                                ? 'bg-slate-800 text-white border-slate-800'
+                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                          return (
+                            <div>
+                              <span
+                                className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${cor}`}
+                              >
+                                {nome}
+                              </span>
+                              {ext.pedido_marketplace && (
+                                <div className="mt-0.5 font-mono text-[10px] text-slate-400">
+                                  {ext.pedido_marketplace}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })()}
                       </td>
 
                       {/* Vendedor */}

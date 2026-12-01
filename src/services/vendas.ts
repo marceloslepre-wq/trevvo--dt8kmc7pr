@@ -816,10 +816,12 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
   if (filtros.termo_busca) {
     const termo = filtros.termo_busca.replace(/'/g, "\\'")
     const num = Number(termo)
+    // Também acha pelo número do pedido no marketplace / Tray (pedidos importados)
+    const ext = `pedido_marketplace ~ '${termo}' || pedido_externo_id = '${termo}'`
     if (!isNaN(num) && num > 0) {
-      condicoes.push(`(numero = ${num} || observacao ~ '${termo}')`)
+      condicoes.push(`(numero = ${num} || observacao ~ '${termo}' || ${ext})`)
     } else {
-      condicoes.push(`observacao ~ '${termo}'`)
+      condicoes.push(`(observacao ~ '${termo}' || ${ext})`)
     }
   }
 
