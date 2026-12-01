@@ -2,6 +2,17 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Rodada v0.0.702: conferência de tray_pedidos_importar.js + ImportarPedidosTray.tsx + tray.ts + migration 0168 + deploy do backend com recarga do hook
+
+- Rodada operacional: nenhuma lógica de código foi alterada (única escrita permitida: este registro e a marca de recarga em comentário de cabeçalho do hook alvo, mecanismo v0.0.641+).
+- Alvos conferidos por leitura integral na árvore (referência GitHub main cf71f63, padrão das rodadas v0.0.632–701 — a comparação byte-a-byte direta com o remoto não é executável no builder, repositório privado, sem owner/name em `.skip.config.json`; **nada foi trazido do remoto**):
+  - `pocketbase/hooks/tray_pedidos_importar.js`: 1.315 linhas, routerAdd único POST /backend/v1/tray/pedidos/importar fechado com `$apis.requireAuth()`, helpers locais dentro do callback (JSVM, zero require de módulo próprio), lotes de 8, trava por empresa, cliente por CPF/CNPJ com ViaCEP — íntegro, sem divergência estrutural.
+  - `src/components/tray/ImportarPedidosTray.tsx`: 484 linhas, export const + export default (linha 484), fechamento correto, importação em lotes com "Tentar estes de novo" e "Reimportar cancelados" — íntegro, sem divergência estrutural.
+  - `src/services/tray.ts`: 462 linhas, exporta `importarPedidosTray` (POST /backend/v1/tray/pedidos/importar, linha 357), `notasFiscaisTray`, `situacaoPedidosMarketplace`, família conexao/produtos/pedidos/desfazer — íntegro, fechamento correto, rotas casando frontend↔backend.
+- Migration **0168_vendas_pedido_externo_sem_cancelados.js** aplicada via `apply_migrations`: índice único de pedido externo em `vendas` passa a ignorar vendas canceladas (permite reimportação de pedidos Tray cancelados por engano). Não altera dados; idempotente. Cadeia 0001–0168 aplicada.
+- Deploy do backend com recarga do hook `tray_pedidos_importar.js` (marca `[recarga v0.0.702]`), verificação pós-deploy (`list_backend_functions`, `list_logs(source=hooks)`).
+- **Publish de produção NÃO disparável pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Deploy-only: conferência de fiscal_nfe_operacoes.js + fiscal_documentos_operacoes.js + commit + deploy do backend com recarga dos 2 hooks + publicação
 
 - Rodada **deploy-only**: nenhuma lógica foi alterada. Única alteração: marca `[recarga v0.0.700]` em comentário de cabeçalho dos 2 hooks alvo (reescrita por SEARCH/REPLACE, mecanismo v0.0.641+).
