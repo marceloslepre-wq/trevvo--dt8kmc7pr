@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, PackageSearch, RefreshCw, ScanBarcode } from 'lucide-react'
+import { Loader2, PackageSearch, Printer, RefreshCw, ScanBarcode } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import pb from '@/lib/pocketbase/client'
 import { toast } from '@/hooks/use-toast'
+import { imprimirDanfeEtiquetas } from '@/lib/danfeEtiqueta'
 
 /**
  * Fila de envio dos pedidos importados da Tray (somente leitura).
@@ -293,6 +294,19 @@ export const FilaEnvioTray: React.FC<Props> = ({ empresaId }) => {
     return p
   }
 
+  const imprimirEtiqueta = async (vendaId: string) => {
+    try {
+      const n = await imprimirDanfeEtiquetas([vendaId])
+      if (n === 0) toast({ title: 'Este pedido não tem NF-e autorizada no Trevvo' })
+    } catch (err) {
+      toast({
+        title: 'Não foi possível gerar a etiqueta',
+        description: err instanceof Error ? err.message : 'Tente novamente.',
+        variant: 'destructive',
+      })
+    }
+  }
+
   const procurar = async (valor: string) => {
     const v = soAlfa(valor)
     if (!v) return
@@ -435,10 +449,21 @@ export const FilaEnvioTray: React.FC<Props> = ({ empresaId }) => {
             <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
               Pedido nº {achado.numero} · {achado.cliente_nome}
               {achado.nf_numero ? (
-                <Badge className="bg-green-600 hover:bg-green-600">
-                  Faturado · NF-e nº {achado.nf_numero}
-                  {achado.nf_serie ? ` série ${achado.nf_serie}` : ''}
-                </Badge>
+                <>
+                  <Badge className="bg-green-600 hover:bg-green-600">
+                    Faturado · NF-e nº {achado.nf_numero}
+                    {achado.nf_serie ? ` série ${achado.nf_serie}` : ''}
+                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7"
+                    onClick={() => imprimirEtiqueta(achado.id)}
+                  >
+                    <Printer className="mr-1 h-3.5 w-3.5" />
+                    DANFE etiqueta 10x15
+                  </Button>
+                </>
               ) : achado.status === 'Cancelada' ? (
                 <Badge variant="destructive">Cancelado / faturado fora do Trevvo</Badge>
               ) : achado.status && achado.status !== 'Pedido em aberto' ? (
