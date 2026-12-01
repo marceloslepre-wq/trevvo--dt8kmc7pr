@@ -183,6 +183,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
 
   const executar = async (acao: 'consultar' | 'enviar', ids: string[]) => {
     if (ids.length === 0) return
+    const prontos = new Set<string>()
     try {
       for (let i = 0; i < ids.length; i += LOTE) {
         const parte = ids.slice(i, i + LOTE)
@@ -191,6 +192,9 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
         )
         try {
           const r = await notasFiscaisTray(empresaId, acao, parte, formato)
+          for (const res of r.resultados || []) {
+            if (res.ok && (res.enviada || !!res.enviada_pelo_trevvo_em)) prontos.add(res.venda_id)
+          }
           setEstado((ant) => {
             const novo = { ...ant }
             for (const res of r.resultados || []) {
@@ -219,6 +223,10 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
       }
     } finally {
       setRodando('')
+    }
+    // Lista "ainda não enviada": tira da tela os que a conferência ou o envio confirmaram na Tray.
+    if (lista === 'pendentes' && prontos.size) {
+      setLinhas((ls) => ls.filter((l) => !prontos.has(l.id)))
     }
     if (acao === 'enviar') {
       setMarcados(new Set())
