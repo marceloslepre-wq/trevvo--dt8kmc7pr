@@ -44,6 +44,7 @@ interface Linha {
   numero: number
   canal: string
   pedido_tray: string
+  pedido_marketplace: string
   cliente: string
   data: string
   total: number
@@ -74,6 +75,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
   const [confirmar, setConfirmar] = useState(false)
   const [confirmarFora, setConfirmarFora] = useState(false)
   const [situacao, setSituacao] = useState<Record<string, SituacaoMarketplace>>({})
+  const [colados, setColados] = useState('')
   const [formato, setFormato] = useState<'form' | 'form-invoice' | 'json'>('form')
 
   const carregar = useCallback(async () => {
@@ -96,13 +98,14 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
         numero: number
         canal_externo: string
         pedido_externo_id: string
+        pedido_marketplace: string
         data_emissao: string
         valor_total: number
         expand?: { cliente_id?: { nome_razao_social?: string } }
       }>({
         filter: `empresa_id = '${empresaId}' && origem_externa = 'tray' && ativo = true && ${filtroStatus}`,
         fields:
-          'id,numero,canal_externo,pedido_externo_id,data_emissao,valor_total,expand.cliente_id.nome_razao_social',
+          'id,numero,canal_externo,pedido_externo_id,pedido_marketplace,data_emissao,valor_total,expand.cliente_id.nome_razao_social',
         expand: 'cliente_id',
         sort: '-numero',
         batch: 500,
@@ -114,6 +117,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
           numero: r.numero,
           canal: (r.canal_externo || '').trim() || 'Sem canal',
           pedido_tray: r.pedido_externo_id || '',
+          pedido_marketplace: r.pedido_marketplace || '',
           cliente: r.expand?.cliente_id?.nome_razao_social || '-',
           data: r.data_emissao || '',
           total: Number(r.valor_total) || 0,
@@ -251,6 +255,67 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
       variant: falhas.length ? 'destructive' : undefined,
     })
     await carregar()
+  }
+
+  // Compara com a lista colada de pedidos que o marketplace mostra "aguardando nota fiscal".
+  // Só julga o marketplace que tem ao menos um número na lista (Amazon 000-0000000-0000000,
+  // Shopee 6 dígitos + 8 letras/números, Mercado Livre 10 a 20 dígitos).
+  const tipoCodigo = (cod: string) => {
+    const c = (cod || '').trim().toUpperCase()
+    if (/^\d{3}-?\d{7}-?\d{7}$/.test(c)) return 'amazon'
+    if (/^\d{6}[A-Z0-9]{8}$/.test(c) && /[A-Z]/.test(c)) return 'shopee'
+    if (/^\d{10,20}$/.test(c)) return 'ml'
+    return ''
+  }
+  const compararColados = () => {
+    const lista = colados
+      .split(/[\s,;]+/)
+      .map((x) => x.trim().toUpperCase())
+      .filter((x) => x && !x.startsWith('#'))
+    const conj = new Set(lista.map((x) => x.replace(/[^0-9A-Z]/g, '')))
+    const tipos = new Set(lista.map(tipoCodigo).filter(Boolean))
+    if (tipos.size === 0) {
+      toast({
+        title: 'Nenhum número de pedido reconhecido na lista colada.',
+        variant: 'destructive',
+      })
+      return
+    }
+    const nomes: Record<string, string> = {
+      amazon: 'Amazon',
+      shopee: 'Shopee',
+      ml: 'Mercado Livre',
+    }
+    setSituacao((ant) => {
+      const novo = { ...ant }
+      for (const l of linhas) {
+        const tipo = tipoCodigo(l.pedido_marketplace)
+        if (!tipo || !tipos.has(tipo)) continue
+        const cod = l.pedido_marketplace.toUpperCase().replace(/[^0-9A-Z]/g, '')
+        if (conj.has(cod)) {
+          novo[l.id] = {
+            venda_id: l.id,
+            numero: l.numero,
+            conclusao: 'pendente',
+            detalhe: `Aguardando NF na ${nomes[tipo]} (lista colada).`,
+          }
+        } else {
+          novo[l.id] = {
+            venda_id: l.id,
+            numero: l.numero,
+            conclusao: 'ja_tratado',
+            detalhe: `Não está aguardando NF na ${nomes[tipo]} (lista colada).`,
+          }
+        }
+      }
+      return novo
+    })
+    toast({
+      title: 'Comparação feita',
+      description: `Marketplaces na lista: ${Array.from(tipos)
+        .map((t) => nomes[t])
+        .join(', ')}. Veja a coluna Marketplace.`,
+    })
   }
 
   const jaTratados = visiveis.filter((l) => situacao[l.id]?.conclusao === 'ja_tratado')
@@ -430,6 +495,30 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
             </span>
           )}
         </div>
+
+        {lista === 'abertos' && (
+          <div className="space-y-1 rounded-md border border-dashed p-2">
+            <div className="text-slate-600">
+              Cole aqui os números dos pedidos que a Shopee, a Amazon ou o Mercado Livre mostram
+              como <b>aguardando nota fiscal</b>. Pedidos do mesmo marketplace que estão em aberto
+              no Trevvo e NÃO aparecem na lista ficam como "JÁ TRATADO".
+            </div>
+            <textarea
+              className="h-20 w-full rounded-md border border-input bg-background p-1 font-mono text-[11px]"
+              value={colados}
+              onChange={(e) => setColados(e.target.value)}
+              placeholder="701-2868410-5885045&#10;261201PCJ3HG9Q&#10;..."
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!rodando || !colados.trim()}
+              onClick={compararColados}
+            >
+              Comparar com a lista colada
+            </Button>
+          </div>
+        )}
 
         <Input
           className="h-8 max-w-md text-xs"
