@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   FileText,
@@ -96,6 +96,14 @@ export const VendasListaPage: React.FC = () => {
   const [filtroDataInicio, setFiltroDataInicio] = useState<string>('')
   const [filtroDataFim, setFiltroDataFim] = useState<string>('')
   const [termoBusca, setTermoBusca] = useState<string>('')
+  // Busca só depois que o leitor/teclado para de digitar (o leitor manda um dígito por vez)
+  const [termoAplicado, setTermoAplicado] = useState<string>('')
+  useEffect(() => {
+    const t = setTimeout(() => setTermoAplicado(termoBusca.trim()), 400)
+    return () => clearTimeout(t)
+  }, [termoBusca])
+  // Só a resposta da busca mais recente atualiza a lista
+  const ultimaBusca = useRef(0)
   const [filtroCanal, setFiltroCanal] = useState<string>('todos')
   const [filtroEnvio, setFiltroEnvio] = useState<string>('todos')
   const [filtroEnvioData, setFiltroEnvioData] = useState<string>('')
@@ -126,6 +134,7 @@ export const VendasListaPage: React.FC = () => {
   // Busca e paginação de vendas
   const carregarLista = useCallback(async () => {
     if (!empresaAtiva?.id) return
+    const minhaBusca = ++ultimaBusca.current
     setCarregando(true)
     try {
       const res = await listarVendas({
@@ -136,7 +145,7 @@ export const VendasListaPage: React.FC = () => {
         vendedor_id: filtroVendedorId !== 'todos' ? filtroVendedorId : undefined,
         data_inicio: filtroDataInicio || undefined,
         data_fim: filtroDataFim || undefined,
-        termo_busca: termoBusca || undefined,
+        termo_busca: termoAplicado || undefined,
         canal: filtroCanal,
         envio: filtroEnvio,
         envio_data: filtroEnvioData || undefined,
@@ -144,12 +153,15 @@ export const VendasListaPage: React.FC = () => {
         por_pagina: porPagina,
       })
 
+      if (minhaBusca !== ultimaBusca.current) return
       setVendas(res.items)
       setTotalItems(res.totalItems)
       numerosNotasDasVendas(res.items.map((v) => v.id))
         .then(setNotasPorVenda)
         .catch(() => setNotasPorVenda({}))
     } catch (err: unknown) {
+      if (minhaBusca !== ultimaBusca.current) return
+      if ((err as { isAbort?: boolean })?.isAbort) return
       console.error('Erro ao listar vendas:', err)
       toast({
         title: 'Erro ao carregar vendas',
@@ -157,7 +169,7 @@ export const VendasListaPage: React.FC = () => {
         variant: 'destructive',
       })
     } finally {
-      setCarregando(false)
+      if (minhaBusca === ultimaBusca.current) setCarregando(false)
     }
   }, [
     empresaAtiva?.id,
@@ -167,7 +179,7 @@ export const VendasListaPage: React.FC = () => {
     filtroVendedorId,
     filtroDataInicio,
     filtroDataFim,
-    termoBusca,
+    termoAplicado,
     filtroCanal,
     filtroEnvio,
     filtroEnvioData,
