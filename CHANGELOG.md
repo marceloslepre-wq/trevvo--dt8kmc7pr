@@ -2,6 +2,20 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only: conferência dos 7 arquivos da família Tray (hook + 6 arquivos frontend) + commit + deploy do backend com recarga do tray_pedidos_importar.js + publicação
+
+- Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a marca de recarga em comentário de cabeçalho do hook alvo, mecanismo v0.0.641+).
+- Alvos conferidos por leitura integral na árvore (árvore sincronizada com o GitHub main, commit cf71f63), padrão das rodadas v0.0.632–683 — a comparação byte-a-byte direta com o commit remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`):
+  - `pocketbase/hooks/tray_pedidos_importar.js`: 1.309 linhas, routerAdd único POST /backend/v1/tray/pedidos/importar fechado com `$apis.requireAuth()`, helpers locais dentro do callback (JSVM), lotes de 8, trava por empresa (90 s), limite 170 req/min, cliente por CPF/CNPJ com ViaCEP + municipios_ibge + fallback clientes — íntegro, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/services/tray.ts`: 461 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/services/vendas.ts`: 1.051 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/components/tray/ImportarPedidosTray.tsx`: 396 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/components/tray/FilaEnvioTray.tsx`: 530 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/components/tray/FaturarPedidosTray.tsx`: 830 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/components/tray/NotasFiscaisTray.tsx`: 724 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+- Ação: reescrita byte-a-byte do hook `tray_pedidos_importar.js` (marca de recarga `[recarga v0.0.685]` em comentário de cabeçalho, padrão v0.0.681/683) para forçar o empacotamento no `deploy_backend` → registro documental → `run_qa` → `commit_changes` → `deploy_backend` → verificação pós-deploy (`list_backend_functions` com POST /backend/v1/tray/pedidos/importar, `list_logs(source=hooks)` sem erro de boot). Migrations: cadeia 0001–0166 aplicada, **nada tocado nesta rodada**.
+- **Publish de produção NÃO disparável pelo builder** (padrão v0.0.647–683): **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Deploy-only: conferência de VendasListaPage.tsx + vendas.ts + commit + deploy do backend com recarga dos hooks Tray + fiscal_nfe_operacoes + publicação (nova rodada pós-v0.0.681)
 
 - Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte dos hooks alvo para recarga, mecanismo v0.0.641+).
