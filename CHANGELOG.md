@@ -2,6 +2,18 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only: conferência de VendasListaPage + VendaFormPage + vendas.ts + ListaSeparacaoTray + TrayPage + commit + deploy do backend com recarga dos 9 hooks tray\_\*.js + publicação
+
+- Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte dos 9 hooks da família Tray para recarga, mecanismo v0.0.641+).
+- Alvos conferidos com o GitHub main por evidência da plataforma (árvore sincronizada + estrutura), padrão das rodadas v0.0.632–676 — a comparação byte-a-byte direta com o commit remoto (cf71f63) não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`); conferência estrutural integral (leitura completa, tamanho em linhas, exports, fechamento, chamadas de serviço/coleção, sem fragmentos órfãos):
+  - `src/pages/vendas/pedidos/VendasListaPage.tsx`: 842 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/pages/vendas/pedidos/VendaFormPage.tsx`: 1967 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/services/vendas.ts`: 955 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/components/tray/ListaSeparacaoTray.tsx`: 457 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/pages/configuracoes/TrayPage.tsx`: 388 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+- Ação: reescrita byte-a-byte dos 9 hooks da família Tray (`tray_conexao.js`, `tray_envio.js`, `tray_homologacao.js`, `tray_midia.js`, `tray_notas_fiscais.js`, `tray_pedidos.js`, `tray_pedidos_desfazer.js`, `tray_pedidos_importar.js`, `tray_produtos.js` — SEARCH/REPLACE de conteúdo idêntico, nenhum caractere alterado) para forçar o empacotamento no `deploy_backend` → registro documental → `run_qa` (lint, typecheck, build) → `commit_changes` → `deploy_backend` → verificação pós-deploy (`list_backend_functions` com as rotas /backend/v1/tray/\*, `list_migrations` até 0166 applied, `list_logs(source=hooks)` sem erro de boot).
+- **Publish de produção NÃO disparável pelo builder** (padrão v0.0.647–676): **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Deploy-only: conferência de ListaSeparacaoTray.tsx + TrayPage.tsx + commit + deploy do backend com recarga dos 9 hooks tray\_\*.js + publicação
 
 - Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte dos 9 hooks da família Tray para recarga, precedência v0.0.632-673).
