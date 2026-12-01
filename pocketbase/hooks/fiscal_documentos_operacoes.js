@@ -766,9 +766,18 @@ routerAdd('POST', '/backend/v1/fiscal/montar-rascunho', (c) => {
       }
 
       // 5. Rateio de frete, seguro, outras despesas e desconto geral nos itens
-      const totalFrete = venda ? venda.getFloat('valor_frete') || 0 : 0
+      let totalFrete = venda ? venda.getFloat('valor_frete') || 0 : 0
       const totalAcrescimo = venda ? venda.getFloat('valor_acrescimo') || 0 : 0
-      const totalDescontoGlobal = venda ? venda.getFloat('valor_desconto_total') || 0 : 0
+      let totalDescontoGlobal = venda ? venda.getFloat('valor_desconto_total') || 0 : 0
+      // Frete grátis do marketplace (ex.: Shopee): o pedido vem com frete e um desconto do mesmo
+      // valor. Rateado por item, o desconto pode passar o valor do produto e a SEFAZ rejeita
+      // ("Valor do desconto maior que valor do produto"). Abate um no outro: o total da nota
+      // (produtos + frete - desconto) não muda.
+      if (totalFrete > 0 && totalDescontoGlobal > 0) {
+        const abatido = Math.min(totalFrete, totalDescontoGlobal)
+        totalFrete = Math.round((totalFrete - abatido) * 100) / 100
+        totalDescontoGlobal = Math.round((totalDescontoGlobal - abatido) * 100) / 100
+      }
       const totalSeguro = 0
 
       // Soma BRUTA: usada apenas para o rateio proporcional de frete/seguro/outras/desconto global
