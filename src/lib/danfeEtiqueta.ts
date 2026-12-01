@@ -117,16 +117,12 @@ const BARRAS_128 = [
   '1100011101011',
 ]
 
-/** SVG CODE-128C de uma sequência com quantidade par de dígitos (chave de 44 dígitos). */
-export function svgCode128C(digitos: string, alturaMm = 15): string {
-  const d = (digitos || '').replace(/\D/g, '')
-  if (d.length === 0 || d.length % 2 !== 0) return ''
-  const valores = [105]
-  for (let i = 0; i < d.length; i += 2) valores.push(Number(d.slice(i, i + 2)))
-  let soma = 105
+/** Desenha em SVG a sequência de valores CODE-128 (start, dados, checksum, stop). */
+function svgDeValores(valores: number[], alturaMm: number): string {
+  let soma = valores[0]
   for (let i = 1; i < valores.length; i++) soma += valores[i] * i
-  valores.push(soma % 103, 106)
-  const bits = valores.map((v) => BARRAS_128[v]).join('')
+  const todos = [...valores, soma % 103, 106]
+  const bits = todos.map((v) => BARRAS_128[v]).join('')
   const quieta = 10
   const total = bits.length + quieta * 2
   let rects = ''
@@ -140,6 +136,24 @@ export function svgCode128C(digitos: string, alturaMm = 15): string {
     } else x++
   }
   return `<svg class="bc" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} 100" preserveAspectRatio="none" style="height:${alturaMm}mm" shape-rendering="crispEdges">${rects}</svg>`
+}
+
+/** SVG CODE-128C de uma sequência com quantidade par de dígitos (chave de 44 dígitos). */
+export function svgCode128C(digitos: string, alturaMm = 15): string {
+  const d = (digitos || '').replace(/\D/g, '')
+  if (d.length === 0 || d.length % 2 !== 0) return ''
+  const valores = [105]
+  for (let i = 0; i < d.length; i += 2) valores.push(Number(d.slice(i, i + 2)))
+  return svgDeValores(valores, alturaMm)
+}
+
+/** SVG CODE-128B (texto ASCII 32..126), ex.: "P272" do pedido. */
+export function svgCode128B(texto: string, alturaMm = 12): string {
+  const t = (texto || '').replace(/[^\x20-\x7E]/g, '')
+  if (!t) return ''
+  const valores = [104]
+  for (const ch of t) valores.push(ch.charCodeAt(0) - 32)
+  return svgDeValores(valores, alturaMm)
 }
 
 interface Empresa {
@@ -303,7 +317,16 @@ const paginaDaNota = (d: Documento) => {
   <div class="box grid2">
     <div><div class="lbl">Valor total da nota</div><div class="v b">${esc(fmtValor(d.valor_total))}</div></div>
     <div><div class="lbl">Referência</div><div class="v">${esc(pedido)}</div></div>
-  </div>
+  </div>${
+    venda.numero
+      ? `
+  <div class="box ped">
+    <div class="lbl">Pedido Trevvo (bipe para abrir o pedido)</div>
+    ${svgCode128B('P' + venda.numero, 11)}
+    <div class="pednum">PEDIDO ${esc(venda.numero)}</div>
+  </div>`
+      : ''
+  }
 </section>`
 }
 
@@ -322,6 +345,8 @@ body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; }
 .bc { width: 100%; display: block; margin-top: 0.8mm; fill: #000; }
 .chave { font-family: 'Courier New', monospace; font-size: 7pt; white-space: nowrap; text-align: center; margin-top: 0.8mm; }
 .grid { display: grid; grid-template-columns: 1fr 1.4fr 2fr 1.3fr; gap: 1.5mm; }
+.ped .bc { width: 55%; margin: 0.8mm auto 0; }
+.pednum { text-align: center; font-weight: bold; font-size: 10pt; margin-top: 0.5mm; }
 .grid2 { display: grid; grid-template-columns: 1fr 1.6fr; gap: 1.5mm; }
 @media screen { body { background: #eee; } .etq { background: #fff; margin: 4mm auto; } }
 `

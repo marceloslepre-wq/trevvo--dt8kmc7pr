@@ -307,7 +307,10 @@ export const FilaEnvioTray: React.FC<Props> = ({ empresaId }) => {
     }
   }
 
-  const procurar = async (valor: string) => {
+  const procurar = async (valorLido: string) => {
+    // Código de barras "P272" do DANFE etiqueta do Trevvo = pedido nº 272
+    const mPedido = /^P(\d{1,9})$/i.exec((valorLido || '').trim())
+    const valor = mPedido ? mPedido[1] : valorLido
     const v = soAlfa(valor)
     if (!v) return
     setAchado(null)
