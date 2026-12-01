@@ -368,7 +368,11 @@ routerAdd(
             headers: { Accept: 'application/json', 'User-Agent': 'Trevvo-ERP/1.0' },
             timeout: 30,
           }
-          if (corpoReq) {
+          if (corpoReq && typeof corpoReq === 'string') {
+            // Corpo já em application/x-www-form-urlencoded.
+            opcoes.headers['Content-Type'] = 'application/x-www-form-urlencoded'
+            opcoes.body = corpoReq
+          } else if (corpoReq) {
             opcoes.headers['Content-Type'] = 'application/json'
             opcoes.body = JSON.stringify(corpoReq)
           }
@@ -383,40 +387,112 @@ routerAdd(
       }
 
       // Lê as notas registradas num pedido da Tray. Devolve { ok, notas: [{numero, serie, chave, data}], erro }
+      // Lê as notas registradas num pedido da Tray.
+      // Devolve { ok, notas: [{numero, serie, chave, data}], erro, bruto }.
+      // Procura em QUALQUER nível da resposta objetos com cara de nota (key de 44 dígitos, ou
+      // number + série/data), porque o formato exato da resposta da Tray não está documentado.
+      // "bruto" = trecho da resposta (sem token) para conferência na tela.
       function notasDoPedido(pedidoTray) {
         const notas = []
-        function juntar(lista) {
-          for (let i = 0; i < lista.length; i++) {
-            const it = lista[i] || {}
-            const n = it.Invoice || it.OrderInvoice || it
-            if (!n || typeof n !== 'object') continue
-            const chave = String(n.key || n.access_key || '').replace(/\D/g, '')
-            const numero = texto(n.number || '', 20)
-            if (!chave && !numero) continue
-            notas.push({
-              numero: numero,
-              serie: texto(n.series || n.serie || '', 5),
-              chave: chave,
-              data: texto(n.issue_date || '', 20),
-            })
+        const vistos = {}
+        function visitar(v, prof) {
+          if (!v || typeof v !== 'object' || prof > 8) return
+          if (Array.isArray(v)) {
+            for (let i = 0; i < v.length; i++) visitar(v[i], prof + 1)
+            return
+          }
+          const chave = String(v.key || v.access_key || v.chave || '').replace(/\D/g, '')
+          const numero = v.number !== undefined && v.number !== null ? String(v.number) : ''
+          const pareceNota =
+            chave.length === 44 ||
+            (numero !== '' &&
+              (v.serie !== undefined || v.series !== undefined || v.issue_date !== undefined))
+          if (pareceNota) {
+            const id = chave || 'n' + numero
+            if (!vistos[id]) {
+              vistos[id] = true
+              notas.push({
+                numero: texto(numero, 20),
+                serie: texto(v.series || v.serie || '', 5),
+                chave: chave,
+                data: texto(v.issue_date || '', 20),
+              })
+            }
+          }
+          const ks = Object.keys(v)
+          for (let i = 0; i < ks.length; i++) {
+            const x = v[ks[i]]
+            if (x && typeof x === 'object') visitar(x, prof + 1)
           }
         }
+        function trecho(r) {
+          let t = ''
+          try {
+            t = JSON.stringify((r && r.dados) || {})
+          } catch (_) {}
+          return 'HTTP ' + (r ? r.status : '?') + ' ' + t.slice(0, 700)
+        }
         const r1 = chamarTray('GET', '/orders/' + pedidoTray + '/invoices', null)
-        if (r1.status === 200) {
-          const d = r1.dados || {}
-          const lista = d.Invoices || d.OrderInvoices || d.invoices || d.data || []
-          juntar(Array.isArray(lista) ? lista : [])
-          return { ok: true, notas: notas, erro: '' }
+        let bruto = '/invoices: ' + trecho(r1)
+        if (r1.status === 200) visitar(r1.dados, 0)
+        if (notas.length === 0) {
+          // Também olha o pedido completo (algumas lojas guardam a nota em OrderInvoice).
+          const r2 = chamarTray('GET', '/orders/' + pedidoTray + '/complete', null)
+          if (r2.status === 200) {
+            const o = (r2.dados && r2.dados.Order) || {}
+            visitar(o.OrderInvoice || o.Invoice || o.OrderInvoices || o.invoices || null, 0)
+            let t2 = ''
+            try {
+              t2 = JSON.stringify(
+                o.OrderInvoice || o.Invoice || o.OrderInvoices || o.invoices || null,
+              )
+            } catch (_) {}
+            bruto += ' | /complete (nota): ' + String(t2).slice(0, 400)
+          }
+          if (r1.status !== 200 && r2.status !== 200) {
+            return { ok: false, notas: notas, erro: mensagemErroTray(r1), bruto: bruto }
+          }
         }
-        // Rota de notas indisponível: tenta o pedido completo (OrderInvoice).
-        const r2 = chamarTray('GET', '/orders/' + pedidoTray + '/complete', null)
-        if (r2.status === 200) {
-          const o = (r2.dados && r2.dados.Order) || {}
-          const lista = o.OrderInvoice || o.Invoice || o.invoices || []
-          juntar(Array.isArray(lista) ? lista : [lista])
-          return { ok: true, notas: notas, erro: '' }
-        }
-        return { ok: false, notas: notas, erro: mensagemErroTray(r1) }
+        return { ok: true, notas: notas, erro: '', bruto: bruto }
+      }
+
+      // Registro dos envios de nota em tray_envios_log (tipo 'nota_fiscal'):
+      // anuncio_id = pedido Tray, produto_id = venda, mensagem = chave + resposta.
+      function registrarEnvioNota(vendaId, pedidoTray, numeroNf, status, sucesso, mensagem) {
+        try {
+          const col = $app.findCollectionByNameOrId('tray_envios_log')
+          const rec = new Record(col)
+          rec.set('assinante_id', ctx.assinanteId)
+          rec.set('empresa_id', empresa.id)
+          rec.set('usuario_id', ctx.usuarioRec.id)
+          rec.set('origem', 'manual')
+          rec.set('anuncio_id', pedidoTray)
+          rec.set('variacao_id', '')
+          rec.set('produto_id', vendaId)
+          rec.set('tipo', 'nota_fiscal')
+          rec.set('valor_enviado', Number(numeroNf) || 0)
+          rec.set('status_http', status)
+          rec.set('sucesso', sucesso)
+          rec.set('mensagem', String(mensagem || '').slice(0, 500))
+          $app.save(rec)
+        } catch (_) {}
+      }
+      function envioAnterior(vendaId) {
+        try {
+          const recs = $app.findRecordsByFilter(
+            'tray_envios_log',
+            "empresa_id = '" +
+              empresa.id +
+              "' && tipo = 'nota_fiscal' && sucesso = true && produto_id = '" +
+              vendaId +
+              "'",
+            '-created',
+            1,
+            0,
+          )
+          if (recs && recs.length > 0) return String(recs[0].getString('created') || 'sim')
+        } catch (_) {}
+        return ''
       }
 
       const resultados = []
@@ -430,6 +506,8 @@ routerAdd(
           mensagem: '',
           notas_tray: [],
           enviada: false,
+          resposta_tray: '',
+          enviada_pelo_trevvo_em: '',
         }
         resultados.push(res)
         if (!idValido(vendaId)) {
@@ -456,6 +534,8 @@ routerAdd(
 
         const lidas = notasDoPedido(pedidoTray)
         res.notas_tray = lidas.notas
+        res.resposta_tray = lidas.bruto
+        res.enviada_pelo_trevvo_em = envioAnterior(vendaId)
         if (!lidas.ok) {
           res.mensagem = 'Não foi possível ler as notas do pedido na Tray. ' + lidas.erro
           continue
@@ -488,9 +568,17 @@ routerAdd(
           res.mensagem = 'NF-e sem chave de acesso de 44 dígitos.'
           continue
         }
-        let jaEsta = false
+        let jaEsta = lidas.bruto.indexOf(chave) >= 0
         for (let k = 0; k < lidas.notas.length; k++) {
           if (lidas.notas[k].chave === chave) jaEsta = true
+        }
+        if (!jaEsta && res.enviada_pelo_trevvo_em) {
+          res.ok = true
+          res.mensagem =
+            'O Trevvo já enviou esta nota para a Tray (' +
+            res.enviada_pelo_trevvo_em.slice(0, 16) +
+            ' UTC). Não foi enviada de novo.'
+          continue
         }
         if (jaEsta) {
           res.ok = true
@@ -553,35 +641,94 @@ routerAdd(
         if (cfop.length === 4) nota.cfop = cfop
         const link = String(doc.getString('danfe_url') || '')
         if (/^https:\/\//.test(link)) nota.link = link
-
-        let rEnv = chamarTray('POST', '/orders/' + pedidoTray + '/invoices', { Invoice: nota })
-        if (rEnv.status !== 200 && rEnv.status !== 201 && rEnv.status >= 400 && rEnv.status < 500) {
-          // Algumas versões da API usam o envelope OrderInvoice: confere antes para não duplicar.
-          const relidas = notasDoPedido(pedidoTray)
-          let entrou = false
-          for (let k = 0; k < relidas.notas.length; k++) {
-            if (relidas.notas[k].chave === chave) entrou = true
-          }
-          if (!entrou) {
-            const rEnv2 = chamarTray('POST', '/orders/' + pedidoTray + '/invoices', {
-              OrderInvoice: nota,
-            })
-            if (rEnv2.status === 200 || rEnv2.status === 201) rEnv = rEnv2
-            else rEnv = { status: rEnv.status, dados: rEnv.dados, segundo: rEnv2 }
-          } else {
-            rEnv = { status: 201, dados: {} }
+        // XML autorizado da NF-e (campo "XML Danfe" do formulário da Tray; a Amazon exige).
+        let xmlNota = ''
+        const xmlArquivo = doc.getString('xml_arquivo')
+        if (xmlArquivo) {
+          let fsys = null
+          let reader = null
+          try {
+            fsys = $app.newFilesystem()
+            reader = fsys.getReader(doc.baseFilesPath() + '/' + xmlArquivo)
+            xmlNota = String(toString(reader) || '')
+          } catch (_) {
+            xmlNota = ''
+          } finally {
+            try {
+              if (reader) reader.close()
+            } catch (_) {}
+            try {
+              if (fsys) fsys.close()
+            } catch (_) {}
           }
         }
+        if (xmlNota.indexOf(chave) < 0) {
+          res.mensagem =
+            'O XML autorizado desta NF-e não está salvo no Trevvo (a Amazon exige o XML). Nada foi enviado.'
+          continue
+        }
+        nota.xml_danfe = xmlNota
+
+        // Formato do corpo (a documentação oficial não foi confirmada):
+        //  'form'         = campos planos em form-urlencoded (issue_date=...&number=...)
+        //  'form-invoice' = Invoice[issue_date]=...&Invoice[number]=...
+        //  'json'         = { Invoice: {...} }
+        // Um formato por clique. Depois do POST, relê o pedido: só conta como enviada se a chave
+        // aparecer na Tray.
+        const formato =
+          ['form', 'form-invoice', 'json'].indexOf(String(corpo.formato || '')) >= 0
+            ? String(corpo.formato)
+            : 'form'
+        let corpoEnvio = null
+        if (formato === 'json') {
+          corpoEnvio = { Invoice: nota }
+        } else {
+          const campos = {}
+          Object.keys(nota).forEach((k) => {
+            campos[formato === 'form-invoice' ? 'Invoice[' + k + ']' : k] = nota[k]
+          })
+          corpoEnvio = formUrlEncoded(campos)
+        }
+        let rEnv = chamarTray('POST', '/orders/' + pedidoTray + '/invoices', corpoEnvio)
+        let confirmada = false
         if (rEnv.status === 200 || rEnv.status === 201) {
+          const relidas = notasDoPedido(pedidoTray)
+          confirmada = relidas.bruto.indexOf(chave) >= 0
+          for (let k = 0; k < relidas.notas.length; k++) {
+            if (relidas.notas[k].chave === chave) confirmada = true
+          }
+          res.resposta_tray = relidas.bruto
+        }
+        let respostaEnvio = ''
+        try {
+          respostaEnvio = JSON.stringify(rEnv.dados || {}).slice(0, 300)
+        } catch (_) {}
+        registrarEnvioNota(
+          vendaId,
+          pedidoTray,
+          numeroNf,
+          rEnv.status,
+          confirmada,
+          formato + ' ' + chave + ' ' + respostaEnvio,
+        )
+        res.resposta_tray =
+          'POST HTTP ' + rEnv.status + ' ' + respostaEnvio + ' | ' + res.resposta_tray
+        if (confirmada) {
           res.ok = true
           res.enviada = true
-          res.mensagem = 'NF-e nº ' + numeroNf + ' registrada no pedido ' + pedidoTray + ' da Tray.'
+          res.mensagem =
+            'NF-e nº ' + numeroNf + ' registrada e confirmada no pedido ' + pedidoTray + ' da Tray.'
           res.notas_tray = [{ numero: numeroNf, serie: serieNf, chave: chave, data: dataIso }]
+        } else if (rEnv.status === 200 || rEnv.status === 201) {
+          res.mensagem =
+            'A Tray respondeu HTTP ' +
+            rEnv.status +
+            ' (formato ' +
+            formato +
+            '), mas a nota NÃO aparece no pedido. Confira "Dados fiscais" no pedido na Tray antes de tentar outro formato.'
         } else {
           res.mensagem =
-            'A Tray recusou a nota. ' +
-            mensagemErroTray(rEnv) +
-            (rEnv.segundo ? ' | 2ª tentativa: ' + mensagemErroTray(rEnv.segundo) : '')
+            'A Tray recusou a nota (formato ' + formato + '). ' + mensagemErroTray(rEnv)
         }
       }
 

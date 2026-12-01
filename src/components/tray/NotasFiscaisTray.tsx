@@ -67,6 +67,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [filtro, setFiltro] = useState('')
   const [confirmar, setConfirmar] = useState(false)
+  const [formato, setFormato] = useState<'form' | 'form-invoice' | 'json'>('form')
 
   const carregar = useCallback(async () => {
     if (!empresaId) return
@@ -146,7 +147,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
           `${acao === 'enviar' ? 'Enviando' : 'Conferindo'} ${Math.min(i + LOTE, ids.length)} de ${ids.length}...`,
         )
         try {
-          const r = await notasFiscaisTray(empresaId, acao, parte)
+          const r = await notasFiscaisTray(empresaId, acao, parte, formato)
           setEstado((ant) => {
             const novo = { ...ant }
             for (const res of r.resultados || []) {
@@ -195,13 +196,20 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
 
   const semNotaNaTray = visiveis.filter((l) => {
     const e = estado[l.id]
-    return e && e.ok && e.notas_tray.length === 0
+    return e && e.ok && e.notas_tray.length === 0 && !e.enviada_pelo_trevvo_em
   })
 
   const celulaNota = (l: Linha) => {
     const e = estado[l.id]
     if (!e) return <span className="text-slate-400">não conferido</span>
     if (!e.ok) return <span className="text-red-700">{e.mensagem}</span>
+    if (e.notas_tray.length === 0 && e.enviada_pelo_trevvo_em) {
+      return (
+        <span className="text-green-700">
+          Enviada pelo Trevvo em {dataBr(e.enviada_pelo_trevvo_em)} (a Tray não devolve na leitura)
+        </span>
+      )
+    }
     if (e.notas_tray.length === 0) {
       return lista === 'faturados' ? (
         <Badge variant="outline" className="border-amber-500 text-amber-700">
@@ -286,6 +294,17 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
               >
                 Marcar os sem nota na Tray ({semNotaNaTray.length})
               </Button>
+              <select
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                value={formato}
+                disabled={!!rodando}
+                title="Formato do envio para a Tray (teste)"
+                onChange={(e) => setFormato(e.target.value as 'form' | 'form-invoice' | 'json')}
+              >
+                <option value="form">Formato A (form)</option>
+                <option value="form-invoice">Formato B (Invoice[])</option>
+                <option value="json">Formato C (JSON)</option>
+              </select>
               <Button
                 size="sm"
                 disabled={!!rodando || marcados.size === 0}
@@ -351,7 +370,22 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
                     <td className="p-1">{l.pedido_tray}</td>
                     <td className="p-1">{l.cliente}</td>
                     <td className="p-1 text-right">{fmt(l.total)}</td>
-                    <td className="p-1">{celulaNota(l)}</td>
+                    <td className="p-1">
+                      {celulaNota(l)}
+                      {estado[l.id]?.mensagem && estado[l.id]?.ok && (
+                        <div className="text-slate-500">{estado[l.id]?.mensagem}</div>
+                      )}
+                      {estado[l.id]?.resposta_tray && (
+                        <details>
+                          <summary className="cursor-pointer text-slate-400">
+                            resposta da Tray
+                          </summary>
+                          <div className="max-w-xl break-all font-mono text-[10px] text-slate-600">
+                            {estado[l.id]?.resposta_tray}
+                          </div>
+                        </details>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

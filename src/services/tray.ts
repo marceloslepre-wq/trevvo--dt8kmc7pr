@@ -404,6 +404,10 @@ export interface ResultadoNotaTray {
   enviada: boolean
   mensagem: string
   notas_tray: NotaNaTray[]
+  /** Trecho da resposta da Tray (sem token), para conferência. */
+  resposta_tray?: string
+  /** Data (UTC) em que o Trevvo registrou esta nota na Tray com sucesso, se já registrou. */
+  enviada_pelo_trevvo_em?: string
 }
 
 /** Lê (consultar) ou registra (enviar) a NF-e no pedido da Tray. Até 25 vendas por chamada. */
@@ -411,6 +415,7 @@ export async function notasFiscaisTray(
   empresaId: string,
   acao: 'consultar' | 'enviar',
   vendaIds: string[],
+  formato: 'form' | 'form-invoice' | 'json' = 'form',
 ): Promise<{ sucesso: boolean; resultados: ResultadoNotaTray[] }> {
   return await pb.send('/backend/v1/tray/notas-fiscais', {
     method: 'POST',
@@ -419,6 +424,7 @@ export async function notasFiscaisTray(
       acao,
       venda_ids: vendaIds,
       confirmar: acao === 'enviar',
+      formato,
     },
     requestKey: null,
   })
