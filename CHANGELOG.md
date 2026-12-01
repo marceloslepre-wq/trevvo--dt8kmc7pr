@@ -14,6 +14,7 @@ Registro das rodadas de manutenção do projeto. Para regras do projeto, ver mem
   - `src/components/tray/FaturarPedidosTray.tsx`: 830 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
   - `src/components/tray/NotasFiscaisTray.tsx`: 724 linhas, íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
 - Ação: reescrita byte-a-byte do hook `tray_pedidos_importar.js` (marca de recarga `[recarga v0.0.685]` em comentário de cabeçalho, padrão v0.0.681/683) para forçar o empacotamento no `deploy_backend` → registro documental → `run_qa` → `commit_changes` → `deploy_backend` → verificação pós-deploy (`list_backend_functions` com POST /backend/v1/tray/pedidos/importar, `list_logs(source=hooks)` sem erro de boot). Migrations: cadeia 0001–0166 aplicada, **nada tocado nesta rodada**.
+- Deploy do backend executado com sucesso; `list_backend_functions` confirma `tray_pedidos_importar` com a rota POST /backend/v1/tray/pedidos/importar registrada; `list_logs(source=hooks)` sem erro de inicialização (apenas erros de negócio pré-existentes: limite de desconto em vendas/finalizar). Commit criado: **v0.0.685 (87e7a14)**.
 - **Publish de produção NÃO disparável pelo builder** (padrão v0.0.647–683): **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
 
 ## 2026-12-01 — Deploy-only: conferência de VendasListaPage.tsx + vendas.ts + commit + deploy do backend com recarga dos hooks Tray + fiscal_nfe_operacoes + publicação (nova rodada pós-v0.0.681)
