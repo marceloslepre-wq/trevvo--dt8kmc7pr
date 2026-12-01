@@ -1532,7 +1532,9 @@ routerAdd('POST', '/backend/v1/fiscal/montar-rascunho', (c) => {
             ? cfgFiscal.getString('natureza_operacao_devolucao_venda') || 'Devolução de venda'
             : 'Devolução de venda'
           : naturezaOperacaoInput,
-        data_emissao: dataHojeIso,
+        // Horário de Brasília (-03:00): em UTC, após 21h do último dia do mês a chave sai
+        // com o mês seguinte e a SEFAZ rejeita (253 - DV da chave composta inválida).
+        data_emissao: new Date(Date.now() - 10800000).toISOString().slice(0, 19) + '-03:00',
         tipo_documento: tipoDocumentoCalculado,
         finalidade_emissao: finalidadeEmissaoCalculada,
         consumidor_final: consumidorFinalFlag,
