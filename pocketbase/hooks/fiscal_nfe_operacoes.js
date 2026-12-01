@@ -967,6 +967,16 @@ routerAdd(
               let cfop =
                 (usarRetratoItem ? cfopItemGravado : '') ||
                 (regraRec ? regraRec.getString('cfop') : '')
+              // O campo cfop da regra pode guardar o ID da coleção cfop (era relação): resolve
+              // o código de 4 dígitos.
+              if (cfop && !/^\d{4}$/.test(cfop)) {
+                try {
+                  const cfopRelRec = txApp.findRecordById('cfop', cfop)
+                  if (cfopRelRec && cfopRelRec.getString('codigo')) {
+                    cfop = cfopRelRec.getString('codigo')
+                  }
+                } catch (_) {}
+              }
               const origemMercadoria =
                 itRec.getString('origem') || (regraRec ? regraRec.getString('origem') : '0') || '0'
               let cstIcms =
