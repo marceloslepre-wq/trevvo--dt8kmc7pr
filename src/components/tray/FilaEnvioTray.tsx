@@ -13,6 +13,8 @@ import { toast } from '@/hooks/use-toast'
  * dias, Sem data) e acha o pedido pela etiqueta: basta bipar o código de barras da etiqueta
  * (número do Envio no Mercado Livre, rastreio BR... da Shopee) ou digitar o número do pedido
  * no marketplace, do pedido Tray ou do pedido Trevvo.
+ * A busca pela etiqueta também acha pedidos já faturados (para separar e embalar) e aceita o
+ * código de barras da chave da NF-e impresso no DANFE simplificado da etiqueta.
  */
 
 interface Props {
@@ -31,6 +33,10 @@ interface PedidoFila {
   rastreio_marketplace: string
   enviar_ate: string
   cliente_nome: string
+  status?: string
+  documento_fiscal_status?: string
+  nf_numero?: number
+  nf_serie?: string
 }
 
 interface ItemPedido {
@@ -53,6 +59,36 @@ const hojeLocal = (somaDias = 0) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 const soAlfa = (v: string) => (v || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase()
+const aspas = (v: string) => v.replace(/'/g, '')
+
+/** Partes de um texto bipado que podem ser número de pedido, envio ou rastreio. */
+const candidatos = (valor: string): string[] => {
+  const out: string[] = []
+  const add = (x: string) => {
+    const t = (x || '').trim()
+    if (t && !out.includes(t)) out.push(t)
+  }
+  add(valor)
+  add(soAlfa(valor))
+  for (const t of (valor || '').match(/[0-9A-Za-z-]{6,}/g) || []) {
+    add(t)
+    add(soAlfa(t))
+  }
+  for (const t of [...out]) {
+    const d = t.replace(/-/g, '')
+    // Amazon: 701-0318719-3930667
+    if (/^\d{17}$/.test(d)) add(`${d.slice(0, 3)}-${d.slice(3, 10)}-${d.slice(10)}`)
+  }
+  return out.slice(0, 12)
+}
+
+/** Chave de NF-e: nº, série e CNPJ do emitente (posições fixas da chave de 44 dígitos). */
+const lerChave = (chave: string) => ({
+  cnpj: chave.slice(6, 20),
+  modelo: chave.slice(20, 22),
+  serie: String(Number(chave.slice(22, 25))),
+  numero: Number(chave.slice(25, 34)),
+})
 
 const GRUPOS = ['Atrasados', 'Hoje', 'Amanhã', 'Próximos dias', 'Sem data'] as const
 
@@ -125,23 +161,142 @@ export const FilaEnvioTray: React.FC<Props> = ({ empresaId }) => {
     return g
   }, [pedidos])
 
+  const CAMPOS_VENDA =
+    'id,numero,status,documento_fiscal_status,data_emissao,valor_total,canal_externo,pedido_externo_id,pedido_marketplace,envio_marketplace,rastreio_marketplace,enviar_ate,expand.cliente_id.nome_razao_social'
+
+  type VendaRec = PedidoFila & { expand?: { cliente_id?: { nome_razao_social?: string } } }
+  const paraPedido = (r: VendaRec): PedidoFila => ({
+    id: r.id,
+    numero: r.numero,
+    data_emissao: r.data_emissao,
+    valor_total: r.valor_total,
+    canal_externo: r.canal_externo || '',
+    pedido_externo_id: r.pedido_externo_id || '',
+    pedido_marketplace: r.pedido_marketplace || '',
+    envio_marketplace: r.envio_marketplace || '',
+    rastreio_marketplace: r.rastreio_marketplace || '',
+    enviar_ate: r.enviar_ate || '',
+    cliente_nome: r.expand?.cliente_id?.nome_razao_social || '-',
+    status: r.status || '',
+    documento_fiscal_status: r.documento_fiscal_status || '',
+  })
+
+  /** Procura em todos os pedidos da Tray desta empresa (também os já faturados). */
+  const procurarNoServidor = async (valor: string): Promise<PedidoFila | null> => {
+    const lista = candidatos(valor).map(aspas)
+    if (lista.length === 0) return null
+    const partes: string[] = []
+    for (const c of lista) {
+      partes.push(
+        `envio_marketplace = '${c}'`,
+        `rastreio_marketplace = '${c}'`,
+        `pedido_marketplace = '${c}'`,
+        `pedido_externo_id = '${c}'`,
+      )
+    }
+    const recs = await pb.collection('vendas').getList<VendaRec>(1, 5, {
+      filter: `empresa_id = '${empresaId}' && origem_externa = 'tray' && (${partes.join(' || ')})`,
+      fields: CAMPOS_VENDA,
+      expand: 'cliente_id',
+      sort: '-created',
+      requestKey: null,
+    })
+    if (recs.items.length > 0) return paraPedido(recs.items[0])
+    const v = soAlfa(valor)
+    if (/^\d{1,8}$/.test(v)) {
+      const porNumero = await pb.collection('vendas').getList<VendaRec>(1, 1, {
+        filter: `empresa_id = '${empresaId}' && origem_externa = 'tray' && numero = ${Number(v)}`,
+        fields: CAMPOS_VENDA,
+        expand: 'cliente_id',
+        requestKey: null,
+      })
+      if (porNumero.items.length > 0) return paraPedido(porNumero.items[0])
+    }
+    return null
+  }
+
+  /** Código de barras da chave da NF-e (DANFE simplificado da etiqueta). */
+  const procurarPorChave = async (chave: string): Promise<PedidoFila | null | 'fora'> => {
+    const docs = await pb
+      .collection('documentos_fiscais')
+      .getList<{ venda_id: string; numero: number; serie: string; status: string }>(1, 1, {
+        filter: `chave_acesso = '${chave}'`,
+        fields: 'venda_id,numero,serie,status',
+        requestKey: null,
+      })
+    const doc = docs.items[0]
+    if (!doc || !doc.venda_id) {
+      const k = lerChave(chave)
+      toast({
+        title: `Nota nº ${k.numero} série ${k.serie} não foi emitida pelo Trevvo`,
+        description:
+          'Essa etiqueta tem uma nota emitida fora do Trevvo (provavelmente pelo Uniplus). ' +
+          'Bipe o código de rastreio da etiqueta ou digite o número do pedido no marketplace.',
+        variant: 'destructive',
+      })
+      return 'fora'
+    }
+    const r = await pb.collection('vendas').getOne<VendaRec>(doc.venda_id, {
+      fields: CAMPOS_VENDA,
+      expand: 'cliente_id',
+      requestKey: null,
+    })
+    const p = paraPedido(r)
+    p.nf_numero = doc.numero
+    p.nf_serie = doc.serie
+    return p
+  }
+
   const procurar = async (valor: string) => {
     const v = soAlfa(valor)
     if (!v) return
-    const p =
+    setAchado(null)
+    setItens([])
+    let p: PedidoFila | null =
       pedidos.find(
         (x) =>
           soAlfa(x.envio_marketplace) === v ||
           soAlfa(x.rastreio_marketplace) === v ||
           soAlfa(x.pedido_marketplace) === v ||
           soAlfa(x.pedido_externo_id) === v,
-      ) || pedidos.find((x) => String(x.numero) === v)
-    setAchado(p || null)
-    setItens([])
+      ) ||
+      pedidos.find((x) => String(x.numero) === v) ||
+      null
+    try {
+      if (!p && /^\d{44}$/.test(v)) {
+        const r = await procurarPorChave(v)
+        if (r === 'fora') return
+        p = r
+      }
+      if (!p) p = await procurarNoServidor(valor)
+      if (p && !p.nf_numero && p.status !== 'Pedido em aberto') {
+        const docs = await pb
+          .collection('documentos_fiscais')
+          .getList<{ numero: number; serie: string }>(1, 1, {
+            filter: `venda_id = '${p.id}' && status = 'Autorizada'`,
+            fields: 'numero,serie',
+            requestKey: null,
+          })
+        if (docs.items[0]) {
+          p.nf_numero = docs.items[0].numero
+          p.nf_serie = docs.items[0].serie
+        }
+      }
+    } catch (err) {
+      toast({
+        title: 'Não foi possível procurar o pedido',
+        description: err instanceof Error ? err.message : 'Tente novamente.',
+        variant: 'destructive',
+      })
+      return
+    }
+    setAchado(p)
     if (!p) {
       toast({
-        title: 'Nenhum pedido em aberto com esse número',
-        description: 'Confira se o pedido já foi importado da Tray.',
+        title: 'Nenhum pedido da Tray com esse código',
+        description: /^TBR\d+$/.test(v)
+          ? 'Na etiqueta da Amazon, digite o Order ID (ex.: 701-0318719-3930667).'
+          : 'Confira se o pedido já foi importado da Tray, ou digite o número do pedido no marketplace.',
         variant: 'destructive',
       })
       return
@@ -180,9 +335,10 @@ export const FilaEnvioTray: React.FC<Props> = ({ empresaId }) => {
           Fila de envio (pedidos da Tray em aberto)
         </CardTitle>
         <CardDescription className="text-xs">
-          Pedidos importados ainda sem nota, pela data limite de envio. Para saber de qual pedido é
-          uma etiqueta, bipe o código de barras dela (Envio do Mercado Livre, rastreio da Shopee) ou
-          digite o número do pedido no marketplace.
+          Pedidos importados ainda sem nota, pela data limite de envio. Para separar e embalar, bipe
+          o código de barras da etiqueta (Envio do Mercado Livre, rastreio BR... da Shopee ou a
+          chave da NF-e do DANFE simplificado) ou digite o número do pedido no marketplace (Order ID
+          da Amazon). Acha também os pedidos já faturados.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-xs">
@@ -225,8 +381,27 @@ export const FilaEnvioTray: React.FC<Props> = ({ empresaId }) => {
 
         {achado && (
           <div className="rounded-md border-2 border-blue-300 bg-blue-50 p-3">
-            <div className="text-sm font-bold">
+            <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
               Pedido nº {achado.numero} · {achado.cliente_nome}
+              {achado.nf_numero ? (
+                <Badge className="bg-green-600 hover:bg-green-600">
+                  Faturado · NF-e nº {achado.nf_numero}
+                  {achado.nf_serie ? ` série ${achado.nf_serie}` : ''}
+                </Badge>
+              ) : achado.status === 'Cancelada' ? (
+                <Badge variant="destructive">Cancelado / faturado fora do Trevvo</Badge>
+              ) : achado.status && achado.status !== 'Pedido em aberto' ? (
+                <Badge variant="outline">
+                  {achado.status}
+                  {achado.documento_fiscal_status
+                    ? ` · NF-e ${achado.documento_fiscal_status}`
+                    : ''}
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="border-amber-300 text-amber-700">
+                  Em aberto, ainda sem nota
+                </Badge>
+              )}
             </div>
             <div className="text-slate-600">
               {achado.canal_externo} {achado.pedido_marketplace} · Tray #{achado.pedido_externo_id}
