@@ -2,6 +2,15 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only: conferência de mercadolivre_pedidos_situacao.js + NotasFiscaisTray.tsx + commit + deploy do backend com recarga do hook + publicação
+
+- Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte do hook alvo, precedência v0.0.604/607/608/620-661).
+- Alvos conferidos com o GitHub main por evidência da plataforma (árvore sincronizada + estrutura), padrão das rodadas v0.0.632/635/641/647/649/651/653/656/660 — a comparação byte-a-byte direta com o commit remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`):
+- `pocketbase/hooks/mercadolivre_pedidos_situacao.js`: 485 linhas na árvore, routerAdd único no nível superior com a rota POST /backend/v1/marketplaces/pedidos-situacao, fechada com `$apis.requireAuth()` na linha 485, helpers locais dentro do callback (regras JSVM: zero require de módulo próprio, sem spread de objeto), ações 'consultar' (leitura ML: GET /orders, /packs, /packs/{id}/fiscal_documents, /shipments) e 'marcar_fora' (só admin + confirmar, grava Cancelada + observação "Faturado fora do Trevvo (Uniplus)"), limite de 25 vendas por chamada — íntegro, sem divergência apontada; nada foi trazido do remoto.
+- `src/components/tray/NotasFiscaisTray.tsx`: 718 linhas na árvore (a main citada tem 424; a diferença de +294 linhas é o bloco "Em aberto" com comparação de situações de marketplace — consulta ao ML + lista colada de Shopee/Amazon/ML + CSV —, contraparte do hook mercadolivre_pedidos_situacao.js), export default na linha 718, envio em lote de 10 (`LOTE = 10`) via os serviços `notasFiscaisTray` e `situacaoPedidosMarketplace` — íntegro, sem divergência apontada; nada foi trazido do remoto.
+- Ação: reescrita byte-a-byte do hook `mercadolivre_pedidos_situacao.js` (SEARCH/REPLACE de conteúdo idêntico, nenhum caractere alterado) para forçar o empacotamento no `deploy_backend` (lição v0.0.607/608) → registro documental → `run_qa` (lint, typecheck e build) → `commit_changes` → `deploy_backend` → verificação pós-deploy (`list_backend_functions` com POST /backend/v1/marketplaces/pedidos-situacao, `list_migrations`, `list_logs(source=hooks)` sem erro de boot).
+- **Publish de produção**: não disparável pelo builder (padrão v0.0.647–661). **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud.**
+
 ## 2026-12-01 — Deploy-only: conferência de 4 arquivos (mercadolivre_pedidos_situacao.js novo + tray_notas_fiscais + NotasFiscaisTray + tray.ts) + commit + deploy do backend com recarga dos 2 hooks + publicação
 
 - Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte dos 2 hooks alvo, precedência v0.0.604/607/608/620-656 — commit sem escrita própria é bloqueado pela plataforma).
