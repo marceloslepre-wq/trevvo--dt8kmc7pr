@@ -661,7 +661,19 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
             <table className="w-full">
               <thead className="sticky top-0 bg-slate-50 text-left">
                 <tr>
-                  <th className="p-1" />
+                  <th className="p-1">
+                    <input
+                      type="checkbox"
+                      title="Marcar ou desmarcar todos da lista"
+                      checked={visiveis.length > 0 && visiveis.every((l) => marcados.has(l.id))}
+                      disabled={!!rodando || visiveis.length === 0}
+                      onChange={(e) =>
+                        setMarcados(
+                          e.target.checked ? new Set(visiveis.map((l) => l.id)) : new Set(),
+                        )
+                      }
+                    />
+                  </th>
                   <th className="p-1">Nº</th>
                   <th className="p-1">Data</th>
                   <th className="p-1">Canal</th>
