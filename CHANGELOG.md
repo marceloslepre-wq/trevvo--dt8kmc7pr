@@ -2,6 +2,16 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only: conferência de fiscal_nfe_operacoes.js + fiscal_documentos_operacoes.js + fiscal_webhook_focus.js + commit + deploy do backend com recarga dos 3 hooks + publicação
+
+- Rodada **deploy-only**: nenhuma lógica foi alterada. Única alteração: marca `[recarga v0.0.695]` em comentário de cabeçalho dos 3 hooks alvo (reescrita por SEARCH/REPLACE, mecanismo v0.0.641+).
+- Alvos conferidos por leitura de cabeçalho/trechos e estrutura (routerAdd no nível superior, `$apis.requireAuth()`, zero require de módulo próprio em callbacks), referência GitHub main cf71f63. Comparação byte-a-byte com o remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`) — ressalva registrada; **nada foi trazido do remoto**.
+  - `pocketbase/hooks/fiscal_nfe_operacoes.js` (~160 KB): rotas emitir-nfe-venda, consultar-situacao-nfe, cancelar-nfe, carta-correcao-nfe, enviar-email-nfe.
+  - `pocketbase/hooks/fiscal_documentos_operacoes.js`: rota montar-rascunho.
+  - `pocketbase/hooks/fiscal_webhook_focus.js`: rota POST /backend/v1/fiscal/webhook-focus/{empresa_id}.
+- Ação: commit → `deploy_backend` → verificação pós-deploy (`list_backend_functions`, `list_migrations`, `list_logs(source=hooks)`).
+- **Publish de produção NÃO disparável pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Deploy-only: conferência de VendasListaPage.tsx + commit + deploy do backend com recarga dos 9 hooks tray\_\*.js + vendas_operacoes.js + publicação
 
 - Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte dos hooks alvo para recarga, mecanismo v0.0.641+).
