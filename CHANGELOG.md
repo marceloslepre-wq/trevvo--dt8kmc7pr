@@ -2,6 +2,14 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Rodada: conferência de src/services/estoque.ts + commit + publicação (sem deploy de backend)
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
+- Alvo conferido por leitura integral na árvore (referência GitHub main cf71f63, padrão das rodadas v0.0.632–704 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolveu 404 sem owner/name; **nada foi trazido do remoto**):
+  - `src/services/estoque.ts`: 350 linhas, lido integralmente — exports `movimentarEstoque` (POST /backend/v1/estoque/movimentar), `estornarMovimento` (POST /backend/v1/estoque/estornar, linha 208), `saldoEmData`, `obterSaldoAtual`, `listarMovimentosKardex`; tipos `TipoMovimentoEstoque`, `OrigemMovimentoEstoque`, `ItemMovimentacaoEstoque`, `MovimentoEstoqueResultado`, `RespostaMovimentarEstoque`, `RespostaEstornoEstoque`, `EstoqueSaldo`, `EstoqueMovimento`; fechamentos e chaves corretos; regra de arquitetura (toda gravação via movimentarEstoque/estornarMovimento) presente no cabeçalho — íntegro, sem divergência estrutural.
+- Deploy de backend NÃO executado (não foi pedido nesta rodada).
+- **Publish de produção NÃO disparável pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Rodada v0.0.702: conferência de tray_pedidos_importar.js + ImportarPedidosTray.tsx + tray.ts + migration 0168 + deploy do backend com recarga do hook
 
 - Rodada operacional: nenhuma lógica de código foi alterada (única escrita permitida: este registro e a marca de recarga em comentário de cabeçalho do hook alvo, mecanismo v0.0.641+).
