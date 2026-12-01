@@ -979,7 +979,9 @@ routerAdd(
 
       const payloadFocus = {
         natureza_operacao: naturezaOperacao,
-        data_emissao: new Date().toISOString(),
+        // Horário de Brasília (-03:00): em UTC, após 21h do último dia do mês a chave sai
+        // com o mês seguinte e a SEFAZ rejeita (253 - DV da chave composta inválida).
+        data_emissao: new Date(Date.now() - 10800000).toISOString().slice(0, 19) + '-03:00',
         tipo_documento: 1, // Saída
         finalidade_emissao: 4, // Devolução de mercadoria
         local_destino: ehOperacaoInterna ? 1 : 2,
@@ -2319,7 +2321,9 @@ routerAdd(
 
       const payloadFocus = {
         natureza_operacao: naturezaOperacao,
-        data_emissao: new Date().toISOString(),
+        // Horário de Brasília (-03:00): em UTC, após 21h do último dia do mês a chave sai
+        // com o mês seguinte e a SEFAZ rejeita (253 - DV da chave composta inválida).
+        data_emissao: new Date(Date.now() - 10800000).toISOString().slice(0, 19) + '-03:00',
         tipo_documento: 1, // Saída
         finalidade_emissao: 1, // Normal
         local_destino: ehOperacaoInterna ? 1 : 2,

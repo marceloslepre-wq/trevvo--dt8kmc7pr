@@ -1070,7 +1070,9 @@ routerAdd(
       const dataHojeIso = new Date().toISOString()
       const jsonFocus = {
         natureza_operacao: naturezaPadrao,
-        data_emissao: dataHojeIso,
+        // Horário de Brasília (-03:00): em UTC, após 21h do último dia do mês a chave sai
+        // com o mês seguinte e a SEFAZ rejeita (253 - DV da chave composta inválida).
+        data_emissao: new Date(Date.now() - 10800000).toISOString().slice(0, 19) + '-03:00',
         tipo_documento: 1,
         finalidade_emissao: 1,
         consumidor_final: 1,
