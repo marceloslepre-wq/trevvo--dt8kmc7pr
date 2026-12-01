@@ -209,7 +209,12 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
           const r = await situacaoPedidosMarketplace(empresaId, 'consultar', parte)
           setSituacao((ant) => {
             const novo = { ...ant }
-            for (const x of r.resultados || []) novo[x.venda_id] = x
+            for (const x of r.resultados || []) {
+              // Linhas de outros marketplaces: mantém o resultado da comparação com a lista colada.
+              const naoMl = (x.canal || '').indexOf('MERCADO') < 0
+              if (naoMl && novo[x.venda_id]) continue
+              novo[x.venda_id] = x
+            }
             return novo
           })
         } catch (err) {
