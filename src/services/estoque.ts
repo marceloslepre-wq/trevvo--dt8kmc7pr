@@ -296,6 +296,9 @@ export async function obterSaldoAtual(
     const saldos = await pb.collection('estoque_saldos').getList<EstoqueSaldo>(1, 1, {
       filter: `empresa_id = '${empresaId}' && produto_id = '${produtoId}'`,
       expand: 'produto_id,empresa_id',
+      // Muitas chamadas em paralelo (itens da transferência): sem requestKey o SDK cancela
+      // as anteriores e o saldo aparece 0.
+      requestKey: null,
     })
     return saldos.items[0] || null
   } catch {
