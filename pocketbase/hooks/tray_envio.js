@@ -20,7 +20,7 @@
  *    PUT /products/variants/{id} { Variant: { price } }.
  * Cada envio fica registrado em tray_envios_log (sem tokens).
  *
- * Só administrador. No máximo 25 anúncios por chamada. Exige confirmar = true.
+ * Só administrador. No máximo 25 anúncios por chamada. Exige confirmar = true. (recarga: 2026-12-01 rodada v0.0.687)
  * ATENÇÃO JSVM (Goja): nenhuma função no topo do arquivo; sem spread; sem require; rota sem
  * parâmetro de caminho.
  *

@@ -8,7 +8,7 @@
  * grava: descricao_site (HTML limpo), foto + até 5 fotos adicionais (baixadas e guardadas no
  * Trevvo), e peso/medidas quando estiverem vazios. Não grava nada na Tray.
  * Por padrão não substitui descrição nem fotos que o produto já tem (body.sobrescrever = true
- * para substituir). body.simular = true só mostra o que seria feito. (recarga: 2026-12-01)
+ * para substituir). body.simular = true só mostra o que seria feito. (recarga: 2026-12-01 rodada v0.0.687)
  *
  * ATENÇÃO JSVM (Goja): nenhuma função declarada no topo do arquivo; rotas sem parâmetro de caminho;
  * sem spread de objetos.

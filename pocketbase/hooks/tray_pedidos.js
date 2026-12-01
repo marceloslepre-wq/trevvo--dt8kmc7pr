@@ -7,7 +7,7 @@
  * Trevvo como pedido de venda da empresa (loja 02): cliente achado pelo CPF/CNPJ, itens achados
  * pelo vínculo do anúncio (produtos_vinculos_anuncios, marketplace 'tray') já convertidos em
  * unidades do produto (caixa/kit x unidades), frete, desconto e total.
- * Não grava nada na Tray nem no Trevvo (só renova o token da conta quando está para vencer). (recarga: 2026-12-01)
+ * Não grava nada na Tray nem no Trevvo (só renova o token da conta quando está para vencer). (recarga: 2026-12-01 rodada v0.0.687)
  *
  * ATENÇÃO JSVM (Goja): nenhuma função declarada no topo do arquivo; rotas sem parâmetro de caminho;
  * sem spread de objeto.

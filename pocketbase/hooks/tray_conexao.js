@@ -22,6 +22,7 @@
  *   POST /backend/v1/tray/conexao/desconectar         (autenticada, administrador)
  *
  * Agendamento: tray_renovar_tokens — a cada 30 minutos
+ * (recarga: 2026-12-01 rodada v0.0.687)
  */
 
 routerAdd('GET', '/backend/v1/tray/diagnostico', (c) => {
