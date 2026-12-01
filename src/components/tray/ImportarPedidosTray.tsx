@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { toast } from '@/hooks/use-toast'
+import pb from '@/lib/pocketbase/client'
 import {
   PedidoIgnoradoTray,
   PedidoImportadoTray,
@@ -70,6 +71,10 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
     data_mais_nova: string
   } | null>(null)
   const [apagando, setApagando] = useState(false)
+  const [numerosCancelados, setNumerosCancelados] = useState('')
+  const [procurandoCancelados, setProcurandoCancelados] = useState(false)
+  // Pedidos Tray pedidos em "Reimportar cancelados": "Tentar estes de novo" mantém o modo.
+  const reimportarRef = useRef(new Set<string>())
 
   // Saiu da tela: a rodada em andamento para (não fica rodando escondida).
   useEffect(() => {
@@ -132,7 +137,60 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
     }
   }
 
-  const executar = async (pedidoIds?: string[]) => {
+  /**
+   * Pedidos cancelados no Trevvo por engano (nº do pedido no Trevvo): acha o pedido da Tray de
+   * cada um e importa de novo. A Tray ainda precisa estar "A ENVIAR" (sem nota).
+   */
+  const reimportarCancelados = async () => {
+    const numeros = Array.from(
+      new Set(
+        numerosCancelados
+          .split(/[^0-9]+/)
+          .map((x) => Number(x))
+          .filter((n) => n > 0 && n < 1e9),
+      ),
+    ).slice(0, 20)
+    if (numeros.length === 0) {
+      toast({ title: 'Informe os números dos pedidos cancelados (ex.: 364, 365, 375).' })
+      return
+    }
+    setProcurandoCancelados(true)
+    try {
+      const recs = await pb.collection('vendas').getFullList<{
+        numero: number
+        pedido_externo_id: string
+      }>({
+        filter:
+          `empresa_id = '${empresaId}' && origem_externa = 'tray' && status = 'Cancelada' && ` +
+          `pedido_externo_id != '' && (${numeros.map((n) => `numero = ${n}`).join(' || ')})`,
+        fields: 'numero,pedido_externo_id',
+        requestKey: null,
+      })
+      const achados = new Set(recs.map((r) => r.numero))
+      const faltam = numeros.filter((n) => !achados.has(n))
+      if (faltam.length) {
+        toast({
+          title: `Não encontrados como pedido da Tray cancelado nesta empresa: ${faltam.join(', ')}`,
+          variant: 'destructive',
+        })
+      }
+      const ids = Array.from(new Set(recs.map((r) => r.pedido_externo_id)))
+      if (ids.length === 0) return
+      setNumerosCancelados('')
+      for (const id of ids) reimportarRef.current.add(id)
+      await executar(ids, true)
+    } catch (err) {
+      toast({
+        title: 'Não foi possível procurar os pedidos cancelados',
+        description: mensagemErroTray(err, 'Tente novamente.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setProcurandoCancelados(false)
+    }
+  }
+
+  const executar = async (pedidoIds?: string[], reimportar = false) => {
     setConfirmar(false)
     setRodando(true)
     setTerminou(false)
@@ -160,6 +218,7 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
           execucao_id: execucaoId,
           pedido_ids: pedidoIds,
           ignorar_ids: ignoradosRodada,
+          reimportar_cancelados: reimportar || undefined,
         })
         // Os que entraram nesta rodada também vão em ignorar_ids, para não contarem como "já
         // estavam no Trevvo" na próxima chamada.
@@ -268,6 +327,29 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
           </Button>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 p-2">
+          <span className="text-slate-600">
+            Pedido cancelado no Trevvo por engano e ainda A ENVIAR na Tray? Informe o nº do pedido
+            no Trevvo para importar de novo:
+          </span>
+          <Input
+            className="h-8 w-[220px] text-xs"
+            placeholder="ex.: 364, 365, 375"
+            value={numerosCancelados}
+            onChange={(e) => setNumerosCancelados(e.target.value)}
+            disabled={rodando || procurandoCancelados}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void reimportarCancelados()}
+            disabled={rodando || apagando || procurandoCancelados || !numerosCancelados.trim()}
+          >
+            {procurandoCancelados ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+            Reimportar cancelados
+          </Button>
+        </div>
+
         {ignorados.length > 0 && (
           <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50 p-2">
             <div className="flex items-center justify-between gap-2">
@@ -278,7 +360,13 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
                 size="sm"
                 variant="outline"
                 disabled={rodando}
-                onClick={() => void executar(ignorados.map((g) => g.pedido_id).slice(0, 20))}
+                onClick={() => {
+                  const ids = ignorados.map((g) => g.pedido_id).slice(0, 20)
+                  void executar(
+                    ids,
+                    ids.some((id) => reimportarRef.current.has(id)),
+                  )
+                }}
               >
                 Tentar estes de novo
               </Button>
