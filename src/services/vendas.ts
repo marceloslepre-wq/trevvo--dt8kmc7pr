@@ -818,7 +818,11 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
   if (filtros.data_fim) {
     condicoes.push(`data_emissao <= '${filtros.data_fim}'`)
   }
-  if (filtros.termo_busca) {
+  const pedidoEtiqueta = /^P(\d{1,9})$/i.exec((filtros.termo_busca || '').trim())
+  if (pedidoEtiqueta) {
+    // Código de barras "P272" do DANFE etiqueta do Trevvo = pedido nº 272
+    condicoes.push(`numero = ${Number(pedidoEtiqueta[1])}`)
+  } else if (filtros.termo_busca) {
     const termo = filtros.termo_busca.replace(/'/g, "\\'")
     const num = Number(termo)
     // Também acha pelo número do pedido no marketplace / Tray (pedidos importados)

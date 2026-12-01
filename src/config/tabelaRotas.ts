@@ -268,6 +268,15 @@ export const ROTAS: ItemRota[] = [
     ordem: 14,
     ocultoNoMenu: true,
   },
+  {
+    rota: '/movel/envio',
+    rotulo: 'Separação e envio (celular)',
+    grupo: 'Vendas e PDV',
+    modulo: 'vendas',
+    acaoMinima: 'ver',
+    ordem: 15,
+    ocultoNoMenu: true,
+  },
 
   // ---------- Estoque ----------
   {
