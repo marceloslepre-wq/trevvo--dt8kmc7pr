@@ -72,6 +72,12 @@ export const VendasListaPage: React.FC = () => {
   const podeGravarVendas = pode('vendas', 'criar') || pode('vendas', 'editar')
   const podeExcluirVendas = pode('vendas', 'excluir')
 
+  // Abre o pedido em uma nova aba, mantendo a lista aberta
+  const abrirPedidoNovaAba = (vendaId: string) => {
+    const w = window.open(`/vendas/pedidos/${vendaId}`, '_blank')
+    if (!w) navigate(`/vendas/pedidos/${vendaId}`)
+  }
+
   const [vendas, setVendas] = useState<Venda[]>([])
   const [notasPorVenda, setNotasPorVenda] = useState<
     Record<string, { numero: number; serie: string; status: string }>
@@ -667,7 +673,7 @@ export const VendasListaPage: React.FC = () => {
                     <tr
                       key={v.id}
                       className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
-                      onClick={() => navigate(`/vendas/pedidos/${v.id}`)}
+                      onClick={() => abrirPedidoNovaAba(v.id)}
                     >
                       {/* Número + Tipo */}
                       <td className="py-3 px-3 font-semibold text-slate-900">
@@ -824,7 +830,7 @@ export const VendasListaPage: React.FC = () => {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-48 text-xs">
-                            <DropdownMenuItem onClick={() => navigate(`/vendas/pedidos/${v.id}`)}>
+                            <DropdownMenuItem onClick={() => abrirPedidoNovaAba(v.id)}>
                               <Eye className="mr-2 h-3.5 w-3.5" />
                               Visualizar / Editar
                             </DropdownMenuItem>
