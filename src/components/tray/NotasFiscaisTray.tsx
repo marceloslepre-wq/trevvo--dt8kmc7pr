@@ -16,7 +16,12 @@ import {
 } from '@/components/ui/alert-dialog'
 import pb from '@/lib/pocketbase/client'
 import { toast } from '@/hooks/use-toast'
-import { notasFiscaisTray, type ResultadoNotaTray } from '@/services/tray'
+import {
+  notasFiscaisTray,
+  situacaoPedidosMarketplace,
+  type ResultadoNotaTray,
+  type SituacaoMarketplace,
+} from '@/services/tray'
 
 /**
  * Nota fiscal nos pedidos da Tray.
@@ -39,6 +44,7 @@ interface Linha {
   numero: number
   canal: string
   pedido_tray: string
+  pedido_marketplace: string
   cliente: string
   data: string
   total: number
@@ -67,12 +73,16 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [filtro, setFiltro] = useState('')
   const [confirmar, setConfirmar] = useState(false)
+  const [confirmarFora, setConfirmarFora] = useState(false)
+  const [situacao, setSituacao] = useState<Record<string, SituacaoMarketplace>>({})
+  const [colados, setColados] = useState('')
   const [formato, setFormato] = useState<'form' | 'form-invoice' | 'json'>('form')
 
   const carregar = useCallback(async () => {
     if (!empresaId) return
     setCarregando(true)
     setEstado({})
+    setSituacao({})
     setMarcados(new Set())
     try {
       const n = Math.min(Math.max(parseInt(dias, 10) || 15, 1), 120)
@@ -88,13 +98,14 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
         numero: number
         canal_externo: string
         pedido_externo_id: string
+        pedido_marketplace: string
         data_emissao: string
         valor_total: number
         expand?: { cliente_id?: { nome_razao_social?: string } }
       }>({
         filter: `empresa_id = '${empresaId}' && origem_externa = 'tray' && ativo = true && ${filtroStatus}`,
         fields:
-          'id,numero,canal_externo,pedido_externo_id,data_emissao,valor_total,expand.cliente_id.nome_razao_social',
+          'id,numero,canal_externo,pedido_externo_id,pedido_marketplace,data_emissao,valor_total,expand.cliente_id.nome_razao_social',
         expand: 'cliente_id',
         sort: '-numero',
         batch: 500,
@@ -106,6 +117,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
           numero: r.numero,
           canal: (r.canal_externo || '').trim() || 'Sem canal',
           pedido_tray: r.pedido_externo_id || '',
+          pedido_marketplace: r.pedido_marketplace || '',
           cliente: r.expand?.cliente_id?.nome_razao_social || '-',
           data: r.data_emissao || '',
           total: Number(r.valor_total) || 0,
@@ -184,6 +196,138 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
         description: 'Veja a coluna "Nota na Tray" de cada pedido.',
       })
     }
+  }
+
+  const consultarMarketplace = async (ids: string[]) => {
+    try {
+      for (let i = 0; i < ids.length; i += LOTE) {
+        const parte = ids.slice(i, i + LOTE)
+        setRodando(
+          `Consultando o Mercado Livre ${Math.min(i + LOTE, ids.length)} de ${ids.length}...`,
+        )
+        try {
+          const r = await situacaoPedidosMarketplace(empresaId, 'consultar', parte)
+          setSituacao((ant) => {
+            const novo = { ...ant }
+            for (const x of r.resultados || []) novo[x.venda_id] = x
+            return novo
+          })
+        } catch (err) {
+          const msg = msgErro(err)
+          setSituacao((ant) => {
+            const novo = { ...ant }
+            for (const id of parte)
+              novo[id] = { venda_id: id, numero: 0, conclusao: 'indefinido', detalhe: msg }
+            return novo
+          })
+        }
+      }
+    } finally {
+      setRodando('')
+    }
+  }
+
+  const marcarFora = async (ids: string[]) => {
+    let ok = 0
+    const falhas: string[] = []
+    try {
+      for (let i = 0; i < ids.length; i += LOTE) {
+        const parte = ids.slice(i, i + LOTE)
+        setRodando(`Marcando ${Math.min(i + LOTE, ids.length)} de ${ids.length}...`)
+        try {
+          const r = await situacaoPedidosMarketplace(empresaId, 'marcar_fora', parte)
+          for (const x of r.resultados || []) {
+            if (x.ok) ok++
+            else falhas.push(`nº ${x.numero}: ${x.mensagem || ''}`)
+          }
+        } catch (err) {
+          falhas.push(msgErro(err))
+        }
+      }
+    } finally {
+      setRodando('')
+    }
+    toast({
+      title: `${ok} pedido(s) marcados como faturados fora do Trevvo`,
+      description: falhas.length
+        ? falhas.slice(0, 5).join(' | ')
+        : 'Eles saíram de "Pedidos a faturar".',
+      variant: falhas.length ? 'destructive' : undefined,
+    })
+    await carregar()
+  }
+
+  // Compara com a lista colada de pedidos que o marketplace mostra "aguardando nota fiscal".
+  // Só julga o marketplace que tem ao menos um número na lista (Amazon 000-0000000-0000000,
+  // Shopee 6 dígitos + 8 letras/números, Mercado Livre 10 a 20 dígitos).
+  const tipoCodigo = (cod: string) => {
+    const c = (cod || '').trim().toUpperCase()
+    if (/^\d{3}-?\d{7}-?\d{7}$/.test(c)) return 'amazon'
+    if (/^\d{6}[A-Z0-9]{8}$/.test(c) && /[A-Z]/.test(c)) return 'shopee'
+    if (/^\d{10,20}$/.test(c)) return 'ml'
+    return ''
+  }
+  const compararColados = () => {
+    const lista = colados
+      .split(/[\s,;]+/)
+      .map((x) => x.trim().toUpperCase())
+      .filter((x) => x && !x.startsWith('#'))
+    const conj = new Set(lista.map((x) => x.replace(/[^0-9A-Z]/g, '')))
+    const tipos = new Set(lista.map(tipoCodigo).filter(Boolean))
+    if (tipos.size === 0) {
+      toast({
+        title: 'Nenhum número de pedido reconhecido na lista colada.',
+        variant: 'destructive',
+      })
+      return
+    }
+    const nomes: Record<string, string> = {
+      amazon: 'Amazon',
+      shopee: 'Shopee',
+      ml: 'Mercado Livre',
+    }
+    setSituacao((ant) => {
+      const novo = { ...ant }
+      for (const l of linhas) {
+        const tipo = tipoCodigo(l.pedido_marketplace)
+        if (!tipo || !tipos.has(tipo)) continue
+        const cod = l.pedido_marketplace.toUpperCase().replace(/[^0-9A-Z]/g, '')
+        if (conj.has(cod)) {
+          novo[l.id] = {
+            venda_id: l.id,
+            numero: l.numero,
+            conclusao: 'pendente',
+            detalhe: `Aguardando NF na ${nomes[tipo]} (lista colada).`,
+          }
+        } else {
+          novo[l.id] = {
+            venda_id: l.id,
+            numero: l.numero,
+            conclusao: 'ja_tratado',
+            detalhe: `Não está aguardando NF na ${nomes[tipo]} (lista colada).`,
+          }
+        }
+      }
+      return novo
+    })
+    toast({
+      title: 'Comparação feita',
+      description: `Marketplaces na lista: ${Array.from(tipos)
+        .map((t) => nomes[t])
+        .join(', ')}. Veja a coluna Marketplace.`,
+    })
+  }
+
+  const jaTratados = visiveis.filter((l) => situacao[l.id]?.conclusao === 'ja_tratado')
+
+  const celulaMarketplace = (l: Linha) => {
+    const s = situacao[l.id]
+    if (!s) return <span className="text-slate-400">não consultado</span>
+    if (s.conclusao === 'ja_tratado')
+      return <span className="font-semibold text-red-700">JÁ TRATADO: {s.detalhe}</span>
+    if (s.conclusao === 'pendente')
+      return <span className="text-green-700">Pendente (pode faturar): {s.detalhe}</span>
+    return <span className="text-slate-500">{s.detalhe || 'Indefinido'}</span>
   }
 
   const alternar = (id: string) =>
@@ -284,6 +428,35 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
             <Search className="mr-1 h-3 w-3" />
             Conferir na Tray ({visiveis.length})
           </Button>
+          {lista === 'abertos' && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!rodando || visiveis.length === 0}
+                onClick={() => consultarMarketplace(visiveis.map((l) => l.id))}
+              >
+                <Search className="mr-1 h-3 w-3" />
+                Conferir no Mercado Livre ({visiveis.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!rodando || jaTratados.length === 0}
+                onClick={() => setMarcados(new Set(jaTratados.map((l) => l.id)))}
+              >
+                Marcar os já tratados ({jaTratados.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={!!rodando || marcados.size === 0}
+                onClick={() => setConfirmarFora(true)}
+              >
+                Tirar do Trevvo: faturado fora ({marcados.size})
+              </Button>
+            </>
+          )}
           {lista === 'faturados' && (
             <>
               <Button
@@ -323,6 +496,30 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
           )}
         </div>
 
+        {lista === 'abertos' && (
+          <div className="space-y-1 rounded-md border border-dashed p-2">
+            <div className="text-slate-600">
+              Cole aqui os números dos pedidos que a Shopee, a Amazon ou o Mercado Livre mostram
+              como <b>aguardando nota fiscal</b>. Pedidos do mesmo marketplace que estão em aberto
+              no Trevvo e NÃO aparecem na lista ficam como "JÁ TRATADO".
+            </div>
+            <textarea
+              className="h-20 w-full rounded-md border border-input bg-background p-1 font-mono text-[11px]"
+              value={colados}
+              onChange={(e) => setColados(e.target.value)}
+              placeholder="701-2868410-5885045&#10;261201PCJ3HG9Q&#10;..."
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!rodando || !colados.trim()}
+              onClick={compararColados}
+            >
+              Comparar com a lista colada
+            </Button>
+          </div>
+        )}
+
         <Input
           className="h-8 max-w-md text-xs"
           placeholder="Filtrar por cliente, canal, pedido Tray ou nº da venda"
@@ -341,7 +538,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
             <table className="w-full">
               <thead className="sticky top-0 bg-slate-50 text-left">
                 <tr>
-                  {lista === 'faturados' && <th className="p-1" />}
+                  <th className="p-1" />
                   <th className="p-1">Nº</th>
                   <th className="p-1">Data</th>
                   <th className="p-1">Canal</th>
@@ -349,21 +546,20 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
                   <th className="p-1">Cliente</th>
                   <th className="p-1 text-right">Total</th>
                   <th className="p-1">Nota na Tray</th>
+                  {lista === 'abertos' && <th className="p-1">Marketplace</th>}
                 </tr>
               </thead>
               <tbody>
                 {visiveis.map((l) => (
                   <tr key={l.id} className="border-t">
-                    {lista === 'faturados' && (
-                      <td className="p-1">
-                        <input
-                          type="checkbox"
-                          checked={marcados.has(l.id)}
-                          disabled={!!rodando}
-                          onChange={() => alternar(l.id)}
-                        />
-                      </td>
-                    )}
+                    <td className="p-1">
+                      <input
+                        type="checkbox"
+                        checked={marcados.has(l.id)}
+                        disabled={!!rodando}
+                        onChange={() => alternar(l.id)}
+                      />
+                    </td>
                     <td className="p-1">{l.numero}</td>
                     <td className="p-1">{dataBr(l.data)}</td>
                     <td className="p-1">{l.canal}</td>
@@ -386,12 +582,42 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
                         </details>
                       )}
                     </td>
+                    {lista === 'abertos' && <td className="p-1">{celulaMarketplace(l)}</td>}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
+
+        <AlertDialog open={confirmarFora} onOpenChange={setConfirmarFora}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Tirar {marcados.size} pedido(s) do Trevvo como "faturado fora"?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Use só para pedidos que já foram faturados pelo Uniplus. Eles ficam como "Cancelada"
+                no Trevvo, com a observação "Faturado fora do Trevvo (Uniplus)", saem de "Pedidos a
+                faturar" e não voltam na próxima importação. Nada é alterado na Tray nem no
+                marketplace. Pedidos com NF-e autorizada no Trevvo não são alterados.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setConfirmarFora(false)
+                  const ids = Array.from(marcados)
+                  setMarcados(new Set())
+                  marcarFora(ids)
+                }}
+              >
+                Tirar do Trevvo
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         <AlertDialog open={confirmar} onOpenChange={setConfirmar}>
           <AlertDialogContent>
