@@ -352,6 +352,7 @@ export async function importarPedidosTray(dados: {
   execucao_id: string
   pedido_ids?: string[]
   ignorar_ids?: string[]
+  reimportar_cancelados?: boolean
 }): Promise<LoteImportacaoTray> {
   return await pb.send<LoteImportacaoTray>('/backend/v1/tray/pedidos/importar', {
     method: 'POST',

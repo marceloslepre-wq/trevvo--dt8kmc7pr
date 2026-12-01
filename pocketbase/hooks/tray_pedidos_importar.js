@@ -14,7 +14,8 @@
  *  - frete, desconto e acréscimo ajustados para o total bater com o da Tray;
  *  - canal (MERCADO LIVRE, SHOPEE, AMAZON...) e número do pedido no marketplace guardados.
  * O mesmo pedido nunca entra duas vezes (vendas.origem_externa + pedido_externo_id, índice
- * único). Pedido com item sem vínculo, produto inativo ou sem CPF/CNPJ NÃO entra: volta na
+ * único, que desde a 0168 ignora as canceladas: com reimportar_cancelados + pedido_ids, um pedido
+ * cancelado no Trevvo entra de novo se na Tray ainda estiver A ENVIAR). Pedido com item sem vínculo, produto inativo ou sem CPF/CNPJ NÃO entra: volta na
  * lista de ignorados com o motivo. Não grava nada na Tray e não mexe no estoque: o pedido em
  * aberto só reserva (o envio de estoque para a Tray desconta essa reserva). O estoque baixa
  * quando o pedido é finalizado/faturado.
@@ -32,7 +33,7 @@
  * Rota:
  *   POST /backend/v1/tray/pedidos/importar   (administrador)
  *   body { empresa_id, pagina, data_inicio, execucao_id, pedido_ids?: [], ignorar_ids?: [],
- *          confirmar: true }
+ *          reimportar_cancelados?: true (só com pedido_ids), confirmar: true }
  */
 routerAdd(
   'POST',
@@ -702,7 +703,7 @@ routerAdd(
       return out
     }
 
-    function jaImportado(empresaId, pedidoId) {
+    function jaImportado(empresaId, pedidoId, ignorarCancelados) {
       try {
         const r = $app.findFirstRecordByFilter(
           'vendas',
@@ -710,7 +711,8 @@ routerAdd(
             empresaId +
             "' && origem_externa = 'tray' && pedido_externo_id = '" +
             pedidoId +
-            "'",
+            "'" +
+            (ignorarCancelados ? " && status != 'Cancelada'" : ''),
         )
         return r ? r.getInt('numero') || -1 : 0
       } catch (_) {
@@ -729,6 +731,9 @@ routerAdd(
 
     try {
       const corpo = lerCorpo()
+      // reimportarCancelados: só com pedido_ids. Um pedido cancelado no Trevvo (ex.: cancelado por
+      // engano) pode entrar de novo; a Tray ainda precisa dizer "A ENVIAR" (sem nota).
+      const reimportarCancelados = corpo.reimportar_cancelados === true
       const ctx = contextoDoUsuario(auth)
       if (!ctx.admin) {
         return c.json(403, {
@@ -971,7 +976,7 @@ routerAdd(
             continue
           }
         }
-        if (jaImportado(empresa.id, pedidoId)) {
+        if (jaImportado(empresa.id, pedidoId, reimportarCancelados && idsPedidos.length > 0)) {
           jaImportados++
           // Pedido já importado sem o código de envio (o ML só gera o "Envio:" depois):
           // relê o pedido na Tray e completa envio, rastreio e data de envio.
