@@ -323,6 +323,61 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
     })
   }
 
+  // CSV da lista visível com a situação no marketplace (Excel abre com ;).
+  const baixarCsv = () => {
+    const esc = (v: string | number) => {
+      const t = String(v ?? '')
+      return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t
+    }
+    const situ = (id: string) => {
+      const x = situacao[id]
+      if (!x) return ['nao consultado', '']
+      const c =
+        x.conclusao === 'ja_tratado'
+          ? 'JA TRATADO'
+          : x.conclusao === 'pendente'
+            ? 'PENDENTE'
+            : 'INDEFINIDO'
+      return [c, x.detalhe || '']
+    }
+    const linhasCsv = [
+      [
+        'Nº',
+        'Data',
+        'Canal',
+        'Pedido Tray',
+        'Pedido marketplace',
+        'Cliente',
+        'Total',
+        'Situação',
+        'Detalhe',
+      ].join(';'),
+      ...visiveis.map((l) => {
+        const [c, d] = situ(l.id)
+        return [
+          l.numero,
+          dataBr(l.data),
+          l.canal,
+          l.pedido_tray,
+          l.pedido_marketplace,
+          l.cliente,
+          l.total.toFixed(2).replace('.', ','),
+          c,
+          d,
+        ]
+          .map(esc)
+          .join(';')
+      }),
+    ]
+    const blob = new Blob(['\ufeff' + linhasCsv.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `pedidos-tray-${lista}-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   const jaTratados = visiveis.filter((l) => situacao[l.id]?.conclusao === 'ja_tratado')
 
   const celulaMarketplace = (l: Linha) => {
@@ -443,6 +498,14 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
               >
                 <Search className="mr-1 h-3 w-3" />
                 Conferir no Mercado Livre ({visiveis.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={visiveis.length === 0}
+                onClick={baixarCsv}
+              >
+                Baixar lista (CSV)
               </Button>
               <Button
                 size="sm"
