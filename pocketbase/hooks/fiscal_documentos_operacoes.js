@@ -339,23 +339,14 @@ routerAdd('POST', '/backend/v1/fiscal/montar-rascunho', (c) => {
           if (['1', '2', '3', '8'].includes(origMercStrRecalc)) {
             aliqMatrizRecalc = 4
           } else if (ufEmitenteRecalc && destinatarioUfRecalc) {
-            try {
-              const matsRecalc = txApp.findRecordsByFilter(
-                'icms_interestadual',
-                `uf_origem = '${ufEmitenteRecalc}' && uf_destino = '${destinatarioUfRecalc}' && ativo = true`,
-                '',
-                1,
-                0,
-              )
-              if (
-                matsRecalc.length > 0 &&
-                matsRecalc[0].get('aliquota') !== null &&
-                matsRecalc[0].get('aliquota') !== undefined &&
-                matsRecalc[0].get('aliquota') !== ''
-              ) {
-                aliqMatrizRecalc = matsRecalc[0].getFloat('aliquota')
-              }
-            } catch (_) {}
+            // Regra legal (Res. Senado 22/1989): 7% só de S/SE (exceto ES) para N/NE/CO/ES;
+            // demais 12%. Não usa a matriz icms_interestadual (tinha ES->N/NE/CO = 7%).
+            const sulSudesteRecalc = ['SP', 'RJ', 'MG', 'RS', 'SC', 'PR']
+            aliqMatrizRecalc =
+              sulSudesteRecalc.includes(ufEmitenteRecalc) &&
+              !sulSudesteRecalc.includes(destinatarioUfRecalc)
+                ? 7
+                : 12
           }
           if (aliqMatrizRecalc !== null && aliqMatrizRecalc !== undefined) {
             aliqIcmsRecalc = aliqMatrizRecalc
