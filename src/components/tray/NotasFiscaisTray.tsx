@@ -1,0 +1,390 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { FileUp, Loader2, RefreshCw, Search } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import pb from '@/lib/pocketbase/client'
+import { toast } from '@/hooks/use-toast'
+import { notasFiscaisTray, type ResultadoNotaTray } from '@/services/tray'
+
+/**
+ * Nota fiscal nos pedidos da Tray.
+ *
+ * - "Faturados no Trevvo": vendas Tray com NF-e autorizada. "Conferir na Tray" mostra se a nota
+ *   já está no pedido; "Enviar notas marcadas" registra a NF-e no pedido da Tray (a Tray repassa
+ *   ao marketplace e libera o envio). Nunca envia se o pedido já tem outra nota na Tray.
+ * - "Em aberto": pedidos importados ainda não faturados. "Conferir na Tray" mostra se já existe
+ *   nota no pedido (por exemplo, emitida pelo Uniplus): esses NÃO devem ser faturados de novo.
+ *
+ * Só "Enviar" grava na Tray, e sempre com confirmação.
+ */
+
+interface Props {
+  empresaId: string
+}
+
+interface Linha {
+  id: string
+  numero: number
+  canal: string
+  pedido_tray: string
+  cliente: string
+  data: string
+  total: number
+}
+
+type Lista = 'faturados' | 'abertos'
+
+const fmt = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const dataBr = (d: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '')
+  return m ? `${m[3]}/${m[2]}` : '-'
+}
+const msgErro = (err: unknown) => {
+  const e = err as { response?: { mensagem?: string; message?: string }; message?: string }
+  return e?.response?.mensagem || e?.response?.message || e?.message || 'Erro desconhecido.'
+}
+const LOTE = 10
+
+export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
+  const [lista, setLista] = useState<Lista>('faturados')
+  const [dias, setDias] = useState('15')
+  const [linhas, setLinhas] = useState<Linha[]>([])
+  const [carregando, setCarregando] = useState(false)
+  const [rodando, setRodando] = useState('')
+  const [estado, setEstado] = useState<Record<string, ResultadoNotaTray>>({})
+  const [marcados, setMarcados] = useState<Set<string>>(new Set())
+  const [filtro, setFiltro] = useState('')
+  const [confirmar, setConfirmar] = useState(false)
+
+  const carregar = useCallback(async () => {
+    if (!empresaId) return
+    setCarregando(true)
+    setEstado({})
+    setMarcados(new Set())
+    try {
+      const n = Math.min(Math.max(parseInt(dias, 10) || 15, 1), 120)
+      const d = new Date()
+      d.setDate(d.getDate() - n)
+      const desde = d.toISOString().slice(0, 10)
+      const filtroStatus =
+        lista === 'faturados'
+          ? `status = 'Finalizada' && documento_fiscal_status = 'Autorizada' && data_emissao >= '${desde}'`
+          : `status = 'Pedido em aberto'`
+      const recs = await pb.collection('vendas').getFullList<{
+        id: string
+        numero: number
+        canal_externo: string
+        pedido_externo_id: string
+        data_emissao: string
+        valor_total: number
+        expand?: { cliente_id?: { nome_razao_social?: string } }
+      }>({
+        filter: `empresa_id = '${empresaId}' && origem_externa = 'tray' && ativo = true && ${filtroStatus}`,
+        fields:
+          'id,numero,canal_externo,pedido_externo_id,data_emissao,valor_total,expand.cliente_id.nome_razao_social',
+        expand: 'cliente_id',
+        sort: '-numero',
+        batch: 500,
+        requestKey: null,
+      })
+      setLinhas(
+        recs.map((r) => ({
+          id: r.id,
+          numero: r.numero,
+          canal: (r.canal_externo || '').trim() || 'Sem canal',
+          pedido_tray: r.pedido_externo_id || '',
+          cliente: r.expand?.cliente_id?.nome_razao_social || '-',
+          data: r.data_emissao || '',
+          total: Number(r.valor_total) || 0,
+        })),
+      )
+    } catch (err) {
+      toast({
+        title: 'Erro ao carregar pedidos',
+        description: msgErro(err),
+        variant: 'destructive',
+      })
+    } finally {
+      setCarregando(false)
+    }
+  }, [empresaId, lista, dias])
+
+  useEffect(() => {
+    carregar()
+  }, [carregar])
+
+  const visiveis = useMemo(() => {
+    const f = filtro.trim().toLowerCase()
+    if (!f) return linhas
+    return linhas.filter(
+      (l) =>
+        l.cliente.toLowerCase().includes(f) ||
+        l.canal.toLowerCase().includes(f) ||
+        l.pedido_tray.includes(f) ||
+        String(l.numero) === f,
+    )
+  }, [linhas, filtro])
+
+  const executar = async (acao: 'consultar' | 'enviar', ids: string[]) => {
+    if (ids.length === 0) return
+    try {
+      for (let i = 0; i < ids.length; i += LOTE) {
+        const parte = ids.slice(i, i + LOTE)
+        setRodando(
+          `${acao === 'enviar' ? 'Enviando' : 'Conferindo'} ${Math.min(i + LOTE, ids.length)} de ${ids.length}...`,
+        )
+        try {
+          const r = await notasFiscaisTray(empresaId, acao, parte)
+          setEstado((ant) => {
+            const novo = { ...ant }
+            for (const res of r.resultados || []) {
+              novo[res.venda_id] = res
+            }
+            return novo
+          })
+        } catch (err) {
+          const msg = msgErro(err)
+          setEstado((ant) => {
+            const novo = { ...ant }
+            for (const id of parte) {
+              novo[id] = {
+                venda_id: id,
+                numero: 0,
+                pedido_tray: '',
+                ok: false,
+                enviada: false,
+                mensagem: msg,
+                notas_tray: [],
+              }
+            }
+            return novo
+          })
+        }
+      }
+    } finally {
+      setRodando('')
+    }
+    if (acao === 'enviar') {
+      setMarcados(new Set())
+      toast({
+        title: 'Envio de notas para a Tray concluído',
+        description: 'Veja a coluna "Nota na Tray" de cada pedido.',
+      })
+    }
+  }
+
+  const alternar = (id: string) =>
+    setMarcados((ant) => {
+      const novo = new Set(ant)
+      if (novo.has(id)) novo.delete(id)
+      else novo.add(id)
+      return novo
+    })
+
+  const semNotaNaTray = visiveis.filter((l) => {
+    const e = estado[l.id]
+    return e && e.ok && e.notas_tray.length === 0
+  })
+
+  const celulaNota = (l: Linha) => {
+    const e = estado[l.id]
+    if (!e) return <span className="text-slate-400">não conferido</span>
+    if (!e.ok) return <span className="text-red-700">{e.mensagem}</span>
+    if (e.notas_tray.length === 0) {
+      return lista === 'faturados' ? (
+        <Badge variant="outline" className="border-amber-500 text-amber-700">
+          Sem nota na Tray
+        </Badge>
+      ) : (
+        <span className="text-slate-600">Sem nota (pode faturar)</span>
+      )
+    }
+    const n = e.notas_tray[0]
+    return (
+      <span className={lista === 'abertos' ? 'font-semibold text-red-700' : 'text-green-700'}>
+        {lista === 'abertos' ? 'JÁ TEM NOTA na Tray: ' : e.enviada ? 'Enviada: ' : 'Na Tray: '}
+        nº {n.numero}
+        {n.serie ? ` série ${n.serie}` : ''}
+        {n.data ? ` (${dataBr(n.data)})` : ''}
+        {e.notas_tray.length > 1 ? ` +${e.notas_tray.length - 1}` : ''}
+      </span>
+    )
+  }
+
+  return (
+    <Card className="notranslate" translate="no">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <FileUp className="h-4 w-4" />
+          Nota fiscal nos pedidos da Tray
+        </CardTitle>
+        <CardDescription>
+          A Tray só libera o envio (e repassa ao marketplace) quando o pedido tem a nota fiscal.
+          Confira e envie aqui a NF-e dos pedidos faturados no Trevvo. Em "Em aberto", confira se um
+          pedido já tem nota na Tray (por exemplo, emitida pelo Uniplus) antes de faturar.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+            value={lista}
+            disabled={!!rodando}
+            onChange={(e) => setLista(e.target.value as Lista)}
+          >
+            <option value="faturados">Faturados no Trevvo (NF-e autorizada)</option>
+            <option value="abertos">Em aberto (ainda não faturados)</option>
+          </select>
+          {lista === 'faturados' && (
+            <label className="flex items-center gap-1">
+              últimos
+              <Input
+                className="h-8 w-16 text-xs"
+                value={dias}
+                onChange={(e) => setDias(e.target.value.replace(/\D/g, ''))}
+              />
+              dias
+            </label>
+          )}
+          <Button size="sm" variant="outline" onClick={carregar} disabled={carregando || !!rodando}>
+            <RefreshCw className="mr-1 h-3 w-3" />
+            Recarregar
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!!rodando || visiveis.length === 0}
+            onClick={() =>
+              executar(
+                'consultar',
+                visiveis.map((l) => l.id),
+              )
+            }
+          >
+            <Search className="mr-1 h-3 w-3" />
+            Conferir na Tray ({visiveis.length})
+          </Button>
+          {lista === 'faturados' && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!rodando || semNotaNaTray.length === 0}
+                onClick={() => setMarcados(new Set(semNotaNaTray.map((l) => l.id)))}
+              >
+                Marcar os sem nota na Tray ({semNotaNaTray.length})
+              </Button>
+              <Button
+                size="sm"
+                disabled={!!rodando || marcados.size === 0}
+                onClick={() => setConfirmar(true)}
+              >
+                <FileUp className="mr-1 h-3 w-3" />
+                Enviar notas marcadas ({marcados.size})
+              </Button>
+            </>
+          )}
+          {rodando && (
+            <span className="flex items-center gap-1 text-blue-700">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {rodando}
+            </span>
+          )}
+        </div>
+
+        <Input
+          className="h-8 max-w-md text-xs"
+          placeholder="Filtrar por cliente, canal, pedido Tray ou nº da venda"
+          value={filtro}
+          onChange={(e) => setFiltro(e.target.value)}
+        />
+
+        {carregando ? (
+          <div className="flex items-center gap-2 text-slate-500">
+            <Loader2 className="h-3 w-3 animate-spin" /> Carregando...
+          </div>
+        ) : visiveis.length === 0 ? (
+          <div className="text-slate-500">Nenhum pedido nesta lista.</div>
+        ) : (
+          <div className="max-h-96 overflow-auto rounded-md border">
+            <table className="w-full">
+              <thead className="sticky top-0 bg-slate-50 text-left">
+                <tr>
+                  {lista === 'faturados' && <th className="p-1" />}
+                  <th className="p-1">Nº</th>
+                  <th className="p-1">Data</th>
+                  <th className="p-1">Canal</th>
+                  <th className="p-1">Pedido Tray</th>
+                  <th className="p-1">Cliente</th>
+                  <th className="p-1 text-right">Total</th>
+                  <th className="p-1">Nota na Tray</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visiveis.map((l) => (
+                  <tr key={l.id} className="border-t">
+                    {lista === 'faturados' && (
+                      <td className="p-1">
+                        <input
+                          type="checkbox"
+                          checked={marcados.has(l.id)}
+                          disabled={!!rodando}
+                          onChange={() => alternar(l.id)}
+                        />
+                      </td>
+                    )}
+                    <td className="p-1">{l.numero}</td>
+                    <td className="p-1">{dataBr(l.data)}</td>
+                    <td className="p-1">{l.canal}</td>
+                    <td className="p-1">{l.pedido_tray}</td>
+                    <td className="p-1">{l.cliente}</td>
+                    <td className="p-1 text-right">{fmt(l.total)}</td>
+                    <td className="p-1">{celulaNota(l)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <AlertDialog open={confirmar} onOpenChange={setConfirmar}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Enviar {marcados.size} nota(s) para a Tray?</AlertDialogTitle>
+              <AlertDialogDescription>
+                A NF-e autorizada de cada pedido marcado será registrada no pedido da Tray (chave,
+                número, série, data e valor). A Tray repassa a nota ao marketplace. Pedidos que já
+                têm nota na Tray são pulados.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setConfirmar(false)
+                  executar('enviar', Array.from(marcados))
+                }}
+              >
+                Enviar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </CardContent>
+    </Card>
+  )
+}
+
+export default NotasFiscaisTray
