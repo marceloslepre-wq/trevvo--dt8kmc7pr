@@ -953,26 +953,42 @@ routerAdd(
                 )
               }
 
-              let cfop = itRec.getString('cfop') || (regraRec ? regraRec.getString('cfop') : '')
+              // Retrato fiscal gravado no item vale só se foi feito para a MESMA direção da
+              // operação atual. Ex.: pedido da Tray importado com o CFOP interno do produto
+              // (5102/5405) e cliente de outra UF: CFOP/CST/CSOSN/alíquota do item são
+              // ignorados e vêm da regra do cenário atual do perfil (6108/6102/6404...).
+              const cfopItemGravado = itRec.getString('cfop') || ''
+              const direcaoItem = cfopItemGravado.charAt(0)
+              const usarRetratoItem =
+                !cfopItemGravado ||
+                (ehOperacaoInterna
+                  ? direcaoItem === '5' || direcaoItem === '1'
+                  : direcaoItem === '6' || direcaoItem === '2')
+              let cfop =
+                (usarRetratoItem ? cfopItemGravado : '') ||
+                (regraRec ? regraRec.getString('cfop') : '')
               const origemMercadoria =
                 itRec.getString('origem') || (regraRec ? regraRec.getString('origem') : '0') || '0'
               let cstIcms =
-                itRec.getString('cst_icms') || (regraRec ? regraRec.getString('cst_icms') : '')
-              let csosn = itRec.getString('csosn') || (regraRec ? regraRec.getString('csosn') : '')
+                (usarRetratoItem ? itRec.getString('cst_icms') : '') ||
+                (regraRec ? regraRec.getString('cst_icms') : '')
+              let csosn =
+                (usarRetratoItem ? itRec.getString('csosn') : '') ||
+                (regraRec ? regraRec.getString('csosn') : '')
               const modBcIcms = regraRec ? regraRec.getString('mod_bc_icms') || '3' : '3'
               const reducaoBcIcms = regraRec
                 ? regraRec.getFloat('reducao_bc_icms_percentual') ||
                   regraRec.getFloat('reducao_bc_icms') ||
                   0
                 : 0
+              const aliqIcmsItem = usarRetratoItem ? itRec.getFloat('aliquota_icms') || 0 : 0
               let aliqIcms =
-                itRec.getFloat('aliquota_icms') ||
-                (regraRec ? regraRec.getFloat('aliquota_icms') || 0 : 0)
+                aliqIcmsItem || (regraRec ? regraRec.getFloat('aliquota_icms') || 0 : 0)
 
               // Se a alíquota de ICMS não foi informada manualmente no item da venda
               // e for operação interestadual com CST de ICMS tributado com destaque (00, 10, 20, 70, 90),
               // busca a alíquota na matriz icms_interestadual (UF emitente × UF destino × origem do item).
-              const aliqIcmsInformadaManualmente = (itRec.getFloat('aliquota_icms') || 0) > 0
+              const aliqIcmsInformadaManualmente = aliqIcmsItem > 0
               if (!ehOperacaoInterna && !aliqIcmsInformadaManualmente) {
                 const cstsTributadosDestaque = ['00', '10', '20', '70', '90']
                 if (cstsTributadosDestaque.includes(cstIcms)) {
