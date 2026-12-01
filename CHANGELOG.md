@@ -2,6 +2,14 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only (repetição v0.0.649): conferência dos hooks fiscais (fiscal_nfe_operacoes 9.8r3 + fiscal_documentos_operacoes montar-rascunho) + commit + deploy do backend + publicação
+
+- Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro e a reescrita byte-a-byte dos dois hooks alvo, precedência v0.0.604/v0.0.607/608/v0.0.620-649 — commit sem escrita própria é bloqueado pela plataforma).
+- Alvos conferidos com o GitHub main (cf71f63) por evidência da plataforma (árvore sincronizada + estrutura), padrão das rodadas v0.0.632/635/641/647/649 — a comparação byte-a-byte direta com o commit remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`):
+  - `pocketbase/hooks/fiscal_nfe_operacoes.js`: 4.448 linhas, cabeçalho "reenvio 9.8r3 — IBS/CBS no payload da NF-e (modelo 55)", 5 routerAdd no nível superior com as rotas POST /backend/v1/fiscal/emitir-nfe-venda, consultar-situacao-nfe, cancelar-nfe, carta-correcao-nfe e enviar-email-nfe, cada uma fechada com `$apis.requireAuth()` e fechamento correto do arquivo na linha 4448 — íntegro, sem divergência apontada; nada foi trazido do remoto.
+  - `pocketbase/hooks/fiscal_documentos_operacoes.js`: 1.947 linhas, rota POST /backend/v1/fiscal/montar-rascunho, fechamento correto do arquivo na linha 1947 — íntegro, sem divergência apontada; nada foi trazido do remoto.
+- Ação: reescrita byte-a-byte dos dois hooks (SEARCH/REPLACE de conteúdo idêntico, nenhuma linha alterada) para forçar o empacotamento no `deploy_backend` (lição v0.0.607/608; o hook de NF-e tem ~158 KB, acima do limite de escrita integral do builder ~98 KB, exigindo patch) → registro documental → `run_qa` → `commit_changes` → `deploy_backend` + `apply_migrations` → verificação pós-deploy (`list_backend_functions` com as 5 rotas + montar-rascunho, `list_logs` sem erro de boot) → publicação de produção.
+
 ## 2026-12-01 — Deploy-only: conferência dos hooks fiscais (fiscal_nfe_operacoes 9.8r3 + fiscal_documentos_operacoes montar-rascunho) + commit + deploy do backend + publicação
 
 - Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro e a reescrita byte-a-byte dos dois hooks alvo, precedência v0.0.604/v0.0.607/608/v0.0.620-647 — commit sem escrita própria é bloqueado pela plataforma).
