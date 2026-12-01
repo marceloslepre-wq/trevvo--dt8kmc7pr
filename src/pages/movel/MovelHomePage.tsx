@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Barcode, ShoppingCart } from 'lucide-react'
+import { Barcode, PackageCheck, ShoppingCart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 
@@ -26,6 +26,12 @@ export default function MovelHomePage() {
               onClick={() => navigate('/movel/venda')}
             >
               <ShoppingCart className="h-5 w-5" /> Nova venda
+            </Button>
+            <Button
+              className="h-14 w-full justify-start gap-3 text-base"
+              onClick={() => navigate('/movel/envio')}
+            >
+              <PackageCheck className="h-5 w-5" /> Separação e envio
             </Button>
           </CardContent>
         </Card>

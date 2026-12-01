@@ -128,6 +128,7 @@ import MargemCanaisPage from '@/pages/relatorios/MargemCanaisPage'
 import MovelHomePage from '@/pages/movel/MovelHomePage'
 import MovelConsultaPage from '@/pages/movel/MovelConsultaPage'
 import MovelVendaPage from '@/pages/movel/MovelVendaPage'
+import MovelEnvioPage from '@/pages/movel/MovelEnvioPage'
 
 /**
  * PERMISSÕES DE ROTAS (fonte única: src/config/tabelaRotas.ts)
@@ -459,6 +460,7 @@ const App = () => (
                     <Route path="/movel" element={<MovelHomePage />} />
                     <Route path="/movel/consulta" element={<MovelConsultaPage />} />
                     <Route path="/movel/venda" element={<MovelVendaPage />} />
+                    <Route path="/movel/envio" element={<MovelEnvioPage />} />
                   </Route>
 
                   {/* Rota desconhecida redireciona para /painel */}
