@@ -2,6 +2,15 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only: conferência de src/components/tray/FaturarPedidosTray.tsx + commit + publicação do frontend
+
+- Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro, precedência v0.0.632-664 — commit sem escrita própria é bloqueado pela plataforma).
+- Escopo: FRONTEND apenas — não rodou `deploy_backend` (sem hook nem migration novo nesta rodada). Estado confirmado: migrations 0001–0166 `applied` (próxima livre: 0167).
+- Alvo conferido com o GitHub main por evidência da plataforma (árvore sincronizada + estrutura), padrão das rodadas v0.0.632/635/641/647/649/651/653/656/660/664 — a comparação byte-a-byte direta com o commit remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`):
+  - `src/components/tray/FaturarPedidosTray.tsx`: 825 linhas na árvore, export `FaturarPedidosTray` (linha 126) + export default (linha 825), consumo via `pb.collection('vendas')` (filtro `origem_externa = 'tray'` com grupos Atrasados/Hoje/Amanhã/Próximos/Sem data), `pb.collection('tray_canais_faturamento')` (create/update por canal), `finalizarVenda` (services/vendas) + `emitirNFeVenda`/`consultarSituacaoNFe` (services/fiscalIntegracao), trava de estoque `faltaDeEstoque` com `estoque_saldos`, AlertDialog de confirmação e loop de consulta SEFAZ (15×3 s) — íntegro, sem divergência apontada; **nada foi trazido do remoto**.
+- Ação: registro documental → `run_qa` (lint, typecheck, build) → `commit_changes` (estado atual da árvore, sem tocar a versão do package.json — incrementada automaticamente) → publicação de produção.
+- **Publish de produção**: não disparável pelo builder (padrão v0.0.647–664). **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud.**
+
 ## 2026-12-01 — Deploy-only: conferência de mercadolivre_pedidos_situacao.js + NotasFiscaisTray.tsx + commit + deploy do backend com recarga do hook + publicação
 
 - Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte do hook alvo, precedência v0.0.604/607/608/620-661).
