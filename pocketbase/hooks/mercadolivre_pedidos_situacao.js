@@ -417,6 +417,20 @@ routerAdd(
           r.detalhe = 'Pedido cancelado no Mercado Livre.'
           continue
         }
+        // Nota fiscal já anexada no ML? (upload do XML pelo vendedor: /packs/{pack ou pedido}/fiscal_documents)
+        const packOuPedido = o.pack_id ? String(o.pack_id) : String(o.id || codigo)
+        const fd = chamarML('/packs/' + packOuPedido + '/fiscal_documents', token)
+        let temNotaMl = false
+        if (fd.status === 200) {
+          const d = fd.dados || {}
+          const docs = d.fiscal_documents || d.results || (Array.isArray(d) ? d : [])
+          temNotaMl = Array.isArray(docs) && docs.length > 0
+        }
+        if (temNotaMl) {
+          r.conclusao = 'ja_tratado'
+          r.detalhe = 'Já tem nota fiscal anexada no Mercado Livre.'
+          continue
+        }
         const envioId = o.shipping && o.shipping.id ? String(o.shipping.id) : ''
         if (!envioId) {
           r.detalhe = 'Pedido sem envio no ML.'
