@@ -2275,9 +2275,49 @@ routerAdd(
             forma_pagamento: tpag,
             valor_pagamento: round2Re(pg.getFloat('valor') || 0),
           }
-          const bandeiraPg = (pg.getString('bandeira') || '').trim()
+          // Bandeira: a SEFAZ só aceita o código tBand (01 Visa, 02 Mastercard...). Converte o texto
+          // digitado ("Visa", "Master") e não envia texto desconhecido (rejeição 'bandeira inexistente').
+          let bandTxt = (pg.getString('bandeira') || '').trim().toLowerCase()
+          try {
+            bandTxt = bandTxt.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          } catch (_) {}
+          bandTxt = bandTxt.replace(/[^a-z0-9]/g, '')
+          const mapaBand = {
+            visa: '01',
+            mastercard: '02',
+            master: '02',
+            amex: '03',
+            americanexpress: '03',
+            sorocred: '04',
+            diners: '05',
+            dinersclub: '05',
+            elo: '06',
+            hipercard: '07',
+            aura: '08',
+            cabal: '09',
+            alelo: '10',
+            banescard: '11',
+            calcard: '12',
+            credz: '13',
+            discover: '14',
+            goodcard: '15',
+            greencard: '16',
+            hiper: '17',
+            jcb: '18',
+            mais: '19',
+            maxvan: '20',
+            policard: '21',
+            redecompras: '22',
+            sodexo: '23',
+            valecard: '24',
+            verocheque: '25',
+            vr: '26',
+            ticket: '27',
+          }
+          const codBand = /^\d{2}$/.test(bandTxt) ? bandTxt : mapaBand[bandTxt] || ''
+          if (tpag === '03' || tpag === '04' || tpag === '17') itemPg.tipo_integracao = 2
+          if (codBand && (tpag === '03' || tpag === '04')) itemPg.bandeira_operadora = codBand
           const codAutPg = (pg.getString('codigo_autorizacao') || pg.getString('nsu') || '').trim()
-          if (bandeiraPg) itemPg.bandeira_operadora = bandeiraPg
           if (codAutPg) itemPg.numero_autorizacao = codAutPg
           formasPagamentoDoc.push(itemPg)
         }
