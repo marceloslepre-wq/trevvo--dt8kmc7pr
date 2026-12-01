@@ -2,6 +2,14 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Rodada: conferência de src/services/transferencias.ts + commit + publicação (sem deploy de backend)
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
+- Alvo conferido por leitura integral na árvore (referência GitHub main cf71f63, padrão das rodadas v0.0.632–706 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; **nada foi trazido do remoto**):
+  - `src/services/transferencias.ts`: 709 linhas, lido integralmente — tipos `StatusTransferencia`, `Transferencia`, `TransferenciaItem`, `TransferenciaCompleta`, `ListarTransferenciasParams`, `ResultadoPaginadoTransferencias`, `NovoItemTransferenciaInput`, `SalvarRascunhoTransferenciaInput`, `ItemConferenciaRecebimento`; funções `contarTransferenciasAguardandoRecebimento` (107), `listarTransferencias` (125), `obterTransferenciaPorId` (196), `salvarRascunhoTransferencia` (215), `enviarTransferencia` (339), `receberTransferencia` (433, com `comRetry429` e idempotência de entradas/perdas em estoque_movimentos), `cancelarTransferencia` (632, bloqueia Recebida e nota fiscal Autorizada, estorna movimentos de origem); fechamentos e chaves corretos (arquivo termina na linha 709 com fechamento do `cancelarTransferencia`); fluxo Rascunho → Enviada → Recebida/Cancelada coerente com auditoria (registrarAuditoria) em todas as etapas — íntegro, sem divergência estrutural.
+- Deploy de backend NÃO executado (não foi pedido nesta rodada).
+- **Publish de produção NÃO disparável pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Rodada: conferência de src/services/estoque.ts + commit + publicação (sem deploy de backend)
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
