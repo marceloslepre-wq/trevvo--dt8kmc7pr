@@ -2,6 +2,19 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Rodada: conferência de 5 arquivos (fiscal_transferencias_devolucoes.js + tray_notas_fiscais.js + NotasFiscaisTray.tsx + TransferenciaFormPage.tsx + TransferenciasListaPage.tsx) + commit + deploy do backend com recarga dos 2 hooks + publicação
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (únicas escritas: este registro e as marcas de recarga em comentários de cabeçalho dos 2 hooks alvo, mecanismo v0.0.641+).
+- Alvos conferidos por leitura integral na árvore (referência GitHub main cf71f63, padrão das rodadas v0.0.632–708 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; **nada foi trazido do remoto**):
+  - `pocketbase/hooks/fiscal_transferencias_devolucoes.js`: 2.545 linhas, 3 rotas — POST /backend/v1/fiscal/emitir-nfe-devolucao-compra (17), /fiscal/confirmar-autorizacao-devolucao-compra (1251), /fiscal/emitir-nfe-transferencia (1626); todas com checagem inline de `c.auth` (401 sem autenticação); helpers locais dentro dos callbacks (JSVM, zero require de módulo próprio); fechamento correto na linha 2545 — íntegro, sem divergência estrutural.
+  - `pocketbase/hooks/tray_notas_fiscais.js`: 777 linhas, rota única POST /backend/v1/tray/notas-fiscais (24) fechada com `$apis.requireAuth()` (776); helpers locais dentro do callback; fechamento `)` na linha 777 — íntegro, sem divergência estrutural.
+  - `src/components/tray/NotasFiscaisTray.tsx`: 773 linhas, export default no fechamento; consome `notasFiscaisTray` (tray.ts → POST /backend/v1/tray/notas-fiscais) e `situacaoPedidosMarketplace`; listas "Faturados no Trevvo"/"Em aberto" — íntegro, sem divergência estrutural.
+  - `src/pages/estoque/TransferenciaFormPage.tsx`: 1.321 linhas, export `TransferenciaFormPage` + export default no fechamento; fluxo de digitação/conferência de transferência via `src/services/transferencias.ts` — íntegro, sem divergência estrutural.
+  - `src/pages/estoque/TransferenciasListaPage.tsx`: 804 linhas, export `TransferenciasListaPage` + export default no fechamento; listagem/paginação via `listarTransferencias` e ações de cancelar/receber — íntegro, sem divergência estrutural.
+- Casamento de rotas front↔back confirmado: emitir-nfe-devolucao-compra + confirmar-autorizacao-devolucao-compra (notasEntrada.ts), emitir-nfe-transferencia (fiscalIntegracao.ts), tray/notas-fiscais (tray.ts).
+- Deploy do backend com recarga dos hooks `fiscal_transferencias_devolucoes.js` e `tray_notas_fiscais.js` (marcas de recarga em comentário de cabeçalho), verificação pós-deploy (`list_backend_functions`, `list_logs(source=hooks)`).
+- **Publish de produção NÃO disparável pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Rodada: conferência de src/services/transferencias.ts + commit + publicação (sem deploy de backend)
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).

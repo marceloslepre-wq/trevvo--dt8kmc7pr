@@ -1,4 +1,4 @@
-// reenvio 9.8r2
+// reenvio 9.8r2 [recarga 2026-12-01 conferencia-transferencias-devolucoes]
 /// <reference path="../types.d.ts" />
 
 /**
