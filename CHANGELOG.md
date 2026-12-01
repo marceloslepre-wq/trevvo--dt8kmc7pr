@@ -2,6 +2,15 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only: conferência dos arquivos da Tray de notas fiscais (tray_notas_fiscais + NotasFiscaisTray + tray.ts) + commit + deploy do backend com recarga do hook + publicação
+
+- Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte do hook alvo, precedência v0.0.604/607/608/620-653 — commit sem escrita própria é bloqueado pela plataforma).
+- Alvos conferidos com o GitHub main (cf71f63) por evidência da plataforma (árvore sincronizada + estrutura), padrão das rodadas v0.0.632/635/641/647/649/651/653 — a comparação byte-a-byte direta com o commit remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`):
+  - `pocketbase/hooks/tray_notas_fiscais.js`: 745 linhas, rota única POST /backend/v1/tray/notas-fiscais (routerAdd no nível superior, fechada com `$apis.requireAuth()`), helpers locais dentro do callback (regras JSVM: sem require, sem spread de objeto), helpers de leitura de notas (`notasDoPedido` com visitas recursivas), limite de 170 req/min por loja via `$app.store()`, leitura do XML autorizado via `$app.newFilesystem()`, registro dos envios em `tray_envios_log` (tipo 'nota_fiscal'), fechamento correto do arquivo na linha 745 — íntegro, sem divergência apontada; nada foi trazido do remoto.
+  - `src/components/tray/NotasFiscaisTray.tsx`: 424 linhas, componente `NotasFiscaisTray` com listas "Faturados no Trevvo" / "Em aberto", carregamento direto de `vendas` via `pb.collection`, execução em lotes de 10 via `notasFiscaisTray`, seleção dos sem nota, AlertDialog de confirmação e export default na linha 424 — íntegro, sem divergência apontada; nada foi trazido do remoto.
+  - `src/services/tray.ts`: 431 linhas, exporta `notasFiscaisTray` (linha 414) apontando para a MESMA rota POST /backend/v1/tray/notas-fiscais (linha 420), com `acao: 'consultar' | 'enviar'`, `venda_ids` e `formato` — íntegro, sem divergência apontada; nada foi trazido do remoto.
+- Ação: reescrita byte-a-byte do hook `tray_notas_fiscais.js` (SEARCH/REPLACE de conteúdo idêntico, nenhuma linha alterada) para forçar o empacotamento no `deploy_backend` (lição v0.0.607/608) → registro documental → `run_qa` → `commit_changes` → `deploy_backend` + `apply_migrations` → verificação pós-deploy (`list_backend_functions` com POST /backend/v1/tray/notas-fiscais, `list_logs` sem erro de boot) → publicação de produção (Publish manual no Painel, padrão v0.0.647/649/651/653, se não disparável pelo builder).
+
 ## 2026-12-01 — Deploy-only (repetição v0.0.649): conferência dos hooks fiscais (fiscal_nfe_operacoes 9.8r3 + fiscal_documentos_operacoes montar-rascunho) + commit + deploy do backend + publicação
 
 - Rodada **deploy-only**: nenhum arquivo de código, hook, serviço, tela ou migration foi alterado (única alteração: este registro e a reescrita byte-a-byte dos dois hooks alvo, precedência v0.0.604/v0.0.607/608/v0.0.620-649 — commit sem escrita própria é bloqueado pela plataforma).
