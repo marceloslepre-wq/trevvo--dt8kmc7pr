@@ -284,6 +284,11 @@ export interface FiltrosVendas {
   data_inicio?: string
   data_fim?: string
   termo_busca?: string
+  /** Canal do pedido importado: 'MERCADO' | 'SHOPEE' | 'AMAZON' | 'site' | 'loja' */
+  canal?: string
+  /** Prazo de envio: 'atrasados' | 'hoje' | 'amanha' | 'data' (usa envio_data) */
+  envio?: string
+  envio_data?: string
   pagina?: number
   por_pagina?: number
 }
@@ -819,17 +824,71 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
     // Também acha pelo número do pedido no marketplace / Tray (pedidos importados)
     const ext = `pedido_marketplace ~ '${termo}' || pedido_externo_id = '${termo}'`
     if (!isNaN(num) && num > 0) {
-      condicoes.push(`(numero = ${num} || observacao ~ '${termo}' || ${ext})`)
+      // Também acha pelo nº da NF-e/NFC-e emitida (a etiqueta do ML mostra o nº da nota)
+      let porNota = ''
+      try {
+        const docs = await pb
+          .collection('documentos_fiscais')
+          .getList<{ venda_id: string }>(1, 20, {
+            filter:
+              `numero = ${num} && venda_id != ''` +
+              (filtros.empresa_id ? ` && empresa_id = '${filtros.empresa_id}'` : ''),
+            fields: 'venda_id',
+            requestKey: null,
+          })
+        const ids = Array.from(new Set(docs.items.map((d) => d.venda_id).filter(Boolean)))
+        if (ids.length) porNota = ' || ' + ids.map((i) => `id = '${i}'`).join(' || ')
+      } catch {
+        /* sem acesso aos documentos: busca só pelos outros campos */
+      }
+      condicoes.push(`(numero = ${num} || observacao ~ '${termo}' || ${ext}${porNota})`)
     } else {
       condicoes.push(`(observacao ~ '${termo}' || ${ext})`)
     }
   }
 
+  if (filtros.canal && filtros.canal !== 'todos') {
+    if (filtros.canal === 'loja') {
+      condicoes.push(`origem_externa = ''`)
+    } else if (filtros.canal === 'site') {
+      condicoes.push(
+        `origem_externa != '' && canal_externo !~ 'MERCADO' && canal_externo !~ 'SHOPEE' && canal_externo !~ 'AMAZON'`,
+      )
+    } else {
+      condicoes.push(`canal_externo ~ '${filtros.canal.replace(/'/g, '')}'`)
+    }
+  }
+  if (filtros.envio && filtros.envio !== 'todos') {
+    const dia = (soma: number) => {
+      const d = new Date()
+      d.setDate(d.getDate() + soma)
+      const p = (x: number) => String(x).padStart(2, '0')
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+    }
+    const proximo = (iso: string) => {
+      const d = new Date(iso + 'T12:00:00')
+      d.setDate(d.getDate() + 1)
+      return d.toISOString().slice(0, 10)
+    }
+    // enviar_ate é texto "AAAA-MM-DD HH:MM": compara como texto
+    if (filtros.envio === 'atrasados') {
+      condicoes.push(`enviar_ate != '' && enviar_ate < '${dia(0)}'`)
+    } else if (filtros.envio === 'hoje') {
+      condicoes.push(`enviar_ate >= '${dia(0)}' && enviar_ate < '${dia(1)}'`)
+    } else if (filtros.envio === 'amanha') {
+      condicoes.push(`enviar_ate >= '${dia(1)}' && enviar_ate < '${dia(2)}'`)
+    } else if (filtros.envio === 'data' && /^\d{4}-\d{2}-\d{2}$/.test(filtros.envio_data || '')) {
+      const d = filtros.envio_data as string
+      condicoes.push(`enviar_ate >= '${d}' && enviar_ate < '${proximo(d)}'`)
+    }
+  }
+
   const filterStr = condicoes.join(' && ')
+  const porEnvio = !!filtros.envio && filtros.envio !== 'todos'
 
   const res = await pb.collection('vendas').getList<Venda>(page, perPage, {
     filter: filterStr,
-    sort: '-numero,-data_emissao,-created',
+    sort: porEnvio ? 'enviar_ate,numero' : '-numero,-data_emissao,-created',
     expand: 'empresa_id,cliente_id,vendedor_id',
     requestKey: null,
   })
@@ -841,6 +900,35 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
     perPage: res.perPage,
     totalPages: res.totalPages,
   }
+}
+
+/**
+ * Nº e série da NF-e/NFC-e autorizada de cada venda (para mostrar na lista ao lado do nº do pedido).
+ */
+export async function numerosNotasDasVendas(
+  vendaIds: string[],
+): Promise<Record<string, { numero: number; serie: string; status: string }>> {
+  const out: Record<string, { numero: number; serie: string; status: string }> = {}
+  const ids = vendaIds.filter(Boolean)
+  for (let i = 0; i < ids.length; i += 40) {
+    const lote = ids.slice(i, i + 40)
+    const docs = await pb
+      .collection('documentos_fiscais')
+      .getFullList<{ venda_id: string; numero: number; serie: string; status: string }>({
+        filter: `(${lote.map((id) => `venda_id = '${id}'`).join(' || ')}) && numero > 0`,
+        fields: 'venda_id,numero,serie,status,created',
+        sort: 'created',
+        requestKey: null,
+      })
+    for (const d of docs) {
+      const atual = out[d.venda_id]
+      // Prefere a autorizada; senão fica com a mais recente
+      if (!atual || d.status === 'Autorizada' || atual.status !== 'Autorizada') {
+        out[d.venda_id] = { numero: d.numero, serie: d.serie, status: d.status }
+      }
+    }
+  }
+  return out
 }
 
 /**

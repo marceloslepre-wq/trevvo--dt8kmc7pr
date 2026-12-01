@@ -44,6 +44,7 @@ import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
 import { usePermissoes } from '@/contexts/PermissoesContext'
 import {
   listarVendas,
+  numerosNotasDasVendas,
   atualizarOrcamentosExpirados,
   duplicarVenda,
   converterOrcamentoEmPedido,
@@ -72,6 +73,9 @@ export const VendasListaPage: React.FC = () => {
   const podeExcluirVendas = pode('vendas', 'excluir')
 
   const [vendas, setVendas] = useState<Venda[]>([])
+  const [notasPorVenda, setNotasPorVenda] = useState<
+    Record<string, { numero: number; serie: string; status: string }>
+  >({})
   const [totalItems, setTotalItems] = useState(0)
   const [pagina, setPagina] = useState(1)
   const [porPagina] = useState(20)
@@ -85,6 +89,9 @@ export const VendasListaPage: React.FC = () => {
   const [filtroDataInicio, setFiltroDataInicio] = useState<string>('')
   const [filtroDataFim, setFiltroDataFim] = useState<string>('')
   const [termoBusca, setTermoBusca] = useState<string>('')
+  const [filtroCanal, setFiltroCanal] = useState<string>('todos')
+  const [filtroEnvio, setFiltroEnvio] = useState<string>('todos')
+  const [filtroEnvioData, setFiltroEnvioData] = useState<string>('')
 
   // Lista de vendedores para o select
   const [vendedores, setVendedores] = useState<Array<{ id: string; nome: string }>>([])
@@ -123,12 +130,18 @@ export const VendasListaPage: React.FC = () => {
         data_inicio: filtroDataInicio || undefined,
         data_fim: filtroDataFim || undefined,
         termo_busca: termoBusca || undefined,
+        canal: filtroCanal,
+        envio: filtroEnvio,
+        envio_data: filtroEnvioData || undefined,
         pagina,
         por_pagina: porPagina,
       })
 
       setVendas(res.items)
       setTotalItems(res.totalItems)
+      numerosNotasDasVendas(res.items.map((v) => v.id))
+        .then(setNotasPorVenda)
+        .catch(() => setNotasPorVenda({}))
     } catch (err: unknown) {
       console.error('Erro ao listar vendas:', err)
       toast({
@@ -148,6 +161,9 @@ export const VendasListaPage: React.FC = () => {
     filtroDataInicio,
     filtroDataFim,
     termoBusca,
+    filtroCanal,
+    filtroEnvio,
+    filtroEnvioData,
     pagina,
     porPagina,
     toast,
@@ -191,6 +207,7 @@ export const VendasListaPage: React.FC = () => {
 
     const cabecalho = [
       'Número',
+      'NF',
       'Tipo',
       'Status',
       'Data Emissão',
@@ -198,6 +215,7 @@ export const VendasListaPage: React.FC = () => {
       'CPF/CNPJ',
       'Canal',
       'Pedido marketplace',
+      'Enviar até',
       'Vendedor',
       'Valor Produtos',
       'Descontos',
@@ -216,6 +234,9 @@ export const VendasListaPage: React.FC = () => {
 
       return [
         v.numero,
+        notasPorVenda[v.id]
+          ? `${notasPorVenda[v.id].numero}/${notasPorVenda[v.id].serie || ''}`
+          : '',
         v.tipo,
         v.status,
         v.data_emissao || '',
@@ -223,6 +244,7 @@ export const VendasListaPage: React.FC = () => {
         `"${cliDoc}"`,
         `"${String((v as typeof v & { canal_externo?: string }).canal_externo || '').replace(/"/g, '""')}"`,
         `"${String((v as typeof v & { pedido_marketplace?: string }).pedido_marketplace || '')}"`,
+        `"${String((v as typeof v & { enviar_ate?: string }).enviar_ate || '')}"`,
         `"${vendNome.replace(/"/g, '""')}"`,
         Number(v.valor_produtos || 0).toFixed(2),
         (Number(v.valor_desconto_itens || 0) + Number(v.valor_desconto_total || 0)).toFixed(2),
@@ -392,7 +414,7 @@ export const VendasListaPage: React.FC = () => {
               <Input
                 value={termoBusca}
                 onChange={(e) => setTermoBusca(e.target.value)}
-                placeholder="Ex.: 1045, garantia, nº do pedido no marketplace..."
+                placeholder="Nº do pedido, nº da NF, pedido no marketplace..."
                 className="h-8 pl-8 text-xs"
               />
               {termoBusca && (
@@ -474,7 +496,7 @@ export const VendasListaPage: React.FC = () => {
         </div>
 
         {/* Linha 2 de Filtros: Cliente e Data Fim */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1 border-t border-slate-100">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-1 border-t border-slate-100">
           <div className="lg:col-span-2 space-y-1">
             <label className="text-[11px] font-semibold text-slate-600 uppercase">Cliente</label>
             <SelectCliente
@@ -494,12 +516,75 @@ export const VendasListaPage: React.FC = () => {
             />
           </div>
 
+          {/* Canal de venda */}
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-slate-600 uppercase">Canal</label>
+            <Select
+              value={filtroCanal}
+              onValueChange={(v) => {
+                setFiltroCanal(v)
+                setPagina(1)
+              }}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="Canal..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os canais</SelectItem>
+                <SelectItem value="MERCADO">Mercado Livre</SelectItem>
+                <SelectItem value="SHOPEE">Shopee</SelectItem>
+                <SelectItem value="AMAZON">Amazon</SelectItem>
+                <SelectItem value="site">Loja virtual (site)</SelectItem>
+                <SelectItem value="loja">Loja física / balcão</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Prazo de envio */}
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-slate-600 uppercase">
+              Data de envio
+            </label>
+            <Select
+              value={filtroEnvio}
+              onValueChange={(v) => {
+                setFiltroEnvio(v)
+                setPagina(1)
+              }}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="Envio..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todas</SelectItem>
+                <SelectItem value="atrasados">Atrasados</SelectItem>
+                <SelectItem value="hoje">Enviar hoje</SelectItem>
+                <SelectItem value="amanha">Enviar amanhã</SelectItem>
+                <SelectItem value="data">Escolher data...</SelectItem>
+              </SelectContent>
+            </Select>
+            {filtroEnvio === 'data' && (
+              <Input
+                type="date"
+                value={filtroEnvioData}
+                onChange={(e) => {
+                  setFiltroEnvioData(e.target.value)
+                  setPagina(1)
+                }}
+                className="h-8 text-xs"
+              />
+            )}
+          </div>
+
           <div className="flex items-end gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => {
+                setFiltroCanal('todos')
+                setFiltroEnvio('todos')
+                setFiltroEnvioData('')
                 setFiltroTipo('todos')
                 setFiltroStatus('todos')
                 setFiltroClienteId('')
@@ -552,6 +637,7 @@ export const VendasListaPage: React.FC = () => {
                   <th className="py-3 px-3">Data</th>
                   <th className="py-3 px-3">Cliente</th>
                   <th className="py-3 px-3">Canal</th>
+                  <th className="py-3 px-3">Enviar até</th>
                   <th className="py-3 px-3">Vendedor</th>
                   <th className="py-3 px-3 text-right">Total (R$)</th>
                   <th className="py-3 px-3 text-center">Status</th>
@@ -589,6 +675,19 @@ export const VendasListaPage: React.FC = () => {
                           <span className="font-mono text-sm">#{v.numero}</span>
                           <span className="text-[10px] text-slate-400 font-normal">({v.tipo})</span>
                         </div>
+                        {notasPorVenda[v.id] && (
+                          <div
+                            className={`mt-0.5 font-mono text-[11px] font-semibold ${
+                              notasPorVenda[v.id].status === 'Autorizada'
+                                ? 'text-emerald-700'
+                                : 'text-slate-400 line-through'
+                            }`}
+                            title={`NF ${notasPorVenda[v.id].status}`}
+                          >
+                            NF {notasPorVenda[v.id].numero}
+                            {notasPorVenda[v.id].serie ? `/${notasPorVenda[v.id].serie}` : ''}
+                          </div>
+                        )}
                       </td>
 
                       {/* Data */}
@@ -645,6 +744,43 @@ export const VendasListaPage: React.FC = () => {
                                 <div className="mt-0.5 font-mono text-[10px] text-slate-400">
                                   {ext.pedido_marketplace}
                                 </div>
+                              )}
+                            </div>
+                          )
+                        })()}
+                      </td>
+
+                      {/* Data limite de envio (pedidos de marketplace) */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {(() => {
+                          const lim = String(
+                            (v as typeof v & { enviar_ate?: string }).enviar_ate || '',
+                          )
+                          const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(lim)
+                          if (!m) return <span className="text-slate-300">-</span>
+                          const hojeD = new Date()
+                          const pad = (x: number) => String(x).padStart(2, '0')
+                          const hojeIso = `${hojeD.getFullYear()}-${pad(hojeD.getMonth() + 1)}-${pad(hojeD.getDate())}`
+                          const diaIso = `${m[1]}-${m[2]}-${m[3]}`
+                          const encerrado = ehFinalizada || ehCancelada
+                          const cor = encerrado
+                            ? 'text-slate-500'
+                            : diaIso < hojeIso
+                              ? 'text-red-600 font-bold'
+                              : diaIso === hojeIso
+                                ? 'text-amber-600 font-bold'
+                                : 'text-slate-700'
+                          return (
+                            <div className={cor}>
+                              {`${m[3]}/${m[2]}`}
+                              {m[4] && (
+                                <span className="ml-1 text-[10px] font-normal">{`${m[4]}:${m[5]}`}</span>
+                              )}
+                              {!encerrado && diaIso < hojeIso && (
+                                <div className="text-[10px] font-semibold">atrasado</div>
+                              )}
+                              {!encerrado && diaIso === hojeIso && (
+                                <div className="text-[10px] font-semibold">hoje</div>
                               )}
                             </div>
                           )
