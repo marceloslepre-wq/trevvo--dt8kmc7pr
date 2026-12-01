@@ -6,7 +6,7 @@
  * Só apaga vendas da empresa com origem_externa = 'tray', status "Pedido em aberto" e sem
  * documento fiscal (nada faturado, nenhum estoque baixado, nenhum título gerado). Clientes
  * cadastrados pela importação ficam (são clientes reais). Não mexe na Tray.
- * previa = true só conta. Apaga no máximo 150 pedidos por chamada; a tela repete até zerar. (recarga: 2026-12-01 rodada v0.0.687)
+ * previa = true só conta. Apaga no máximo 150 pedidos por chamada; a tela repete até zerar. (recarga: 2026-12-01 rodada v0.0.690)
  *
  * ATENÇÃO JSVM (Goja): nenhuma função declarada no topo do arquivo; sem spread; sem require.
  *

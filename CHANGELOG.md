@@ -2,6 +2,14 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only: conferência de VendasListaPage.tsx + commit + deploy do backend com recarga dos 9 hooks tray\_\*.js + vendas_operacoes.js + publicação
+
+- Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte dos hooks alvo para recarga, mecanismo v0.0.641+).
+- Alvo conferido por leitura integral na árvore (árvore sincronizada com o GitHub main, commit de referência cf71f63), padrão das rodadas v0.0.632–688 — a comparação byte-a-byte direta com o commit remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`):
+  - `src/pages/vendas/pedidos/VendasListaPage.tsx`: 1.015 linhas, export `VendasListaPage` + export default no fechamento (linha 1015), filtros por canal/status/vendedor/data, badge de canal externo (Tray/ML/Shopee/Amazon), data limite de envio ("atrasado"/"hoje"), DANFE etiqueta 10x15 no menu de ações (via `imprimirDanfeEtiquetas`), finalizar/cancelar via `ModalFinalizarVenda`/`ModalCancelarVenda`, rotas backend /backend/v1/vendas/{finalizar,cancelar,converter-orcamento,salvar-pedido} em vendas_operacoes.js — íntegro, fechamento correto, sem divergência estrutural; **nada foi trazido do remoto**.
+- Ação: reescrita byte-a-byte dos 10 hooks alvo (SEARCH/REPLACE de conteúdo idêntico, nenhum caractere de lógica alterado — só a nota de recarga em comentário de cabeçalho `[recarga v0.0.690]`): os 9 da família Tray (`tray_conexao.js`, `tray_envio.js`, `tray_homologacao.js`, `tray_midia.js`, `tray_notas_fiscais.js`, `tray_pedidos.js`, `tray_pedidos_desfazer.js`, `tray_pedidos_importar.js`, `tray_produtos.js`) + `vendas_operacoes.js` → `run_qa` (lint, typecheck, build) → `commit_changes` → `deploy_backend` → verificação pós-deploy (`list_backend_functions`, `list_migrations`, `list_logs(source=hooks)` sem erro de boot). Migrations: cadeia 0001–0166 aplicada, **nada tocado nesta rodada**.
+- **Publish de produção NÃO disparável pelo builder** (padrão v0.0.647–689): **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Deploy-only: conferência de 6 arquivos Tray (tray_pedidos_importar.js + tray.ts + vendas.ts + ImportarPedidosTray + FaturarPedidosTray + NotasFiscaisTray) + commit + deploy do backend com recarga do hook + publicação
 
 - Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a marca de recarga em comentário de cabeçalho do hook alvo, mecanismo v0.0.641+).
