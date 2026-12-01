@@ -1007,27 +1007,14 @@ routerAdd(
                   if (['1', '2', '3', '8'].includes(origMercStr)) {
                     aliqMatriz = 4
                   } else if (ufEmitente && destinatarioUf) {
-                    try {
-                      const matsInter = txApp.findRecordsByFilter(
-                        'icms_interestadual',
-                        "uf_origem = '" +
-                          ufEmitente +
-                          "' && uf_destino = '" +
-                          destinatarioUf +
-                          "' && ativo = true",
-                        '',
-                        1,
-                        0,
-                      )
-                      if (
-                        matsInter.length > 0 &&
-                        matsInter[0].get('aliquota') !== null &&
-                        matsInter[0].get('aliquota') !== undefined &&
-                        matsInter[0].get('aliquota') !== ''
-                      ) {
-                        aliqMatriz = matsInter[0].getFloat('aliquota')
-                      }
-                    } catch (_) {}
+                    // Regra legal (Res. Senado 22/1989): 7% só de S/SE (exceto ES) para
+                    // N/NE/CO/ES; demais 12%. A matriz icms_interestadual tinha ES->N/NE/CO = 7%
+                    // (errado: saída do ES é sempre 12%) e a SEFAZ rejeitava com 698.
+                    aliqMatriz = calcularAliquotaInterestadualBackend(
+                      ufEmitente,
+                      destinatarioUf,
+                      origMercStr,
+                    )
                   }
 
                   if (aliqMatriz !== null && aliqMatriz !== undefined) {
