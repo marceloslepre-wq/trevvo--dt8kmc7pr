@@ -387,6 +387,35 @@ export async function desfazerPedidosTray(empresaId: string): Promise<{
   })
 }
 
+// ---- Pedidos Tray em aberto x situação no marketplace (mercadolivre_pedidos_situacao.js) ----
+
+export interface SituacaoMarketplace {
+  venda_id: string
+  numero: number
+  canal?: string
+  /** consultar: 'ja_tratado' | 'pendente' | 'indefinido' */
+  conclusao?: string
+  pedido_status?: string
+  envio_status?: string
+  envio_substatus?: string
+  detalhe?: string
+  /** marcar_fora */
+  ok?: boolean
+  mensagem?: string
+}
+
+export async function situacaoPedidosMarketplace(
+  empresaId: string,
+  acao: 'consultar' | 'marcar_fora',
+  vendaIds: string[],
+): Promise<{ sucesso: boolean; resultados: SituacaoMarketplace[] }> {
+  return await pb.send('/backend/v1/marketplaces/pedidos-situacao', {
+    method: 'POST',
+    body: { empresa_id: empresaId, acao, venda_ids: vendaIds, confirmar: acao === 'marcar_fora' },
+    requestKey: null,
+  })
+}
+
 // ---- Nota fiscal dos pedidos Tray (pocketbase/hooks/tray_notas_fiscais.js) ----
 
 export interface NotaNaTray {
