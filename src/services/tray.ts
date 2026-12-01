@@ -415,6 +415,7 @@ export async function notasFiscaisTray(
   empresaId: string,
   acao: 'consultar' | 'enviar',
   vendaIds: string[],
+  formato: 'form' | 'form-invoice' | 'json' = 'form',
 ): Promise<{ sucesso: boolean; resultados: ResultadoNotaTray[] }> {
   return await pb.send('/backend/v1/tray/notas-fiscais', {
     method: 'POST',
@@ -423,6 +424,7 @@ export async function notasFiscaisTray(
       acao,
       venda_ids: vendaIds,
       confirmar: acao === 'enviar',
+      formato,
     },
     requestKey: null,
   })

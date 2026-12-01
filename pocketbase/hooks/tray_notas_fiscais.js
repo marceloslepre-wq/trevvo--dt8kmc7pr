@@ -368,7 +368,11 @@ routerAdd(
             headers: { Accept: 'application/json', 'User-Agent': 'Trevvo-ERP/1.0' },
             timeout: 30,
           }
-          if (corpoReq) {
+          if (corpoReq && typeof corpoReq === 'string') {
+            // Corpo já em application/x-www-form-urlencoded.
+            opcoes.headers['Content-Type'] = 'application/x-www-form-urlencoded'
+            opcoes.body = corpoReq
+          } else if (corpoReq) {
             opcoes.headers['Content-Type'] = 'application/json'
             opcoes.body = JSON.stringify(corpoReq)
           }
@@ -638,23 +642,35 @@ routerAdd(
         const link = String(doc.getString('danfe_url') || '')
         if (/^https:\/\//.test(link)) nota.link = link
 
-        let rEnv = chamarTray('POST', '/orders/' + pedidoTray + '/invoices', { Invoice: nota })
-        if (rEnv.status !== 200 && rEnv.status !== 201 && rEnv.status >= 400 && rEnv.status < 500) {
-          // Algumas versões da API usam o envelope OrderInvoice: confere antes para não duplicar.
+        // Formato do corpo (a documentação oficial não foi confirmada):
+        //  'form'         = campos planos em form-urlencoded (issue_date=...&number=...)
+        //  'form-invoice' = Invoice[issue_date]=...&Invoice[number]=...
+        //  'json'         = { Invoice: {...} }
+        // Um formato por clique. Depois do POST, relê o pedido: só conta como enviada se a chave
+        // aparecer na Tray.
+        const formato =
+          ['form', 'form-invoice', 'json'].indexOf(String(corpo.formato || '')) >= 0
+            ? String(corpo.formato)
+            : 'form'
+        let corpoEnvio = null
+        if (formato === 'json') {
+          corpoEnvio = { Invoice: nota }
+        } else {
+          const campos = {}
+          Object.keys(nota).forEach((k) => {
+            campos[formato === 'form-invoice' ? 'Invoice[' + k + ']' : k] = nota[k]
+          })
+          corpoEnvio = formUrlEncoded(campos)
+        }
+        let rEnv = chamarTray('POST', '/orders/' + pedidoTray + '/invoices', corpoEnvio)
+        let confirmada = false
+        if (rEnv.status === 200 || rEnv.status === 201) {
           const relidas = notasDoPedido(pedidoTray)
-          let entrou = false
+          confirmada = relidas.bruto.indexOf(chave) >= 0
           for (let k = 0; k < relidas.notas.length; k++) {
-            if (relidas.notas[k].chave === chave) entrou = true
+            if (relidas.notas[k].chave === chave) confirmada = true
           }
-          if (!entrou) {
-            const rEnv2 = chamarTray('POST', '/orders/' + pedidoTray + '/invoices', {
-              OrderInvoice: nota,
-            })
-            if (rEnv2.status === 200 || rEnv2.status === 201) rEnv = rEnv2
-            else rEnv = { status: rEnv.status, dados: rEnv.dados, segundo: rEnv2 }
-          } else {
-            rEnv = { status: 201, dados: {} }
-          }
+          res.resposta_tray = relidas.bruto
         }
         let respostaEnvio = ''
         try {
@@ -665,21 +681,27 @@ routerAdd(
           pedidoTray,
           numeroNf,
           rEnv.status,
-          rEnv.status === 200 || rEnv.status === 201,
-          chave + ' ' + respostaEnvio,
+          confirmada,
+          formato + ' ' + chave + ' ' + respostaEnvio,
         )
         res.resposta_tray =
           'POST HTTP ' + rEnv.status + ' ' + respostaEnvio + ' | ' + res.resposta_tray
-        if (rEnv.status === 200 || rEnv.status === 201) {
+        if (confirmada) {
           res.ok = true
           res.enviada = true
-          res.mensagem = 'NF-e nº ' + numeroNf + ' registrada no pedido ' + pedidoTray + ' da Tray.'
+          res.mensagem =
+            'NF-e nº ' + numeroNf + ' registrada e confirmada no pedido ' + pedidoTray + ' da Tray.'
           res.notas_tray = [{ numero: numeroNf, serie: serieNf, chave: chave, data: dataIso }]
+        } else if (rEnv.status === 200 || rEnv.status === 201) {
+          res.mensagem =
+            'A Tray respondeu HTTP ' +
+            rEnv.status +
+            ' (formato ' +
+            formato +
+            '), mas a nota NÃO aparece no pedido. Confira "Dados fiscais" no pedido na Tray antes de tentar outro formato.'
         } else {
           res.mensagem =
-            'A Tray recusou a nota. ' +
-            mensagemErroTray(rEnv) +
-            (rEnv.segundo ? ' | 2ª tentativa: ' + mensagemErroTray(rEnv.segundo) : '')
+            'A Tray recusou a nota (formato ' + formato + '). ' + mensagemErroTray(rEnv)
         }
       }
 

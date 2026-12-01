@@ -67,6 +67,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [filtro, setFiltro] = useState('')
   const [confirmar, setConfirmar] = useState(false)
+  const [formato, setFormato] = useState<'form' | 'form-invoice' | 'json'>('form')
 
   const carregar = useCallback(async () => {
     if (!empresaId) return
@@ -146,7 +147,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
           `${acao === 'enviar' ? 'Enviando' : 'Conferindo'} ${Math.min(i + LOTE, ids.length)} de ${ids.length}...`,
         )
         try {
-          const r = await notasFiscaisTray(empresaId, acao, parte)
+          const r = await notasFiscaisTray(empresaId, acao, parte, formato)
           setEstado((ant) => {
             const novo = { ...ant }
             for (const res of r.resultados || []) {
@@ -293,6 +294,17 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
               >
                 Marcar os sem nota na Tray ({semNotaNaTray.length})
               </Button>
+              <select
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                value={formato}
+                disabled={!!rodando}
+                title="Formato do envio para a Tray (teste)"
+                onChange={(e) => setFormato(e.target.value as 'form' | 'form-invoice' | 'json')}
+              >
+                <option value="form">Formato A (form)</option>
+                <option value="form-invoice">Formato B (Invoice[])</option>
+                <option value="json">Formato C (JSON)</option>
+              </select>
               <Button
                 size="sm"
                 disabled={!!rodando || marcados.size === 0}
