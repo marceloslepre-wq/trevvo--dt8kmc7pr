@@ -253,7 +253,9 @@ export const TransferenciaFormPage: React.FC = () => {
   const temNfeAutorizada =
     Boolean(transferencia?.nota_fiscal_chave) || Boolean(docFiscalTrf?.status === 'Autorizada')
   const podeEmitirNFeTransferencia =
-    statusAtual === 'Enviada' && !temNfeAutorizada && podeEmitirFiscal
+    (statusAtual === 'Enviada' || statusAtual === 'Recebida') &&
+    !temNfeAutorizada &&
+    podeEmitirFiscal
 
   // Adicionar produto bipado ou selecionado
   const handleAdicionarProduto = async (produto: Produto, quantidade = 1) => {

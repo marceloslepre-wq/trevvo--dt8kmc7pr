@@ -57,7 +57,7 @@ interface Linha {
   total: number
 }
 
-type Lista = 'faturados' | 'abertos'
+type Lista = 'pendentes' | 'enviadas' | 'faturados' | 'abertos'
 
 const fmt = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const dataBr = (d: string) => {
@@ -71,7 +71,7 @@ const msgErro = (err: unknown) => {
 const LOTE = 10
 
 export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
-  const [lista, setLista] = useState<Lista>('faturados')
+  const [lista, setLista] = useState<Lista>('pendentes')
   const [dias, setDias] = useState('15')
   const [linhas, setLinhas] = useState<Linha[]>([])
   const [carregando, setCarregando] = useState(false)
@@ -97,7 +97,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
       d.setDate(d.getDate() - n)
       const desde = d.toISOString().slice(0, 10)
       const filtroStatus =
-        lista === 'faturados'
+        lista !== 'abertos'
           ? `status = 'Finalizada' && documento_fiscal_status = 'Autorizada' && data_emissao >= '${desde}'`
           : `status = 'Pedido em aberto'`
       const recs = await pb.collection('vendas').getFullList<{
@@ -118,8 +118,32 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
         batch: 500,
         requestKey: null,
       })
+      // Pendentes / já enviadas: separa pelo registro de envio da nota (tray_envios_log, gravado
+      // ao enviar e ao conferir uma nota que já estava na Tray).
+      const enviadas = new Set<string>()
+      if (lista === 'pendentes' || lista === 'enviadas') {
+        const ids = recs.map((r) => r.id)
+        for (let i = 0; i < ids.length; i += 40) {
+          const lote = ids.slice(i, i + 40)
+          const logs = await pb.collection('tray_envios_log').getFullList<{ produto_id: string }>({
+            filter:
+              `empresa_id = '${empresaId}' && tipo = 'nota_fiscal' && sucesso = true && (` +
+              lote.map((id) => `produto_id = '${id}'`).join(' || ') +
+              ')',
+            fields: 'produto_id',
+            requestKey: null,
+          })
+          for (const l of logs) enviadas.add(l.produto_id)
+        }
+      }
+      const filtradas =
+        lista === 'pendentes'
+          ? recs.filter((r) => !enviadas.has(r.id))
+          : lista === 'enviadas'
+            ? recs.filter((r) => enviadas.has(r.id))
+            : recs
       setLinhas(
-        recs.map((r) => ({
+        filtradas.map((r) => ({
           id: r.id,
           numero: r.numero,
           canal: (r.canal_externo || '').trim() || 'Sem canal',
@@ -422,7 +446,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
       )
     }
     if (e.notas_tray.length === 0) {
-      return lista === 'faturados' ? (
+      return lista !== 'abertos' ? (
         <Badge variant="outline" className="border-amber-500 text-amber-700">
           Sem nota na Tray
         </Badge>
@@ -463,10 +487,12 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
             disabled={!!rodando}
             onChange={(e) => setLista(e.target.value as Lista)}
           >
-            <option value="faturados">Faturados no Trevvo (NF-e autorizada)</option>
+            <option value="pendentes">Faturados, nota ainda não enviada à Tray</option>
+            <option value="enviadas">Faturados, nota já enviada à Tray</option>
+            <option value="faturados">Todos os faturados no Trevvo</option>
             <option value="abertos">Em aberto (ainda não faturados)</option>
           </select>
-          {lista === 'faturados' && (
+          {lista !== 'abertos' && (
             <label className="flex items-center gap-1">
               últimos
               <Input
@@ -532,7 +558,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
               </Button>
             </>
           )}
-          {lista === 'faturados' && (
+          {lista !== 'abertos' && (
             <>
               <Button
                 size="sm"
