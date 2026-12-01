@@ -11,7 +11,7 @@
  *
  * Funções de tenancy e numeração copiadas como funções locais no início de cada
  * callback para evitar require(`${__hooks}/...`) no runtime JSVM (Goja).
- * (recarga: 2026-12-01 rodada v0.0.690)
+ * (recarga: 2026-12-01 rodada 0167-vendas-separacao)
  */
 
 routerAdd(

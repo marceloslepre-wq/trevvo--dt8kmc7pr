@@ -7,7 +7,7 @@
  * têm variação, cada variação (código, referência, EAN, estoque e preço), e acha o produto do Trevvo
  * pela referência (= código do Trevvo) ou, se não achar, pelo EAN (= GTIN do Trevvo).
  * Não grava nada na Tray e não altera produtos, estoque ou vendas no Trevvo.
- * (A única gravação possível é a renovação do token da própria conta, quando está para vencer.) (recarga: 2026-12-01 rodada v0.0.690)
+ * (A única gravação possível é a renovação do token da própria conta, quando está para vencer.) (recarga: 2026-12-01 rodada 0167-vendas-separacao)
  *
  * ATENÇÃO JSVM (Goja): nenhuma função declarada no topo do arquivo; rotas sem parâmetro de caminho.
  *

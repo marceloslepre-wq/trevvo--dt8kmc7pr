@@ -12,7 +12,7 @@
  * {access_token}, {refresh_token} e ***).
  *
  * Gravação na Tray: só o PUT de estoque do Multi CD, e com o MESMO saldo que o CD já tem
- * (lido no passo anterior). Se o saldo atual não puder ser lido, o PUT não é feito. (recarga: 2026-12-01 rodada v0.0.690)
+ * (lido no passo anterior). Se o saldo atual não puder ser lido, o PUT não é feito. (recarga: 2026-12-01 rodada 0167-vendas-separacao)
  *
  * ATENÇÃO JSVM (Goja): nenhuma função declarada no topo do arquivo; rotas sem parâmetro de
  * caminho; sem spread de objetos; sem require.
