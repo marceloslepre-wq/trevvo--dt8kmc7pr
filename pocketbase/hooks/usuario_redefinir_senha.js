@@ -12,7 +12,7 @@ routerAdd(
     function ehMasterLocal(auth) {
       if (!auth) return false
       try {
-        const userRec = $app.findRecordById('users', auth.id)
+        const userRec = $app.findRecordById('_pb_users_auth_', auth.id)
         return !!(userRec && userRec.getString('tipo') === 'master')
       } catch (_) {
         return false
