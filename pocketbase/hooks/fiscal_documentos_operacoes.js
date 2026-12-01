@@ -1437,8 +1437,12 @@ routerAdd('POST', '/backend/v1/fiscal/montar-rascunho', (c) => {
           (ehVendaInterestadualConsumidorNaoContribuinte && calcularDifalConfig)
         ) {
           itemFocus.icms_base_calculo_uf_destino = baseIcmsUfDest
-          itemFocus.fcp_aliquota_uf_destino = aliqFcpUfDest
-          itemFocus.icms_aliquota_uf_destino = aliqInternaUfDest
+          // Nomes da API Focus para pFCPUFDest / pICMSUFDest / vBCFCPUFDest (os antigos
+          // fcp_aliquota_uf_destino / icms_aliquota_uf_destino eram ignorados: a SEFAZ via
+          // alíquota interna 0 e rejeitava com 815 - valor calculado 0).
+          itemFocus.fcp_percentual_uf_destino = aliqFcpUfDest
+          itemFocus.icms_aliquota_interna_uf_destino = aliqInternaUfDest
+          if (aliqFcpUfDest > 0) itemFocus.fcp_base_calculo_uf_destino = baseIcmsUfDest
           itemFocus.icms_aliquota_interestadual = aliqInterestadual
           itemFocus.icms_percentual_partilha = percentualPartilha
           itemFocus.fcp_valor_uf_destino = valorFcpUfDest
