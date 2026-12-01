@@ -33,6 +33,8 @@ import { consultarSituacaoNFe, emitirNFeVenda } from '@/services/fiscalIntegraca
  *    venda (baixa estoque e gera a conta a receber) e emite a NF-e (presença 2 Internet,
  *    intermediador de terceiro, pedido do marketplace e envio nas informações complementares).
  * 3. Pedidos já finalizados cuja NF-e não saiu aparecem de novo para tentar só a nota.
+ * Trava: pedido em aberto só é faturado se TODOS os produtos (que controlam estoque) têm saldo
+ * positivo e >= quantidade do pedido na empresa; senão fica de fora com "Estoque insuficiente".
  *
  * Nada é enviado para a Tray nem para os marketplaces.
  */
@@ -352,6 +354,56 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
       novos.push(r)
       if (montadoRef.current) setResultados([...novos])
     }
+    // Devolve '' se há estoque para todos os itens; senão, a lista do que falta.
+    // Lê o saldo na hora (cada pedido faturado antes já baixou o estoque).
+    const faltaDeEstoque = async (vendaId: string): Promise<string> => {
+      const itens = await pb.collection('vendas_itens').getFullList<{
+        produto_id: string
+        quantidade: number
+        descricao?: string
+        expand?: {
+          produto_id?: { codigo?: string; descricao?: string; controla_estoque?: boolean }
+        }
+      }>({
+        filter: `venda_id = '${vendaId}'`,
+        expand: 'produto_id',
+        fields:
+          'produto_id,quantidade,descricao,expand.produto_id.codigo,expand.produto_id.descricao,expand.produto_id.controla_estoque',
+        requestKey: null,
+      })
+      const porProduto: Record<string, { qtd: number; nome: string }> = {}
+      for (const it of itens) {
+        const prod = it.expand?.produto_id
+        if (!it.produto_id || prod?.controla_estoque === false) continue
+        const nome =
+          `${prod?.codigo ? prod.codigo + ' ' : ''}${prod?.descricao || it.descricao || ''}`.trim()
+        if (!porProduto[it.produto_id]) porProduto[it.produto_id] = { qtd: 0, nome }
+        porProduto[it.produto_id].qtd += Number(it.quantidade) || 0
+      }
+      const ids = Object.keys(porProduto)
+      if (ids.length === 0) return ''
+      const saldos = await pb.collection('estoque_saldos').getFullList<{
+        produto_id: string
+        quantidade: number
+      }>({
+        filter: `empresa_id = '${empresaId}' && (${ids.map((id) => `produto_id = '${id}'`).join(' || ')})`,
+        fields: 'produto_id,quantidade',
+        requestKey: null,
+      })
+      const saldoDe: Record<string, number> = {}
+      for (const sd of saldos)
+        saldoDe[sd.produto_id] = (saldoDe[sd.produto_id] || 0) + (Number(sd.quantidade) || 0)
+      const faltas: string[] = []
+      for (const id of ids) {
+        const saldo = saldoDe[id] || 0
+        const qtd = porProduto[id].qtd
+        if (saldo <= 0 || qtd > saldo) {
+          faltas.push(`${porProduto[id].nome} (estoque ${saldo}, pedido ${qtd})`)
+        }
+      }
+      return faltas.join('; ')
+    }
+
     const aguardando: { p: PedidoFat; docId?: string }[] = []
 
     for (let i = 0; i < lista.length; i++) {
@@ -368,6 +420,22 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
       if (montadoRef.current) setProgresso(`Pedido ${i + 1} de ${lista.length} (nº ${p.numero})`)
 
       if (p.status === 'Pedido em aberto') {
+        // Trava de segurança: não fatura se algum produto do pedido estiver com estoque
+        // zerado/negativo ou com saldo menor que a quantidade vendida (soma por produto).
+        try {
+          const falta = await faltaDeEstoque(p.id)
+          if (falta) {
+            registrar({ ...base, ok: false, texto: `Estoque insuficiente: ${falta}` })
+            continue
+          }
+        } catch (err) {
+          registrar({
+            ...base,
+            ok: false,
+            texto: `Não foi possível conferir o estoque: ${msgErro(err)}`,
+          })
+          continue
+        }
         try {
           await finalizarVenda({
             venda_id: p.id,
