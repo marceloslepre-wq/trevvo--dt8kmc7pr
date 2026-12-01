@@ -386,3 +386,40 @@ export async function desfazerPedidosTray(empresaId: string): Promise<{
     requestKey: null,
   })
 }
+
+// ---- Nota fiscal dos pedidos Tray (pocketbase/hooks/tray_notas_fiscais.js) ----
+
+export interface NotaNaTray {
+  numero: string
+  serie: string
+  chave: string
+  data: string
+}
+
+export interface ResultadoNotaTray {
+  venda_id: string
+  numero: number
+  pedido_tray: string
+  ok: boolean
+  enviada: boolean
+  mensagem: string
+  notas_tray: NotaNaTray[]
+}
+
+/** Lê (consultar) ou registra (enviar) a NF-e no pedido da Tray. Até 25 vendas por chamada. */
+export async function notasFiscaisTray(
+  empresaId: string,
+  acao: 'consultar' | 'enviar',
+  vendaIds: string[],
+): Promise<{ sucesso: boolean; resultados: ResultadoNotaTray[] }> {
+  return await pb.send('/backend/v1/tray/notas-fiscais', {
+    method: 'POST',
+    body: {
+      empresa_id: empresaId,
+      acao,
+      venda_ids: vendaIds,
+      confirmar: acao === 'enviar',
+    },
+    requestKey: null,
+  })
+}
