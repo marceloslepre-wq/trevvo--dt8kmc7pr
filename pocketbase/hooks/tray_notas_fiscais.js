@@ -383,40 +383,112 @@ routerAdd(
       }
 
       // Lê as notas registradas num pedido da Tray. Devolve { ok, notas: [{numero, serie, chave, data}], erro }
+      // Lê as notas registradas num pedido da Tray.
+      // Devolve { ok, notas: [{numero, serie, chave, data}], erro, bruto }.
+      // Procura em QUALQUER nível da resposta objetos com cara de nota (key de 44 dígitos, ou
+      // number + série/data), porque o formato exato da resposta da Tray não está documentado.
+      // "bruto" = trecho da resposta (sem token) para conferência na tela.
       function notasDoPedido(pedidoTray) {
         const notas = []
-        function juntar(lista) {
-          for (let i = 0; i < lista.length; i++) {
-            const it = lista[i] || {}
-            const n = it.Invoice || it.OrderInvoice || it
-            if (!n || typeof n !== 'object') continue
-            const chave = String(n.key || n.access_key || '').replace(/\D/g, '')
-            const numero = texto(n.number || '', 20)
-            if (!chave && !numero) continue
-            notas.push({
-              numero: numero,
-              serie: texto(n.series || n.serie || '', 5),
-              chave: chave,
-              data: texto(n.issue_date || '', 20),
-            })
+        const vistos = {}
+        function visitar(v, prof) {
+          if (!v || typeof v !== 'object' || prof > 8) return
+          if (Array.isArray(v)) {
+            for (let i = 0; i < v.length; i++) visitar(v[i], prof + 1)
+            return
+          }
+          const chave = String(v.key || v.access_key || v.chave || '').replace(/\D/g, '')
+          const numero = v.number !== undefined && v.number !== null ? String(v.number) : ''
+          const pareceNota =
+            chave.length === 44 ||
+            (numero !== '' &&
+              (v.serie !== undefined || v.series !== undefined || v.issue_date !== undefined))
+          if (pareceNota) {
+            const id = chave || 'n' + numero
+            if (!vistos[id]) {
+              vistos[id] = true
+              notas.push({
+                numero: texto(numero, 20),
+                serie: texto(v.series || v.serie || '', 5),
+                chave: chave,
+                data: texto(v.issue_date || '', 20),
+              })
+            }
+          }
+          const ks = Object.keys(v)
+          for (let i = 0; i < ks.length; i++) {
+            const x = v[ks[i]]
+            if (x && typeof x === 'object') visitar(x, prof + 1)
           }
         }
+        function trecho(r) {
+          let t = ''
+          try {
+            t = JSON.stringify((r && r.dados) || {})
+          } catch (_) {}
+          return 'HTTP ' + (r ? r.status : '?') + ' ' + t.slice(0, 700)
+        }
         const r1 = chamarTray('GET', '/orders/' + pedidoTray + '/invoices', null)
-        if (r1.status === 200) {
-          const d = r1.dados || {}
-          const lista = d.Invoices || d.OrderInvoices || d.invoices || d.data || []
-          juntar(Array.isArray(lista) ? lista : [])
-          return { ok: true, notas: notas, erro: '' }
+        let bruto = '/invoices: ' + trecho(r1)
+        if (r1.status === 200) visitar(r1.dados, 0)
+        if (notas.length === 0) {
+          // Também olha o pedido completo (algumas lojas guardam a nota em OrderInvoice).
+          const r2 = chamarTray('GET', '/orders/' + pedidoTray + '/complete', null)
+          if (r2.status === 200) {
+            const o = (r2.dados && r2.dados.Order) || {}
+            visitar(o.OrderInvoice || o.Invoice || o.OrderInvoices || o.invoices || null, 0)
+            let t2 = ''
+            try {
+              t2 = JSON.stringify(
+                o.OrderInvoice || o.Invoice || o.OrderInvoices || o.invoices || null,
+              )
+            } catch (_) {}
+            bruto += ' | /complete (nota): ' + String(t2).slice(0, 400)
+          }
+          if (r1.status !== 200 && r2.status !== 200) {
+            return { ok: false, notas: notas, erro: mensagemErroTray(r1), bruto: bruto }
+          }
         }
-        // Rota de notas indisponível: tenta o pedido completo (OrderInvoice).
-        const r2 = chamarTray('GET', '/orders/' + pedidoTray + '/complete', null)
-        if (r2.status === 200) {
-          const o = (r2.dados && r2.dados.Order) || {}
-          const lista = o.OrderInvoice || o.Invoice || o.invoices || []
-          juntar(Array.isArray(lista) ? lista : [lista])
-          return { ok: true, notas: notas, erro: '' }
-        }
-        return { ok: false, notas: notas, erro: mensagemErroTray(r1) }
+        return { ok: true, notas: notas, erro: '', bruto: bruto }
+      }
+
+      // Registro dos envios de nota em tray_envios_log (tipo 'nota_fiscal'):
+      // anuncio_id = pedido Tray, produto_id = venda, mensagem = chave + resposta.
+      function registrarEnvioNota(vendaId, pedidoTray, numeroNf, status, sucesso, mensagem) {
+        try {
+          const col = $app.findCollectionByNameOrId('tray_envios_log')
+          const rec = new Record(col)
+          rec.set('assinante_id', ctx.assinanteId)
+          rec.set('empresa_id', empresa.id)
+          rec.set('usuario_id', ctx.usuarioRec.id)
+          rec.set('origem', 'manual')
+          rec.set('anuncio_id', pedidoTray)
+          rec.set('variacao_id', '')
+          rec.set('produto_id', vendaId)
+          rec.set('tipo', 'nota_fiscal')
+          rec.set('valor_enviado', Number(numeroNf) || 0)
+          rec.set('status_http', status)
+          rec.set('sucesso', sucesso)
+          rec.set('mensagem', String(mensagem || '').slice(0, 500))
+          $app.save(rec)
+        } catch (_) {}
+      }
+      function envioAnterior(vendaId) {
+        try {
+          const recs = $app.findRecordsByFilter(
+            'tray_envios_log',
+            "empresa_id = '" +
+              empresa.id +
+              "' && tipo = 'nota_fiscal' && sucesso = true && produto_id = '" +
+              vendaId +
+              "'",
+            '-created',
+            1,
+            0,
+          )
+          if (recs && recs.length > 0) return String(recs[0].getString('created') || 'sim')
+        } catch (_) {}
+        return ''
       }
 
       const resultados = []
@@ -430,6 +502,8 @@ routerAdd(
           mensagem: '',
           notas_tray: [],
           enviada: false,
+          resposta_tray: '',
+          enviada_pelo_trevvo_em: '',
         }
         resultados.push(res)
         if (!idValido(vendaId)) {
@@ -456,6 +530,8 @@ routerAdd(
 
         const lidas = notasDoPedido(pedidoTray)
         res.notas_tray = lidas.notas
+        res.resposta_tray = lidas.bruto
+        res.enviada_pelo_trevvo_em = envioAnterior(vendaId)
         if (!lidas.ok) {
           res.mensagem = 'Não foi possível ler as notas do pedido na Tray. ' + lidas.erro
           continue
@@ -488,9 +564,17 @@ routerAdd(
           res.mensagem = 'NF-e sem chave de acesso de 44 dígitos.'
           continue
         }
-        let jaEsta = false
+        let jaEsta = lidas.bruto.indexOf(chave) >= 0
         for (let k = 0; k < lidas.notas.length; k++) {
           if (lidas.notas[k].chave === chave) jaEsta = true
+        }
+        if (!jaEsta && res.enviada_pelo_trevvo_em) {
+          res.ok = true
+          res.mensagem =
+            'O Trevvo já enviou esta nota para a Tray (' +
+            res.enviada_pelo_trevvo_em.slice(0, 16) +
+            ' UTC). Não foi enviada de novo.'
+          continue
         }
         if (jaEsta) {
           res.ok = true
@@ -572,6 +656,20 @@ routerAdd(
             rEnv = { status: 201, dados: {} }
           }
         }
+        let respostaEnvio = ''
+        try {
+          respostaEnvio = JSON.stringify(rEnv.dados || {}).slice(0, 300)
+        } catch (_) {}
+        registrarEnvioNota(
+          vendaId,
+          pedidoTray,
+          numeroNf,
+          rEnv.status,
+          rEnv.status === 200 || rEnv.status === 201,
+          chave + ' ' + respostaEnvio,
+        )
+        res.resposta_tray =
+          'POST HTTP ' + rEnv.status + ' ' + respostaEnvio + ' | ' + res.resposta_tray
         if (rEnv.status === 200 || rEnv.status === 201) {
           res.ok = true
           res.enviada = true

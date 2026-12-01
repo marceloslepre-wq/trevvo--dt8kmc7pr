@@ -404,6 +404,10 @@ export interface ResultadoNotaTray {
   enviada: boolean
   mensagem: string
   notas_tray: NotaNaTray[]
+  /** Trecho da resposta da Tray (sem token), para conferência. */
+  resposta_tray?: string
+  /** Data (UTC) em que o Trevvo registrou esta nota na Tray com sucesso, se já registrou. */
+  enviada_pelo_trevvo_em?: string
 }
 
 /** Lê (consultar) ou registra (enviar) a NF-e no pedido da Tray. Até 25 vendas por chamada. */

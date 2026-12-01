@@ -195,13 +195,20 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
 
   const semNotaNaTray = visiveis.filter((l) => {
     const e = estado[l.id]
-    return e && e.ok && e.notas_tray.length === 0
+    return e && e.ok && e.notas_tray.length === 0 && !e.enviada_pelo_trevvo_em
   })
 
   const celulaNota = (l: Linha) => {
     const e = estado[l.id]
     if (!e) return <span className="text-slate-400">não conferido</span>
     if (!e.ok) return <span className="text-red-700">{e.mensagem}</span>
+    if (e.notas_tray.length === 0 && e.enviada_pelo_trevvo_em) {
+      return (
+        <span className="text-green-700">
+          Enviada pelo Trevvo em {dataBr(e.enviada_pelo_trevvo_em)} (a Tray não devolve na leitura)
+        </span>
+      )
+    }
     if (e.notas_tray.length === 0) {
       return lista === 'faturados' ? (
         <Badge variant="outline" className="border-amber-500 text-amber-700">
@@ -351,7 +358,22 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
                     <td className="p-1">{l.pedido_tray}</td>
                     <td className="p-1">{l.cliente}</td>
                     <td className="p-1 text-right">{fmt(l.total)}</td>
-                    <td className="p-1">{celulaNota(l)}</td>
+                    <td className="p-1">
+                      {celulaNota(l)}
+                      {estado[l.id]?.mensagem && estado[l.id]?.ok && (
+                        <div className="text-slate-500">{estado[l.id]?.mensagem}</div>
+                      )}
+                      {estado[l.id]?.resposta_tray && (
+                        <details>
+                          <summary className="cursor-pointer text-slate-400">
+                            resposta da Tray
+                          </summary>
+                          <div className="max-w-xl break-all font-mono text-[10px] text-slate-600">
+                            {estado[l.id]?.resposta_tray}
+                          </div>
+                        </details>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
