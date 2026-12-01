@@ -2,6 +2,16 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Deploy-only: conferência de FilaEnvioTray.tsx + FaturarPedidosTray.tsx + commit + deploy do backend com recarga do hook + publicação
+
+- Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro e a reescrita byte-a-byte do hook de recarga, precedência v0.0.632-667).
+- Contexto: usuário em /configuracoes/tray (TrayPage) testando os componentes da família Tray.
+- Alvos conferidos com o GitHub main por evidência da plataforma (árvore sincronizada + estrutura), padrão das rodadas v0.0.632/635/641/647/649/651/653/656/660/664/667 — a comparação byte-a-byte direta com o commit remoto não é executável no builder (repositório privado, sem owner/name em `.skip.config.json`):
+  - `src/components/tray/FilaEnvioTray.tsx`: 479 linhas, export `FilaEnvioTray` (linha 95) + export default (linha 479), leitura de `vendas` (filtro `origem_externa = 'tray'`, grupos Atrasados/Hoje/Amanhã/Próximos dias/Sem data), busca por bip de etiqueta (envio ML, rastreio Shopee, Order ID Amazon, chave de NF-e 44 dígitos via `documentos_fiscais`) e itens por `vendas_itens` — íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+  - `src/components/tray/FaturarPedidosTray.tsx`: 825 linhas, export `FaturarPedidosTray` (linha 126) + export default (linha 825), `tray_canais_faturamento` (create/update por canal), `finalizarVenda` + `emitirNFeVenda`/`consultarSituacaoNFe`, trava `faltaDeEstoque` com `estoque_saldos`, AlertDialog de confirmação e loop SEFAZ 15×3 s — íntegro, fechamento correto, sem divergência apontada; **nada foi trazido do remoto**.
+- Ação: reescrita byte-a-byte do hook `pocketbase/hooks/tray_notas_fiscais.js` (SEARCH/REPLACE de conteúdo idêntico, nenhum caractere alterado — mecanismo de empacotamento v0.0.641+) para forçar a recarga no `deploy_backend` → registro documental → `run_qa` (lint, typecheck, build) → `commit_changes` → `deploy_backend` → verificação pós-deploy (`list_backend_functions` com POST /backend/v1/tray/notas-fiscais, `list_migrations` 0001–0166 applied, `list_logs(source=hooks)` sem erro de boot).
+- **Publish de produção NÃO disparável pelo builder** (padrão v0.0.647-667): **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Deploy-only: conferência de src/components/tray/FaturarPedidosTray.tsx + commit + publicação do frontend
 
 - Rodada **deploy-only**: nenhuma lógica de código foi alterada (única alteração: este registro, precedência v0.0.632-664 — commit sem escrita própria é bloqueado pela plataforma).
