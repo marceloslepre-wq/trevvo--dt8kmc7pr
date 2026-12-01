@@ -23,6 +23,12 @@ import {
   type SituacaoMarketplace,
 } from '@/services/tray'
 
+const semAcento = (v: string) =>
+  (v || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+
 /**
  * Nota fiscal nos pedidos da Tray.
  *
@@ -139,12 +145,12 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
   }, [carregar])
 
   const visiveis = useMemo(() => {
-    const f = filtro.trim().toLowerCase()
+    const f = semAcento(filtro.trim())
     if (!f) return linhas
     return linhas.filter(
       (l) =>
-        l.cliente.toLowerCase().includes(f) ||
-        l.canal.toLowerCase().includes(f) ||
+        semAcento(l.cliente).includes(f) ||
+        semAcento(l.canal).includes(f) ||
         l.pedido_tray.includes(f) ||
         String(l.numero) === f,
     )

@@ -59,6 +59,23 @@ const hojeLocal = (somaDias = 0) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 const soAlfa = (v: string) => (v || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase()
+/** Minúsculas e sem acento, para comparar nomes ("Fátima" = "fatima"). */
+const semAcento = (v: string) =>
+  (v || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+/** Palavras de um nome digitado (3+ letras), sem acento. */
+const palavrasDoNome = (v: string) =>
+  semAcento(v)
+    .split(/[^a-z]+/)
+    .filter((w) => w.length >= 3)
+/** Texto com letras e sem números: tratar como nome do cliente. */
+const pareceNome = (v: string) => /[A-Za-zÀ-ÿ]{3,}/.test(v) && !/\d/.test(v)
+const nomeConfere = (nome: string, palavras: string[]) => {
+  const n = semAcento(nome)
+  return palavras.length > 0 && palavras.every((w) => n.includes(w))
+}
 const aspas = (v: string) => v.replace(/'/g, '')
 
 /** Partes de um texto bipado que podem ser número de pedido, envio ou rastreio. */
@@ -202,6 +219,7 @@ export const FilaEnvioTray: React.FC<Props> = ({ empresaId }) => {
       requestKey: null,
     })
     if (recs.items.length > 0) return paraPedido(recs.items[0])
+    if (pareceNome(valor)) return procurarPorNome(valor)
     const v = soAlfa(valor)
     if (/^\d{1,8}$/.test(v)) {
       const porNumero = await pb.collection('vendas').getList<VendaRec>(1, 1, {
@@ -213,6 +231,34 @@ export const FilaEnvioTray: React.FC<Props> = ({ empresaId }) => {
       if (porNumero.items.length > 0) return paraPedido(porNumero.items[0])
     }
     return null
+  }
+
+  /**
+   * Procura pelo nome do cliente, sem diferenciar acento e maiúsculas.
+   * O banco não ignora acento, então busca por qualquer palavra e confere
+   * todas as palavras aqui.
+   */
+  const procurarPorNome = async (valor: string): Promise<PedidoFila | null> => {
+    const palavras = palavrasDoNome(valor)
+    if (palavras.length === 0) return null
+    const partes = palavras.map((w) => `cliente_id.nome_razao_social ~ '${aspas(w)}'`)
+    const recs = await pb.collection('vendas').getList<VendaRec>(1, 200, {
+      filter: `empresa_id = '${empresaId}' && origem_externa = 'tray' && (${partes.join(' || ')})`,
+      fields: CAMPOS_VENDA,
+      expand: 'cliente_id',
+      sort: '-created',
+      requestKey: null,
+    })
+    const achados = recs.items.filter((r) =>
+      nomeConfere(r.expand?.cliente_id?.nome_razao_social || '', palavras),
+    )
+    if (achados.length > 1) {
+      toast({
+        title: `${achados.length} pedidos com esse nome`,
+        description: 'Mostrando o mais recente. Use o número do pedido para escolher outro.',
+      })
+    }
+    return achados[0] ? paraPedido(achados[0]) : null
   }
 
   /** Código de barras da chave da NF-e (DANFE simplificado da etiqueta). */
@@ -261,6 +307,9 @@ export const FilaEnvioTray: React.FC<Props> = ({ empresaId }) => {
           soAlfa(x.pedido_externo_id) === v,
       ) ||
       pedidos.find((x) => String(x.numero) === v) ||
+      (pareceNome(valor)
+        ? pedidos.find((x) => nomeConfere(x.cliente_nome, palavrasDoNome(valor)))
+        : undefined) ||
       null
     try {
       if (!p && /^\d{44}$/.test(v)) {
@@ -293,10 +342,12 @@ export const FilaEnvioTray: React.FC<Props> = ({ empresaId }) => {
     setAchado(p)
     if (!p) {
       toast({
-        title: 'Nenhum pedido da Tray com esse código',
+        title: pareceNome(valor)
+          ? 'Nenhum pedido da Tray com esse nome'
+          : 'Nenhum pedido da Tray com esse código',
         description: /^TBR\d+$/.test(v)
           ? 'Na etiqueta da Amazon, digite o Order ID (ex.: 701-0318719-3930667).'
-          : 'Confira se o pedido já foi importado da Tray, ou digite o número do pedido no marketplace.',
+          : 'Confira se o pedido já foi importado da Tray (veja a data "a partir de" na importação), ou digite o número do pedido no marketplace.',
         variant: 'destructive',
       })
       return
