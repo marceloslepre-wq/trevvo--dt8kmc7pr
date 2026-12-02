@@ -2,6 +2,16 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-02 — Rodada: conferência de src/services/cest.ts + commit + publicação (sem deploy de backend)
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
+- Alvo conferido por leitura integral na árvore (linhas 1–550; referência GitHub main cf71f63, padrão das rodadas v0.0.632–720 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolveu 404 sem owner/name; **nada foi trazido do remoto**):
+  - `src/services/cest.ts`: 550 linhas, lido integralmente — tipos `Cest`, `ListarCestParams`, `ResultadoPaginado<T>`, `ItemImportacaoCest`, `ResumoImportacaoCest`; helpers puros `normalizarCodigoCest` (54), `formatarCodigoCest` (62), `normalizarListaNcm` (71), `ncmCorrespondeAoCest` (86, casamento exato/prefixo bilateral); funções `sugerirCestPorNcm` (112, getFullList de ativos), `listarCest` (125, caminho rápido `getList` + caminho NCM/prefixo `getFullList` com paginação em memória), `obterCestPorId` (217), `obterCestPorCodigo` (221), `salvarCest` (234, validações 7 dígitos/descrição, dedupe por `codigo`, auditoria inclusão/alteração), `inativarCest` (308)/`ativarCest` (324, com auditoria), `analisarCSVCest` (343, formato `codigo;ncm;segmento;item;descricao`, dedupe mesclando NCMs), `comRetry429` (441, backoff 1–8s), `executarImportacaoCestEmLotes` (454, upsert sequencial por código com mescla de NCMs, requestKey null, lote de 25 + pausa 300ms); chaves/parênteses fechando corretamente — íntegro, sem divergência estrutural.
+- Casamento front↔back confirmado: interface `Cest` casa 1:1 com a coleção `cest` no schema live (ativo, codigo, ncm_codigos, segmento, item, descricao, created_by/updated_by → users, created/updated autodate; índice único idx_cest_codigo); `registrarAuditoria` existe em auditoria.ts:39; consumidores confirmados — `CestPage.tsx` (linha 67, rota /cadastros/tabelas-fiscais/cest em App.tsx:271), `SelectCest.tsx` e `ProdutoAbaFiscal.tsx` (sugerirCestPorNcm, obterCestPorCodigo, ncmCorrespondeAoCest, formatarCodigoCest).
+- Deploy de backend NÃO executado (não foi pedido nesta rodada). Migrations: nada tocado.
+- **Publish de produção NÃO disparável pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
+- Rodada executada com sucesso (QA limpo, commit criado).
+
 ## 2026-12-02 — Rodada: conferência de src/pages/vendas/pedidos/VendasListaPage.tsx + commit + publicação (sem deploy de backend)
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
