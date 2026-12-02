@@ -60,6 +60,7 @@ import {
   abrirEnvioWhatsApp,
 } from '@/services/vendasImpressao'
 import { listarVendedoresAtivos } from '@/services/clientes'
+import { separacoesDasVendas, Separacao } from '@/services/separacaoEnvio'
 import SelectCliente from '@/components/SelectCliente'
 import { ModalFinalizarVenda } from './ModalFinalizarVenda'
 import { ModalCancelarVenda } from './ModalCancelarVenda'
@@ -85,7 +86,6 @@ export const VendasListaPage: React.FC = () => {
   >({})
   const [totalItems, setTotalItems] = useState(0)
   const [pagina, setPagina] = useState(1)
-  const [porPagina] = useState(20)
   const [carregando, setCarregando] = useState(false)
 
   // Filtros
@@ -107,6 +107,11 @@ export const VendasListaPage: React.FC = () => {
   const [filtroCanal, setFiltroCanal] = useState<string>('todos')
   const [filtroEnvio, setFiltroEnvio] = useState<string>('todos')
   const [filtroEnvioData, setFiltroEnvioData] = useState<string>('')
+  // Separação e envio (Trevvo Móvel): filtro aplicado nos pedidos da página carregada.
+  const [filtroSeparacao, setFiltroSeparacao] = useState<string>('todos')
+  const [separacoes, setSeparacoes] = useState<Record<string, Separacao>>({})
+  // Com filtro de separação a página traz mais pedidos, para o filtro (feito aqui) não esvaziá-la.
+  const porPagina = filtroSeparacao === 'todos' ? 20 : 100
 
   // Lista de vendedores para o select
   const [vendedores, setVendedores] = useState<Array<{ id: string; nome: string }>>([])
@@ -159,6 +164,11 @@ export const VendasListaPage: React.FC = () => {
       numerosNotasDasVendas(res.items.map((v) => v.id))
         .then(setNotasPorVenda)
         .catch(() => setNotasPorVenda({}))
+      separacoesDasVendas(res.items.map((v) => v.id))
+        .then((s) => {
+          if (minhaBusca === ultimaBusca.current) setSeparacoes(s)
+        })
+        .catch(() => setSeparacoes({}))
     } catch (err: unknown) {
       if (minhaBusca !== ultimaBusca.current) return
       if ((err as { isAbort?: boolean })?.isAbort) return
@@ -191,6 +201,18 @@ export const VendasListaPage: React.FC = () => {
   useEffect(() => {
     carregarLista()
   }, [carregarLista])
+
+  const vendasVisiveis = useMemo(() => {
+    if (filtroSeparacao === 'falta') {
+      return vendas.filter(
+        (v) => v.status !== 'Cancelada' && separacoes[v.id]?.status !== 'Embalado',
+      )
+    }
+    if (filtroSeparacao === 'embalados') {
+      return vendas.filter((v) => separacoes[v.id]?.status === 'Embalado')
+    }
+    return vendas
+  }, [vendas, separacoes, filtroSeparacao])
 
   // Helper para cor do status
   const getBadgeStatus = (status: StatusVenda) => {
@@ -595,6 +617,27 @@ export const VendasListaPage: React.FC = () => {
             )}
           </div>
 
+          {/* Separação e envio (Trevvo Móvel) */}
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-slate-600 uppercase">Separação</label>
+            <Select
+              value={filtroSeparacao}
+              onValueChange={(v) => {
+                setFiltroSeparacao(v)
+                setPagina(1)
+              }}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="Separação..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos</SelectItem>
+                <SelectItem value="falta">Falta embalar</SelectItem>
+                <SelectItem value="embalados">Já embalados</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <div className="flex items-end gap-2">
             <Button
               type="button"
@@ -602,6 +645,7 @@ export const VendasListaPage: React.FC = () => {
               size="sm"
               onClick={() => {
                 setFiltroCanal('todos')
+                setFiltroSeparacao('todos')
                 setFiltroEnvio('todos')
                 setFiltroEnvioData('')
                 setFiltroTipo('todos')
@@ -628,7 +672,7 @@ export const VendasListaPage: React.FC = () => {
             <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
             <span className="text-xs">Carregando listagem de vendas...</span>
           </div>
-        ) : vendas.length === 0 ? (
+        ) : vendasVisiveis.length === 0 ? (
           <div className="py-16 text-center text-slate-500 space-y-2">
             <FileText className="h-10 w-10 mx-auto text-slate-300 stroke-1" />
             <p className="text-sm font-semibold">Nenhuma venda encontrada</p>
@@ -665,7 +709,7 @@ export const VendasListaPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {vendas.map((v) => {
+                {vendasVisiveis.map((v) => {
                   const cli = v.expand?.cliente_id
                   const cliNome =
                     cli?.nome_razao_social ||
@@ -694,6 +738,16 @@ export const VendasListaPage: React.FC = () => {
                           <span className="font-mono text-sm">#{v.numero}</span>
                           <span className="text-[10px] text-slate-400 font-normal">({v.tipo})</span>
                         </div>
+                        {separacoes[v.id]?.status === 'Embalado' && (
+                          <div className="mt-0.5 text-[10px] font-semibold text-emerald-700">
+                            Embalado
+                          </div>
+                        )}
+                        {separacoes[v.id]?.status === 'Em separação' && (
+                          <div className="mt-0.5 text-[10px] font-semibold text-amber-700">
+                            Em separação
+                          </div>
+                        )}
                         {notasPorVenda[v.id] && (
                           <div
                             className={`mt-0.5 font-mono text-[11px] font-semibold ${
