@@ -150,6 +150,9 @@ export const PdvPage: React.FC = () => {
   const [freteDigitado, setFreteDigitado] = useState('')
   const [cliente, setCliente] = useState<Cliente | null>(null)
   const [cpfCnpjCupom, setCpfCnpjCupom] = useState('')
+  // Cliente pediu NF-e modelo 55: finaliza no caixa (entra na gaveta) sem emitir NFC-e;
+  // a NF-e sai depois pela própria venda, em Orçamentos e Pedidos > Emitir NF-e.
+  const [querNfe55, setQuerNfe55] = useState(false)
   const [vendedor, setVendedor] = useState<Usuario | null>(null)
   // Venda enviada para o caixa por outro terminal e puxada para este PDV
   const [pendenteAtualId, setPendenteAtualId] = useState('')
@@ -1249,6 +1252,11 @@ export const PdvPage: React.FC = () => {
     if (!sessaoCaixa?.id) {
       throw new Error('Não há sessão de caixa aberta para registrar os pagamentos.')
     }
+    if (querNfe55 && (cliente?.cpf_cnpj || '').replace(/\D/g, '').length < 11) {
+      throw new Error(
+        'Para NF-e modelo 55, identifique o cliente (F3) com CPF/CNPJ e endereço no cadastro.',
+      )
+    }
     if (!online) {
       throw new Error('PDV desconectado. Aguarde a conexão retornar para finalizar.')
     }
@@ -1326,7 +1334,8 @@ export const PdvPage: React.FC = () => {
       configFiscal &&
       configFiscal.emite_documentos_fiscais &&
       configFiscal.emite_nfce &&
-      configFiscal.emitir_nfce_automaticamente_no_pdv
+      configFiscal.emitir_nfce_automaticamente_no_pdv &&
+      !querNfe55
 
     let nfceAutorizada = false
     let nfceDanfeUrl = ''
@@ -1449,9 +1458,11 @@ export const PdvPage: React.FC = () => {
           }))
         }
 
-        const msgRodape = configFiscal?.emite_nfce
-          ? `${configVendas?.mensagem_rodape_comprovante ? configVendas.mensagem_rodape_comprovante + ' | ' : ''}NFC-e pendente`
-          : configVendas?.mensagem_rodape_comprovante || undefined
+        const msgRodape = querNfe55
+          ? `${configVendas?.mensagem_rodape_comprovante ? configVendas.mensagem_rodape_comprovante + ' | ' : ''}NF-e modelo 55 a emitir`
+          : configFiscal?.emite_nfce
+            ? `${configVendas?.mensagem_rodape_comprovante ? configVendas.mensagem_rodape_comprovante + ' | ' : ''}NFC-e pendente`
+            : configVendas?.mensagem_rodape_comprovante || undefined
 
         const dadosImpressao: DadosImpressaoVenda = {
           venda: vendaImpressao,
@@ -1510,11 +1521,14 @@ export const PdvPage: React.FC = () => {
     setCliente(null)
     setCpfCnpjCupom('')
     setVendedor(null)
+    setQuerNfe55(false)
     limparRascunhoPDV()
     setModalPagamentoAberto(false)
 
     setMensagemStatus(
-      `Venda #${vendaFinalizada.numero} finalizada com sucesso! Troco: R$ ${troco.toFixed(2)}`,
+      querNfe55
+        ? `Venda #${vendaFinalizada.numero} finalizada sem NFC-e. Emita a NF-e modelo 55 em Orçamentos e Pedidos > venda #${vendaFinalizada.numero} > Emitir NF-e. Troco: R$ ${troco.toFixed(2)}`
+        : `Venda #${vendaFinalizada.numero} finalizada com sucesso! Troco: R$ ${troco.toFixed(2)}`,
     )
     setTipoMensagemStatus('sucesso')
 
@@ -2012,6 +2026,17 @@ export const PdvPage: React.FC = () => {
               <DollarSign size={18} />
               <span>FINALIZAR VENDA (F10)</span>
             </button>
+            <label
+              className="col-span-2 flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer select-none"
+              title="Finaliza no caixa sem emitir NFC-e. Depois emita a NF-e pela venda em Orçamentos e Pedidos."
+            >
+              <input
+                type="checkbox"
+                checked={querNfe55}
+                onChange={(e) => setQuerNfe55(e.target.checked)}
+              />
+              Cliente quer NF-e modelo 55 (não emitir NFC-e)
+            </label>
           </div>
 
           {/* VENDA ENVIADA PARA O CAIXA: o vendedor envia, o caixa com gaveta puxa e finaliza */}
