@@ -2,6 +2,15 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-02 — Rodada: conferência de pocketbase/migrations/0169_contas_pagar_receber_por_perfil.js + commit + apply_migrations + deploy do backend + publicação
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
+- Alvo conferido por leitura integral na árvore (linhas 1–59; referência GitHub main cf71f63, padrão das rodadas v0.0.632–725 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolve 404 sem owner/name; **nada foi trazido do remoto, íntegro e divergente de nada**):
+  - `pocketbase/migrations/0169_contas_pagar_receber_por_perfil.js`: 59 linhas, lida integralmente — `migrate((app) => { ... }, (app) => { ... })` com up/down simétricos; up grava `collection("contas_pagar")` e `collection("contas_receber")` mudando APENAS `createRule` e `updateRule` para regras por perfil (financeiro_pagar/financeiro_receber, pode_criar/pode_editar via perfis_acesso); nenhum campo/índice/dado tocado; down restaura as regras admin-only anteriores; chaves/parênteses fechando corretamente — íntegro, sem divergência estrutural.
+- Migration **0169** aplicada via `apply_migrations` — OK, sem erro; cadeia 0001–0169 aplicada (0169 era a próxima livre após 0168). Efeito confirmado no schema live: `contas_pagar` e `contas_receber` agora com regras `create`/`update` por perfil (financeiro_pagar/financeiro_receber), além de `list`/`view` que já existiam.
+- Deploy do backend executado; `list_logs(source=hooks)` sem erro de inicialização.
+- **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
+
 ## 2026-12-02 — Rodada: conferência de VendasListaPage.tsx + cest.ts + commit + publicação (sem deploy de backend)
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
