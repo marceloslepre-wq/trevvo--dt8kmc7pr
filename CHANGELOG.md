@@ -2,6 +2,16 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-02 — Rodada: conferência de src/pages/vendas/pedidos/VendasListaPage.tsx + commit + publicação (sem deploy de backend)
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
+- Alvo conferido por leitura integral na árvore (linhas 1–1.069; referência GitHub main cf71f63, padrão das rodadas v0.0.632–717 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolveu 404 sem owner/name; **nada foi trazido do remoto**):
+  - `src/pages/vendas/pedidos/VendasListaPage.tsx`: 1.069 linhas (v0.0.693 registrava 1.015; crescimento por sync anterior da main), export `VendasListaPage` (linha 68) + export default no fechamento (linha 1069); filtros por tipo/status/vendedor/cliente/período/canal/data de envio/separação (Trevvo Móvel) com debounce de busca e guarda de resposta obsoleta (`ultimaBusca`); `vendasVisiveis` com `useMemo` (proteção anti-429); CSV com BOM; badge de canal externo (Mercado Livre/Shopee/Amazon/site); data limite de envio ("atrasado"/"hoje"); NF nº/série ao lado do pedido; DANFE etiqueta 10x15 no menu de ações; finalizar/cancelar via `ModalFinalizarVenda`/`ModalCancelarVenda`; chaves/parênteses/JSX fechando corretamente — íntegro, sem divergência estrutural.
+- Casamento front↔back confirmado: `listarVendas` (vendas.ts:794 — coleção `vendas`, `getList` com expand), `numerosNotasDasVendas` (vendas.ts:920 — coleção `documentos_fiscais`), `obterVendaCompleta` (vendas.ts:765), `duplicarVenda` (vendas.ts:639 → salvar-pedido), `converterOrcamentoEmPedido` (vendas.ts:600 → POST /backend/v1/vendas/converter-orcamento), `atualizarOrcamentosExpirados` (vendas.ts:697), `separacoesDasVendas` (separacaoEnvio.ts:78), `listarVendedoresAtivos` (clientes.ts:353), `finalizarVenda`/`cancelarVenda` (vendas.ts:732/749 → POST /backend/v1/vendas/finalizar e /cancelar — hooks vendas_operacoes.js) e `notasFiscaisTray` (tray.ts:451 → POST /backend/v1/tray/notas-fiscais — hook tray_notas_fiscais.js). `useMemo` preservado em `vendasVisiveis` (linha 205).
+- Deploy de backend NÃO executado (não foi pedido nesta rodada). Migrations: nada tocado.
+- **Publish de produção NÃO disparável pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
+- Rodada executada com sucesso (QA limpo, commit criado).
+
 ## 2026-12-01 — Rodada: conferência de pocketbase/hooks/tray_notas_fiscais.js + src/components/tray/NotasFiscaisTray.tsx + commit + deploy do backend com recarga do hook + publicação
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (únicas escritas: este registro e a marca de recarga em comentário de cabeçalho do hook alvo, mecanismo v0.0.641+).
