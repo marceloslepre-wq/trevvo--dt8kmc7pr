@@ -1,3 +1,4 @@
+// [recarga v0.0.728 — 2026-12-02] marca de recarga (deploy_backend) — nenhuma lógica alterada.
 // reenvio 9.8r4 — correção NFC-e: sem require (Invalid module), sem loopback para montar-rascunho,
 // documento fiscal gravado ANTES da chamada à Focus, try/catch com mensagem real em pt-BR.
 // Envio ÚNICO por venda: (1) guarda de idempotência — documento 65 em Processando ou Autorizada
