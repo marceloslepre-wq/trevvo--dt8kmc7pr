@@ -437,6 +437,20 @@ export async function analisarCSVCest(conteudoCSV: string): Promise<ResumoImport
 /**
  * Executa a importação em lotes com upsert por código CEST
  */
+/** Repete a chamada em HTTP 429 (limite do servidor): espera 1s, 2s, 4s, 8s, 8s. */
+async function comRetry429<T>(fn: () => Promise<T>): Promise<T> {
+  const atrasos = [1000, 2000, 4000, 8000, 8000]
+  for (let i = 0; ; i++) {
+    try {
+      return await fn()
+    } catch (err) {
+      const status = (err as { status?: number })?.status
+      if (status !== 429 || i >= atrasos.length) throw err
+      await new Promise((r) => setTimeout(r, atrasos[i]))
+    }
+  }
+}
+
 export async function executarImportacaoCestEmLotes(
   itens: ItemImportacaoCest[],
   onProgresso?: (
@@ -449,18 +463,23 @@ export async function executarImportacaoCestEmLotes(
   let atualizados = 0
   let erros = 0
 
+  // Um por vez, com nova tentativa em HTTP 429: em paralelo o SDK cancelava as buscas repetidas
+  // (mesma rota) e o servidor limitava as requisições, gerando centenas de erros.
   const batchSize = 25
   const total = itens.length
 
   for (let i = 0; i < total; i += batchSize) {
     const lote = itens.slice(i, i + batchSize)
 
-    await Promise.all(
-      lote.map(async (item) => {
+    for (const item of lote) {
+      {
         try {
-          const existente = await pb.collection('cest').getList<Cest>(1, 1, {
-            filter: `codigo = '${item.codigo}'`,
-          })
+          const existente = await comRetry429(() =>
+            pb.collection('cest').getList<Cest>(1, 1, {
+              filter: `codigo = '${item.codigo}'`,
+              requestKey: null,
+            }),
+          )
 
           const payload = {
             codigo: item.codigo,
@@ -476,10 +495,15 @@ export async function executarImportacaoCestEmLotes(
             const antes = existente.items[0]
             // Se o antes já tem NCMs e o novo também, mescla
             const ncms = normalizarListaNcm(`${antes.ncm_codigos || ''}, ${item.ncm || ''}`)
-            const salvo = await pb.collection('cest').update<Cest>(antes.id, {
-              ...payload,
-              ncm_codigos: ncms || payload.ncm_codigos,
-            })
+            const salvo = await comRetry429(() =>
+              pb
+                .collection('cest')
+                .update<Cest>(
+                  antes.id,
+                  { ...payload, ncm_codigos: ncms || payload.ncm_codigos },
+                  { requestKey: null },
+                ),
+            )
             atualizados++
 
             await registrarAuditoria({
@@ -490,10 +514,14 @@ export async function executarImportacaoCestEmLotes(
               valores_depois: salvo as unknown as Record<string, unknown>,
             })
           } else {
-            const salvo = await pb.collection('cest').create<Cest>({
-              ...payload,
-              created_by: pb.authStore.record?.id || null,
-            })
+            const salvo = await comRetry429(() =>
+              pb
+                .collection('cest')
+                .create<Cest>(
+                  { ...payload, created_by: pb.authStore.record?.id || null },
+                  { requestKey: null },
+                ),
+            )
             inseridos++
 
             await registrarAuditoria({
@@ -507,15 +535,15 @@ export async function executarImportacaoCestEmLotes(
           console.error(`Erro ao importar CEST ${item.codigo}:`, err)
           erros++
         }
-      }),
-    )
+      }
+    }
 
     const processados = Math.min(i + batchSize, total)
     if (onProgresso) {
       onProgresso(processados, total, { inseridos, atualizados })
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await new Promise((resolve) => setTimeout(resolve, 300))
   }
 
   return { inseridos, atualizados, erros }
