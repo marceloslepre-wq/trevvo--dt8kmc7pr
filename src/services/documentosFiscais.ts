@@ -342,7 +342,7 @@ export async function listarDocumentosFiscaisComFiltros(filtros: FiltrosDocument
 
   if (filtros.destinatario && filtros.destinatario.trim()) {
     const termo = filtros.destinatario.trim().replace(/'/g, "\\'")
-    condicoes.push(`(cliente_nome ~ '${termo}' || cliente_cpf_cnpj ~ '${termo}')`)
+    condicoes.push(`(destinatario_nome ~ '${termo}' || destinatario_cpf_cnpj ~ '${termo}')`)
   }
 
   if (filtros.numeroOuChave && filtros.numeroOuChave.trim()) {
