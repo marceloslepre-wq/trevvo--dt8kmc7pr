@@ -13,7 +13,10 @@ import {
   BaseMargens,
   CelulaMargem,
   LinhaMargem,
+  VendasPeriodo,
+  aplicarVendasPeriodo,
   carregarBaseMargens,
+  carregarVendasPeriodo,
   resumirPorCanal,
 } from '@/services/margemCanaisRelatorio'
 import { fazerDownloadCsv, gerarCsvRelatorio, formatarNumeroCsv } from '@/services/relatorios'
@@ -29,13 +32,24 @@ type Opcao = { id: string; nome: string; grupo_id?: string }
 
 const POR_PAGINA = 200
 
+const hojeIso = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export const MargemCanaisPage: React.FC = () => {
   const assinanteId = useAssinanteId()
   const { toast } = useToast()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
 
-  const [base, setBase] = useState<BaseMargens | null>(null)
+  const [baseCarregada, setBase] = useState<BaseMargens | null>(null)
+  // Período dos "vendidos": vazio = relatório importado dos canais; com datas = vendas do Trevvo
+  const [usarPeriodo, setUsarPeriodo] = useState(false)
+  const [dataIni, setDataIni] = useState(() => hojeIso().slice(0, 8) + '01')
+  const [dataFim, setDataFim] = useState(hojeIso)
+  const [vendasPeriodo, setVendasPeriodo] = useState<VendasPeriodo | null>(null)
+  const [carregandoPeriodo, setCarregandoPeriodo] = useState(false)
   const [carregando, setCarregando] = useState(false)
   const [erro, setErro] = useState('')
   const [grupos, setGrupos] = useState<Opcao[]>([])
@@ -82,6 +96,38 @@ export const MargemCanaisPage: React.FC = () => {
   useEffect(() => {
     void carregar()
   }, [carregar])
+
+  useEffect(() => {
+    if (!usarPeriodo || !baseCarregada || !dataIni || !dataFim || dataIni > dataFim) {
+      setVendasPeriodo(null)
+      return
+    }
+    let vivo = true
+    setCarregandoPeriodo(true)
+    carregarVendasPeriodo(baseCarregada.canais, dataIni, dataFim)
+      .then((v) => vivo && setVendasPeriodo(v))
+      .catch((e) => {
+        if (!vivo) return
+        setVendasPeriodo(null)
+        toast({
+          variant: 'destructive',
+          title: 'Não foi possível ler as vendas do período',
+          description: getErrorMessage(e),
+        })
+      })
+      .finally(() => vivo && setCarregandoPeriodo(false))
+    return () => {
+      vivo = false
+    }
+  }, [usarPeriodo, baseCarregada, dataIni, dataFim, toast])
+
+  const base = useMemo(
+    () =>
+      baseCarregada && usarPeriodo && vendasPeriodo
+        ? aplicarVendasPeriodo(baseCarregada, vendasPeriodo)
+        : baseCarregada,
+    [baseCarregada, usarPeriodo, vendasPeriodo],
+  )
 
   useEffect(() => {
     const ler = (nome: string, campos: string) =>
@@ -212,6 +258,9 @@ export const MargemCanaisPage: React.FC = () => {
         colunas,
         linhas,
         metadadosExtras: {
+          Vendidos: usarPeriodo
+            ? `vendas do Trevvo de ${dataBr(dataIni)} a ${dataBr(dataFim)}`
+            : 'último relatório importado de cada canal',
           Faixas: 'acima de 20% verde; 0 a 20% amarelo (requer atenção); negativa vermelho',
         },
       }),
@@ -324,6 +373,52 @@ export const MargemCanaisPage: React.FC = () => {
             </Card>
           )
         })}
+      </div>
+
+      {/* Período dos vendidos */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
+        <span className="font-semibold text-slate-700">Vendidos:</span>
+        <select
+          className={sel}
+          value={usarPeriodo ? 'periodo' : 'importado'}
+          onChange={(e) => setUsarPeriodo(e.target.value === 'periodo')}
+        >
+          <option value="importado">Do último relatório importado de cada canal</option>
+          <option value="periodo">Vendas do Trevvo no período</option>
+        </select>
+        {usarPeriodo && (
+          <>
+            <Input
+              type="date"
+              value={dataIni}
+              max={dataFim || undefined}
+              onChange={(e) => setDataIni(e.target.value)}
+              className="h-9 w-40 text-xs"
+            />
+            <span className="text-slate-500">até</span>
+            <Input
+              type="date"
+              value={dataFim}
+              min={dataIni || undefined}
+              onChange={(e) => setDataFim(e.target.value)}
+              className="h-9 w-40 text-xs"
+            />
+            {carregandoPeriodo && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
+            {vendasPeriodo && vendasPeriodo.unidadesSemCanal > 0 && (
+              <span
+                className="text-amber-700"
+                title="Vendas de um canal que não tem cadastro em Canais de venda (margem)"
+              >
+                {Math.round(vendasPeriodo.unidadesSemCanal)} un. de canais sem cadastro de margem
+              </span>
+            )}
+          </>
+        )}
+        <span className="text-slate-500 basis-full sm:basis-auto">
+          {usarPeriodo
+            ? 'Preço, custo e margem são os atuais; só os vendidos e o faturamento seguem o período (vendas finalizadas, sem devoluções).'
+            : 'Preço, custo e margem são os atuais. Os vendidos vêm do período do relatório que você importou em Canais de venda.'}
+        </span>
       </div>
 
       {/* Filtros */}
@@ -488,7 +583,11 @@ export const MargemCanaisPage: React.FC = () => {
                           {cel.unidades > 0 && (
                             <span
                               className="text-[10px] text-slate-500"
-                              title={`Vendidos no relatório importado em ${dataBr(cel.vendasEm)}`}
+                              title={
+                                usarPeriodo
+                                  ? `Vendidos de ${dataBr(dataIni)} a ${dataBr(dataFim)}`
+                                  : `Vendidos no relatório importado em ${dataBr(cel.vendasEm)}`
+                              }
                             >
                               {cel.unidades} un.
                             </span>
