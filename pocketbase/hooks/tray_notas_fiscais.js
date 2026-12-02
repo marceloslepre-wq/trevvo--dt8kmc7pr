@@ -558,8 +558,20 @@ routerAdd(
                   ? String(docsC[0].getString('chave_acesso') || '').replace(/\D/g, '')
                   : ''
               let confere = chaveC.length === 44 && lidas.bruto.indexOf(chaveC) >= 0
+              const numC =
+                docsC && docsC.length > 0 ? String(docsC[0].getString('numero') || '') : ''
+              const serieC =
+                docsC && docsC.length > 0 ? String(docsC[0].getString('serie') || '') : ''
               for (let k = 0; k < lidas.notas.length; k++) {
                 if (chaveC.length === 44 && lidas.notas[k].chave === chaveC) confere = true
+                // A Tray nem sempre devolve a chave: mesma série e mesmo número também valem.
+                if (
+                  numC !== '' &&
+                  Number(lidas.notas[k].numero) === Number(numC) &&
+                  (!lidas.notas[k].serie || Number(lidas.notas[k].serie) === Number(serieC))
+                ) {
+                  confere = true
+                }
               }
               if (confere) {
                 registrarEnvioNota(
@@ -615,6 +627,17 @@ routerAdd(
         if (jaEsta) {
           res.ok = true
           res.mensagem = 'A nota já estava registrada na Tray.'
+          if (!res.enviada_pelo_trevvo_em) {
+            registrarEnvioNota(
+              vendaId,
+              pedidoTray,
+              doc.getString('numero'),
+              200,
+              true,
+              'Conferida: a nota ' + chave + ' já estava no pedido da Tray.',
+            )
+            res.enviada_pelo_trevvo_em = new Date().toISOString()
+          }
           continue
         }
         if (lidas.notas.length > 0) {
