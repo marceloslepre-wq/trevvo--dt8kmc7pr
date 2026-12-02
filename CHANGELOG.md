@@ -2,6 +2,16 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-01 — Rodada: conferência de pocketbase/hooks/tray_notas_fiscais.js + src/components/tray/NotasFiscaisTray.tsx + commit + deploy do backend com recarga do hook + publicação
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (únicas escritas: este registro e a marca de recarga em comentário de cabeçalho do hook alvo, mecanismo v0.0.641+).
+- Alvos conferidos por leitura integral na árvore (referência GitHub main cf71f63, padrão das rodadas v0.0.632–713 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; **nada foi trazido do remoto**):
+  - `pocketbase/hooks/tray_notas_fiscais.js`: 799 linhas (v0.0.713 registrava 777; o arquivo já estava nestas 799 linhas na árvore desde a rodada anterior — nenhuma alteração nesta rodada), rota única POST /backend/v1/tray/notas-fiscais (24) fechada com `$apis.requireAuth()` (799); helpers locais dentro do callback (JSVM, zero require de módulo próprio); limite de 170 req/min da Tray com janela deslizante em `$app.store()`; leitura de notas em /orders/{id}/invoices e /complete; gravação em `tray_envios_log` (tipo 'nota_fiscal'); envio com XML do filesystem (`newFilesystem`); fechamento `)` correto — íntegro, sem divergência estrutural.
+  - `src/components/tray/NotasFiscaisTray.tsx`: 793 linhas (v0.0.713 registrava 785; o arquivo já estava nestas 793 linhas na árvore desde a rodada anterior — nenhuma alteração nesta rodada), export `NotasFiscaisTray` (linha 73) + export default no fechamento (linha 793); listas `pendentes`/`enviadas`/`faturados`/`abertos`; separação por `tray_envios_log` (lotes de 40); execução em lotes de 10 (`LOTE = 10`) via `notasFiscaisTray` e `situacaoPedidosMarketplace`; comparação com lista colada (Amazon/Shopee/ML via `tipoCodigo`); CSV com BOM; DANFE etiqueta 10x15; dois AlertDialogs de confirmação — íntegro, sem divergência estrutural.
+- Casamento front↔back confirmado: `notasFiscaisTray` (tray.ts → POST /backend/v1/tray/notas-fiscais) e `situacaoPedidosMarketplace` (tray.ts → POST /backend/v1/marketplaces/pedidos-situacao); tipos `ResultadoNotaTray`/`SituacaoMarketplace` casando com o uso no componente.
+- Deploy do backend com recarga do hook `tray_notas_fiscais.js` (marca `[recarga v0.0.714 — 2026-12-01]` em comentário de cabeçalho), verificação pós-deploy (`list_backend_functions`, `list_logs(source=hooks)`).
+- **Publish de produção NÃO disparável pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção.**
+
 ## 2026-12-01 — Rodada: conferência de src/components/tray/NotasFiscaisTray.tsx + commit + publicação (sem deploy de backend)
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
