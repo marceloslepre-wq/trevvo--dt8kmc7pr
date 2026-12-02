@@ -12,6 +12,7 @@ Registro das rodadas de manutenção do projeto. Para regras do projeto, ver mem
 - Casamento front↔back confirmado nos hooks do backend (leitura dos pontos de rota): POST /backend/v1/fiscal/emitir-nfce-venda e /fiscal/cancelar-nfce-venda (fiscal_nfce_emitir.js, linhas 35/1651) — consumidos pelo PdvPage; POST /backend/v1/tray/notas-fiscais (tray_notas_fiscais.js, linha 26) e POST /backend/v1/marketplaces/pedidos-situacao (mercadolivre_pedidos_situacao.js, linha 30) — consumidos pelo NotasFiscaisTray; `criarTituloPagar` (financeiro.ts:579, coleção contas_pagar) consumido pelo ModalNovoTitulo.
 - Deploy de backend NÃO executado e migrations NÃO rodadas (não pedidos nesta rodada; cadeia viva até 0169).
 - **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
+- Rodada executada com sucesso (QA limpo — 2 primeiras tentativas de build caíram com exit 137/OOM do sandbox, 3ª passou; commit criado — v0.0.735, 63e98be).
 
 ## 2026-12-02 — Rodada: conferência de src/pages/relatorios/MargemCanaisPage.tsx + src/services/margemCanaisRelatorio.ts + commit + publicação (sem deploy de backend)
 
