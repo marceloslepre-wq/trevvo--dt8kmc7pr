@@ -2,6 +2,16 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-02 — Rodada: conferência de VendasListaPage.tsx + cest.ts + commit + publicação (sem deploy de backend)
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
+- Alvos conferidos por leitura integral na árvore (referência GitHub main cf71f63, padrão das rodadas v0.0.632–722 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolve 404 sem owner/name e a API pública não localizou o repo; **nada foi trazido do remoto**):
+  - `src/pages/vendas/pedidos/VendasListaPage.tsx`: 1.069 linhas (igual à v0.0.719 — sem crescimento desde a última conferência), export `VendasListaPage` (linha 68) + export default no fechamento (linha 1069); filtros por tipo/status/vendedor/cliente/período/canal/data de envio/separação (Trevvo Móvel) com debounce de busca (400ms) e guarda de resposta obsoleta (`ultimaBusca`); `vendasVisiveis` com `useMemo` preservado (linha 205, proteção anti-429); CSV com BOM; badge de canal externo (Mercado Livre/Shopee/Amazon/site); data limite de envio ("atrasado"/"hoje"); NF nº/série ao lado do pedido; DANFE etiqueta 10x15; finalizar/cancelar via `ModalFinalizarVenda`/`ModalCancelarVenda`; chaves/parênteses/JSX fechando corretamente — íntegro, sem divergência estrutural.
+  - `src/services/cest.ts`: 550 linhas (igual à v0.0.722 — sem crescimento desde a última conferência), lido integralmente — tipos `Cest`/`ListarCestParams`/`ResultadoPaginado<T>`/`ItemImportacaoCest`/`ResumoImportacaoCest`; helpers puros `normalizarCodigoCest`, `formatarCodigoCest`, `normalizarListaNcm`, `ncmCorrespondeAoCest`; funções `sugerirCestPorNcm`, `listarCest` (caminho rápido `getList` + caminho NCM/prefixo `getFullList` com paginação em memória), `obterCestPorId`, `obterCestPorCodigo`, `salvarCest` (auditoria inclusão/alteração), `inativarCest`/`ativarCest`, `analisarCSVCest`, `comRetry429`, `executarImportacaoCestEmLotes` (upsert em lotes de 25, pausa 300ms); chaves/parênteses fechando corretamente — íntegro, sem divergência estrutural.
+- Casamento front↔back confirmado: interface `Cest` casa 1:1 com a coleção `cest` no schema live; em VendasListaPage, `listarVendas`/`numerosNotasDasVendas`/`obterVendaCompleta`/`duplicarVenda`/`converterOrcamentoEmPedido`/`atualizarOrcamentosExpirados` (vendas.ts, coleção `vendas` e `documentos_fiscais`), `separacoesDasVendas` (separacaoEnvio.ts), `listarVendedoresAtivos` (clientes.ts), `imprimirOrcamentoOuPedido`/`imprimirComprovanteNaoFiscal` (vendasImpressao.ts) e `finalizarVenda`/`cancelarVenda` (POST /backend/v1/vendas/finalizar e /cancelar — hooks vendas_operacoes.js).
+- Deploy de backend NÃO executado e migrations NÃO rodadas (não pedidos nesta rodada).
+- **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
+
 ## 2026-12-02 — Rodada: conferência de src/services/cest.ts + commit + publicação (sem deploy de backend)
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
