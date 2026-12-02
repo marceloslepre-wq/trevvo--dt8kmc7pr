@@ -311,3 +311,121 @@ export function resumirPorCanal(
     }
   })
 }
+
+const semAcento = (s: string) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+/** Palavra que identifica o canal no texto do pedido (ex.: "Mercado Livre" -> "mercado"). */
+const chaveCanal = (nome: string) =>
+  semAcento(nome)
+    .split(/[^a-z0-9]+/)
+    .find((p) => p.length >= 4 && !['loja', 'virtual', 'fisica', 'shop'].includes(p)) || ''
+
+export interface VendasPeriodo {
+  /** produto_id|canal_id -> unidades e valor vendido no período */
+  porCelula: Map<string, { unidades: number; faturamento: number }>
+  /** Unidades de vendas que não casaram com nenhum canal de margem. */
+  unidadesSemCanal: number
+}
+
+/**
+ * Unidades e valor vendidos por produto e canal num período, a partir das vendas finalizadas
+ * do próprio Trevvo (não do relatório importado). Pedido da Tray vai para o canal cujo nome
+ * aparece no canal do pedido (Mercado Livre, Shopee, Amazon...), ou para o canal "Loja
+ * virtual"/"site" quando não casa; venda de balcão/PDV vai para o canal "Loja física" da
+ * empresa (ou o único canal sem marketplace daquela empresa).
+ */
+export async function carregarVendasPeriodo(
+  canais: CanalMargem[],
+  dataIni: string,
+  dataFim: string,
+): Promise<VendasPeriodo> {
+  const fimExclusivo = new Date(dataFim + 'T12:00:00')
+  fimExclusivo.setDate(fimExclusivo.getDate() + 1)
+  const fim = fimExclusivo.toISOString().slice(0, 10)
+  const itens = await pb.collection('vendas_itens').getFullList<{
+    produto_id: string
+    quantidade: number
+    quantidade_devolvida?: number
+    valor_total: number
+    expand?: {
+      venda_id?: { empresa_id?: string; origem_externa?: string; canal_externo?: string }
+    }
+  }>({
+    filter: pb.filter(
+      "ativo = true && venda_id.status = 'Finalizada' && venda_id.tipo != 'Devolução' && venda_id.data_emissao >= {:ini} && venda_id.data_emissao < {:fim}",
+      { ini: dataIni, fim },
+    ),
+    fields:
+      'produto_id,quantidade,quantidade_devolvida,valor_total,expand.venda_id.empresa_id,expand.venda_id.origem_externa,expand.venda_id.canal_externo',
+    expand: 'venda_id',
+    batch: 1000,
+    requestKey: null,
+  })
+
+  const comChave = canais.map((c) => ({ c, chave: chaveCanal(c.nome) })).filter((x) => x.chave)
+  const ehLojaVirtual = (c: CanalMargem) => /virtual|site|propri/.test(semAcento(c.nome))
+  const ehLojaFisica = (c: CanalMargem) => /fisica|balcao|pdv/.test(semAcento(c.nome))
+  const cache = new Map<string, string>()
+  const canalDa = (v: { empresa_id?: string; origem_externa?: string; canal_externo?: string }) => {
+    const k = `${v.empresa_id || ''}|${v.origem_externa || ''}|${v.canal_externo || ''}`
+    if (cache.has(k)) return cache.get(k) as string
+    let id = ''
+    const daEmpresa = (c: CanalMargem) => !c.empresa_id || c.empresa_id === v.empresa_id
+    if (v.origem_externa) {
+      const texto = semAcento(v.canal_externo || '')
+      const achado = texto ? comChave.find((x) => texto.includes(x.chave)) : undefined
+      // Sem marketplace reconhecido: só vai para a loja virtual se o pedido for do próprio site
+      // (canal vazio ou "loja/site/virtual"); marketplace sem canal de margem fica de fora.
+      const doSite = !texto || /site|loja|virtual|tray/.test(texto)
+      const c =
+        achado?.c || (doSite ? canais.find((x) => ehLojaVirtual(x) && daEmpresa(x)) : undefined)
+      id = (c?.id as string) || ''
+    } else {
+      const c =
+        canais.find((x) => ehLojaFisica(x) && x.empresa_id === v.empresa_id) ||
+        canais.find((x) => ehLojaFisica(x) && daEmpresa(x))
+      id = (c?.id as string) || ''
+    }
+    cache.set(k, id)
+    return id
+  }
+
+  const porCelula = new Map<string, { unidades: number; faturamento: number }>()
+  let unidadesSemCanal = 0
+  for (const it of itens) {
+    const qtd = (Number(it.quantidade) || 0) - (Number(it.quantidade_devolvida) || 0)
+    if (qtd <= 0 || !it.produto_id) continue
+    const canalId = canalDa(it.expand?.venda_id || {})
+    if (!canalId) {
+      unidadesSemCanal += qtd
+      continue
+    }
+    const total = Number(it.valor_total) || 0
+    const valor = Number(it.quantidade) > 0 ? (total * qtd) / Number(it.quantidade) : 0
+    const k = it.produto_id + '|' + canalId
+    const atual = porCelula.get(k) || { unidades: 0, faturamento: 0 }
+    atual.unidades += qtd
+    atual.faturamento += valor
+    porCelula.set(k, atual)
+  }
+  return { porCelula, unidadesSemCanal }
+}
+
+/** Troca os vendidos do relatório importado pelos vendidos do período. */
+export function aplicarVendasPeriodo(base: BaseMargens, vendas: VendasPeriodo): BaseMargens {
+  const linhas = base.linhas.map((l) => {
+    const celulas: Record<string, CelulaMargem> = {}
+    let unidadesTotal = 0
+    let faturamentoTotal = 0
+    for (const [canalId, cel] of Object.entries(l.celulas)) {
+      const v = vendas.porCelula.get(l.produto.id + '|' + canalId)
+      const unidades = v ? Math.round(v.unidades * 1000) / 1000 : 0
+      const faturamento = v ? v.faturamento : 0
+      unidadesTotal += unidades
+      faturamentoTotal += faturamento
+      celulas[canalId] = { ...cel, unidades, faturamento, vendasEm: '' }
+    }
+    return { ...l, celulas, unidadesTotal, faturamentoTotal }
+  })
+  return { canais: base.canais, linhas }
+}
