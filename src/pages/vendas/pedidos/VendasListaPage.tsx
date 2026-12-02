@@ -743,7 +743,7 @@ export const VendasListaPage: React.FC = () => {
                             Embalado
                           </div>
                         )}
-                        {separacoes[v.id]?.status === 'Em separação' && (
+                        {separacoes[v.id]?.status === 'Em separação' && !ehCancelada && (
                           <div className="mt-0.5 text-[10px] font-semibold text-amber-700">
                             Em separação
                           </div>
