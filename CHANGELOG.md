@@ -11,7 +11,7 @@ Registro das rodadas de manutenção do projeto. Para regras do projeto, ver mem
 - Casamento front↔back confirmado: coleções usadas existem no schema live (`produtos_precos_canal` com campos produto_id/canal_id/preco/valor_recebido/unidades_vendidas/vendas_atualizadas_em e índice único produto_id+canal_id; `produtos_precos_empresa`, `perfis_tributarios_regras`, `produtos_fornecedores`, `vendas_itens`, `canais_margem`); consumidores confirmados — rota `/relatorios/margem-canais` em App.tsx (416, import na linha 125), `AvisoMargemCanais.tsx` (carregarBaseMargens/resumirPorCanal), entradas em `relatoriosCatalogo.ts` (156) e `tabelaRotas.ts` (705).
 - Deploy de backend NÃO executado e migrations NÃO rodadas (não pedidos nesta rodada).
 - **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
-- Rodada executada com sucesso (QA limpo, commit criado).
+- Rodada executada com sucesso (QA limpo, commit criado — v0.0.731, cb71418).
 
 ## 2026-12-02 — Rodada: conferência de pocketbase/hooks/fiscal_nfce_emitir.js + commit + deploy do backend com recarga do hook + publicação
 
