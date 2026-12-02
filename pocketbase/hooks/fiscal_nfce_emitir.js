@@ -662,6 +662,12 @@ routerAdd(
         )
       }
 
+      // Desconto geral da venda (PDV: desconto no total, ex. à vista/PIX). Não está nos itens,
+      // então é rateado entre eles pelo valor líquido; sem isso vNF fica maior que os
+      // pagamentos e a SEFAZ rejeita ("Total dos pagamentos menor que o valor total da nota").
+      const descontoGlobalVenda = round2(venda.getFloat('valor_desconto_total') || 0)
+      let acumDescontoGlobal = 0
+
       const itensFocus = []
       // Itens que também serão gravados em documentos_fiscais_itens (mesma etapa do
       // documento, ANTES do envio à Focus), com os MESMOS dados fiscais que vão no
@@ -717,9 +723,20 @@ routerAdd(
         const quantidade = itRec.getFloat('quantidade') || 0
         const valorUnitario = itRec.getFloat('preco_unitario') || 0
         const valorBruto = round2(quantidade * valorUnitario)
-        const descontoItem = round2(
+        let descontoItem = round2(
           (itRec.getFloat('desconto_valor') || 0) - (itRec.getFloat('acrescimo_valor') || 0),
         )
+        if (descontoGlobalVenda > 0 && somaLiquidaItens > 0) {
+          const liquidoAntes = round2(valorBruto - descontoItem)
+          let parteGlobal =
+            idx === itensOrigem.length - 1
+              ? round2(descontoGlobalVenda - acumDescontoGlobal)
+              : round2(descontoGlobalVenda * (liquidoAntes / somaLiquidaItens))
+          if (parteGlobal > liquidoAntes) parteGlobal = liquidoAntes
+          if (parteGlobal < 0) parteGlobal = 0
+          acumDescontoGlobal = round2(acumDescontoGlobal + parteGlobal)
+          descontoItem = round2(descontoItem + parteGlobal)
+        }
         const valorLiquidoItem = round2(valorBruto - descontoItem)
         let freteItem = 0
         if (valorFreteVenda > 0) {
