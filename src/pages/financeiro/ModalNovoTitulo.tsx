@@ -53,6 +53,8 @@ export const ModalNovoTitulo: React.FC<ModalNovoTituloProps> = ({
   const [descricao, setDescricao] = useState('')
   const [dataEmissao, setDataEmissao] = useState(hojeStr)
   const [dataCompetencia, setDataCompetencia] = useState(hojeStr)
+  // Vencimento do título (parcela única / 1º mês da recorrência). Parcelado: grade de parcelas.
+  const [dataVencimento, setDataVencimento] = useState(hojeStr)
   const [planoContaId, setPlanoContaId] = useState('')
   const [centroCustoId, setCentroCustoId] = useState('')
   const [formaPrevistaId, setFormaPrevistaId] = useState('')
@@ -159,7 +161,7 @@ export const ModalNovoTitulo: React.FC<ModalNovoTituloProps> = ({
       setParcelas([
         {
           numero: 1,
-          data_vencimento: dataCompetencia || hojeStr,
+          data_vencimento: dataVencimento || dataCompetencia || hojeStr,
           valor: val,
         },
       ])
@@ -277,7 +279,7 @@ export const ModalNovoTitulo: React.FC<ModalNovoTituloProps> = ({
           descricao: descricao.trim(),
           data_emissao: dataEmissao,
           data_competencia: dataCompetencia,
-          data_vencimento: parcelas.length > 0 ? parcelas[0].data_vencimento : dataCompetencia,
+          data_vencimento: parcelas.length > 0 ? parcelas[0].data_vencimento : dataVencimento,
           plano_conta_id: planoContaId,
           centro_custo_id: centroCustoId || undefined,
           forma_pagamento_prevista_id: formaPrevistaId || undefined,
@@ -344,7 +346,7 @@ export const ModalNovoTitulo: React.FC<ModalNovoTituloProps> = ({
             descricao: descricao.trim(),
             data_emissao: dataEmissao,
             data_competencia: dataCompetencia,
-            data_vencimento: dataCompetencia,
+            data_vencimento: dataVencimento,
             plano_conta_id: planoContaId,
             centro_custo_id: centroCustoId || undefined,
             forma_pagamento_prevista_id: formaPrevistaId || undefined,
@@ -559,7 +561,7 @@ export const ModalNovoTitulo: React.FC<ModalNovoTituloProps> = ({
 
             {/* Seção de Valores, Condição de Pagamento e Parcelas */}
             <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/60 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
                 <div className="space-y-1">
                   <Label htmlFor="valor_total" className="text-xs font-semibold text-slate-700">
                     Valor Total (R$) *
@@ -574,6 +576,26 @@ export const ModalNovoTitulo: React.FC<ModalNovoTituloProps> = ({
                     placeholder="0,00"
                     className="h-9 text-sm font-semibold text-slate-900"
                     required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="data_vencimento" className="text-xs font-semibold text-slate-700">
+                    {repetirMes ? 'Vencimento (1º mês) *' : 'Vencimento *'}
+                  </Label>
+                  <Input
+                    id="data_vencimento"
+                    type="date"
+                    value={!repetirMes && parcelas.length > 0 ? '' : dataVencimento}
+                    onChange={(e) => setDataVencimento(e.target.value)}
+                    disabled={!repetirMes && parcelas.length > 0}
+                    title={
+                      !repetirMes && parcelas.length > 0
+                        ? 'Parcelado: o vencimento de cada parcela fica na grade de parcelas abaixo'
+                        : undefined
+                    }
+                    className="h-9 text-xs"
+                    required={repetirMes || parcelas.length === 0}
                   />
                 </div>
 

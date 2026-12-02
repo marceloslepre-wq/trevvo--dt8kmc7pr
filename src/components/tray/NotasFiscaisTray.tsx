@@ -271,9 +271,16 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
     }
   }
 
-  const marcarFora = async (ids: string[]) => {
+  const marcarFora = async (idsMarcados: string[]) => {
     let ok = 0
     const falhas: string[] = []
+    // Trava: sem a nota conferida na Tray, o pedido não sai do Trevvo
+    const ids = idsMarcados.filter((id) => temNotaNaTray(id))
+    const barrados = idsMarcados.filter((id) => !temNotaNaTray(id))
+    for (const id of barrados) {
+      const l = linhas.find((x) => x.id === id)
+      falhas.push(`nº ${l?.numero ?? '?'}: sem nota na Tray (clique "Conferir na Tray" antes)`)
+    }
     try {
       for (let i = 0; i < ids.length; i += LOTE) {
         const parte = ids.slice(i, i + LOTE)
@@ -344,11 +351,15 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
             detalhe: `Aguardando NF na ${nomes[tipo]} (lista colada).`,
           }
         } else {
+          // Não estar na lista do marketplace NÃO prova que foi faturado: a Shopee/ML só
+          // mostram "aguardando NF" depois de liberar a etiqueta. Sem nota na Tray, o pedido
+          // fica "a conferir" e não pode ser tirado do Trevvo (02/12: 5 pedidos Shopee
+          // cancelados por engano assim).
           novo[l.id] = {
             venda_id: l.id,
             numero: l.numero,
-            conclusao: 'ja_tratado',
-            detalhe: `Não está aguardando NF na ${nomes[tipo]} (lista colada).`,
+            conclusao: 'a_conferir',
+            detalhe: `Fora da lista colada da ${nomes[tipo]} (etiqueta ainda não liberada?). Só tire do Trevvo se a Tray mostrar a nota.`,
           }
         }
       }
@@ -417,13 +428,22 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
     URL.revokeObjectURL(url)
   }
 
-  const jaTratados = visiveis.filter((l) => situacao[l.id]?.conclusao === 'ja_tratado')
+  /** Só pode sair do Trevvo como "faturado fora" o pedido cuja nota a Tray mostra. */
+  const temNotaNaTray = (id: string) => {
+    const e = estado[id]
+    return !!e && e.ok && e.notas_tray.length > 0
+  }
+  const jaTratados = visiveis.filter(
+    (l) => situacao[l.id]?.conclusao === 'ja_tratado' && temNotaNaTray(l.id),
+  )
 
   const celulaMarketplace = (l: Linha) => {
     const s = situacao[l.id]
     if (!s) return <span className="text-slate-400">não consultado</span>
     if (s.conclusao === 'ja_tratado')
       return <span className="font-semibold text-red-700">JÁ TRATADO: {s.detalhe}</span>
+    if (s.conclusao === 'a_conferir')
+      return <span className="font-semibold text-amber-700">A CONFERIR: {s.detalhe}</span>
     if (s.conclusao === 'pendente')
       return <span className="text-green-700">Pendente (pode faturar): {s.detalhe}</span>
     return <span className="text-slate-500">{s.detalhe || 'Indefinido'}</span>
@@ -740,10 +760,11 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
                 Tirar {marcados.size} pedido(s) do Trevvo como "faturado fora"?
               </AlertDialogTitle>
               <AlertDialogDescription>
-                Use só para pedidos que já foram faturados pelo Uniplus. Eles ficam como "Cancelada"
-                no Trevvo, com a observação "Faturado fora do Trevvo (Uniplus)", saem de "Pedidos a
-                faturar" e não voltam na próxima importação. Nada é alterado na Tray nem no
-                marketplace. Pedidos com NF-e autorizada no Trevvo não são alterados.
+                Use só para pedidos que já foram faturados pelo Uniplus. Só saem os pedidos cuja
+                nota aparece na Tray ("Conferir na Tray"); os outros são recusados. Eles ficam como
+                "Cancelada" no Trevvo, com a observação "Faturado fora do Trevvo (Uniplus)", saem de
+                "Pedidos a faturar" e não voltam na próxima importação. Nada é alterado na Tray nem
+                no marketplace. Pedidos com NF-e autorizada no Trevvo não são alterados.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
