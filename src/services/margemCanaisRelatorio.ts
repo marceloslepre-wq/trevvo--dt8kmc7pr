@@ -312,7 +312,11 @@ export function resumirPorCanal(
   })
 }
 
-const semAcento = (s: string) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const semAcento = (s: string) =>
+  (s || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
 
 /** Palavra que identifica o canal no texto do pedido (ex.: "Mercado Livre" -> "mercado"). */
 const chaveCanal = (nome: string) =>
