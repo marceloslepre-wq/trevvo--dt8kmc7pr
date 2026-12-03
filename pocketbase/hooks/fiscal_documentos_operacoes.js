@@ -1550,8 +1550,9 @@ routerAdd('POST', '/backend/v1/fiscal/montar-rascunho', (c) => {
           if (codBand && (tpag === '03' || tpag === '04')) itemPgFocus.bandeira_operadora = codBand
           const nsu = (pg.getString('nsu') || '').trim()
           const codAut = (pg.getString('codigo_autorizacao') || '').trim()
-          if (codAut || nsu) {
-            itemPgFocus.numero_autorizacao = codAut || nsu
+          // cAut só no grupo do cartão (03/04/17); no vale-troca o campo guarda o id do vale.
+          if ((codAut || nsu) && (tpag === '03' || tpag === '04' || tpag === '17')) {
+            itemPgFocus.numero_autorizacao = (codAut || nsu).slice(0, 20)
           }
 
           formasPagamentoFocus.push(itemPgFocus)
