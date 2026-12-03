@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T13:08:02.577Z",
+  "generatedAt": "2026-12-03T13:21:11.811Z",
   "collections": [
     {
       "name": "users",
@@ -666,7 +666,8 @@
             "sped",
             "relatorios",
             "configuracoes",
-            "financeiro_bancos"
+            "financeiro_bancos",
+            "config_fiscal"
           ]
         },
         {

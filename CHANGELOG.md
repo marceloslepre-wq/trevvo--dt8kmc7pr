@@ -2,6 +2,18 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-03 — Rodada: conferência de pocketbase/migrations/0170_permissoes_modulo_config_fiscal.js + commit + apply_migrations + publicação
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (únicas escritas: este registro e a marca de recarga em comentário de cabeçalho da migration alvo, mecanismo v0.0.641+).
+- Alvo conferido por leitura integral na árvore (linhas 1–67; referência GitHub main, padrão das rodadas v0.0.632–738 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolve 404 sem owner/name; **nada foi trazido do remoto, íntegro e divergente de nada**):
+  - `pocketbase/migrations/0170_permissoes_modulo_config_fiscal.js`: 67 linhas, lida integralmente — `migrate((app) => {...}, () => {...})` sem import/export (compatível com JSVM); up carrega `permissoes`, lê o select `modulo` existente e faz UNIÃO dos valores atuais com a lista de 26 módulos da tabela de rotas (incluindo `config_fiscal`, que faltava e causava "Failed to create record" ao salvar perfil não-administrador); recria o `SelectField` com o MESMO id (`atual.id`) — padrão da lição vendas 0147–0151 / compras 0163 (mudar field.values não persiste); down é no-op documentado (remover valores invalidaria permissões gravadas); chaves/parênteses fechando corretamente — íntegro, sem divergência estrutural.
+- Casamento com o schema vivo ANTES da aplicação confirmado: coleção `permissoes` com select `modulo` sem o valor `config_fiscal` (25 valores, terminando em `financeiro_bancos`); todos os 25 valores atuais estão contidos na lista da migration (nenhum valor atual seria perdido); regras/índices da coleção não são tocados pela migration.
+- Migration **0170** aplicada via `apply_migrations`. Detalhe do mecanismo: a 1ª rodada de `apply_migrations` + `deploy_backend` reportou sucesso mas o schema vivo NÃO refletiu a mudança (empacotamento não pegou o arquivo novo — lição: deploy/apply só empacota arquivos escritos na sessão); resolvido com a marca de recarga `[recarga 2026-12-03 — empacotamento da migration 0170]` em comentário de cabeçalho do arquivo (nenhum caractere de lógica alterado), seguida de novo `deploy_backend` + `apply_migrations`.
+- PROVA no schema vivo (`db_describe_object('permissoes')`, pós-aplicação): select `modulo` com 26 valores — os 25 anteriores preservados (painel … financeiro_bancos) + `config_fiscal` acrescentado na ponta; regras/índices/coleção intactos. Antes da aplicação o select tinha 25 valores (sem `config_fiscal`), batendo com o cenário do erro "Failed to create record" da migration. Consulta em `permissoes` com `modulo='config_fiscal'` não retorna registros (esperado: o valor era rejeitado antes da migration; o acesso à nova permissão é dado pela existência do valor no select).
+- QA completo executado (setup, lint, typecheck, build) — limpo, sem alteração de lógica; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
+- **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
+- Rodada executada com sucesso (QA limpo, migration 0170 aplicada e comprovada no schema vivo; commit criado).
+
 ## 2026-12-02 — Rodada: conferência de PdvPage.tsx + ModalNovoTitulo.tsx + NotasFiscaisTray.tsx + commit + publicação (sem deploy de backend)
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).

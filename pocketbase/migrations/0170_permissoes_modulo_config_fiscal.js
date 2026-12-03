@@ -8,6 +8,8 @@
  *
  * Lição (vendas 0147-0151 / compras 0163): mudar campo.values não persiste no Skip; o select é
  * recriado com o MESMO id (mantém a coluna e os dados).
+ *
+ * [recarga 2026-12-03 — empacotamento da migration 0170] (marca de recarga, sem alteração de lógica)
  */
 migrate(
   (app) => {
