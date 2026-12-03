@@ -2,6 +2,7 @@
 /// <reference path="../types.d.ts" />
 // [recarga v0.0.700] — comentário de recarga; sem alteração de lógica
 // [recarga v0.0.747 — empacotamento hooks fiscais] — sem alteração de lógica
+// [recarga v0.0.758 — rodada de conferência] — sem alteração de lógica
 
 /**
  * Hook backend: Montagem e Rascunho de Documento Fiscal (NF-e modelo 55 / NFC-e modelo 65)
