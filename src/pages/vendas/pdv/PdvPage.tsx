@@ -92,6 +92,7 @@ import { AvisoProdutoInativo } from '@/components/AvisoProdutoInativo'
 import { aplicarPrecosDaEmpresa } from '@/services/precosEmpresa'
 import { obterClientePorId } from '@/services/clientes'
 import { obterUsuario } from '@/services/usuarios'
+import { precoPorQuantidade, temPrecoAtacado } from '@/services/precoAtacado'
 import {
   enviarVendaParaCaixa,
   listarVendasPendentes,
@@ -510,12 +511,17 @@ export const PdvPage: React.FC = () => {
         setModalAbrirCaixaAberto(true)
         return
       }
-      const precoUnit =
+      const precoVarejo =
         precoUnitarioCustom !== undefined
           ? precoUnitarioCustom
           : produto.preco_promocional && produto.preco_promocional > 0
             ? produto.preco_promocional
             : produto.preco_venda || 0
+      // Preço de atacado quando a quantidade chega à mínima (não vale para etiqueta de balança)
+      const usaAtacado = !ehBalanca && temPrecoAtacado(produto)
+      const precoUnit = usaAtacado
+        ? precoPorQuantidade(produto, quantidade, precoVarejo)
+        : precoVarejo
 
       const totalItem = Number((precoUnit * quantidade).toFixed(2))
 
@@ -528,7 +534,14 @@ export const PdvPage: React.FC = () => {
         unidade: produto.expand?.unidade_id?.sigla || 'UN',
         quantidade,
         preco_unitario: precoUnit,
-        preco_tabela: produto.preco_venda || precoUnit,
+        preco_tabela: precoUnit !== precoVarejo ? precoUnit : produto.preco_venda || precoUnit,
+        ...(usaAtacado
+          ? {
+              preco_varejo: precoVarejo,
+              preco_atacado: Number(produto.preco_atacado),
+              qtd_minima_atacado: Number(produto.qtd_minima_atacado),
+            }
+          : {}),
         desconto_percentual: 0,
         desconto_valor: 0,
         acrescimo_valor: 0,
@@ -546,7 +559,9 @@ export const PdvPage: React.FC = () => {
 
       setItens((prev) => [...prev, novoItem])
       setMensagemStatus(
-        `Item adicionado: ${produto.descricao} (${quantidade} x R$ ${precoUnit.toFixed(2)})`,
+        `Item adicionado: ${produto.descricao} (${quantidade} x R$ ${precoUnit.toFixed(2)})${
+          precoUnit !== precoVarejo ? ' - preço de atacado' : ''
+        }`,
       )
       setTipoMensagemStatus('sucesso')
 
@@ -1113,13 +1128,20 @@ export const PdvPage: React.FC = () => {
       : -1
     const ultimoIdx = idxSel >= 0 ? idxSel : itens.length - 1
     const atual = itens[ultimoIdx]
-    const sub = atual.preco_unitario * novaQtd
+    // Atacado: recalcula o preço pela nova quantidade (volta ao varejo abaixo da mínima)
+    const novoPreco =
+      atual.preco_varejo !== undefined
+        ? precoPorQuantidade(atual, novaQtd, atual.preco_varejo)
+        : atual.preco_unitario
+    const sub = novoPreco * novaQtd
     const desc = atual.desconto_valor
     const novoTot = Number(Math.max(0, sub - desc).toFixed(2))
 
     const atualizado: ItemCarrinhoPDV = {
       ...atual,
       quantidade: novaQtd,
+      preco_unitario: novoPreco,
+      preco_tabela: atual.preco_varejo !== undefined ? novoPreco : atual.preco_tabela,
       valor_total: novoTot,
     }
 

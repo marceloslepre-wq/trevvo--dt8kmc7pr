@@ -35,6 +35,10 @@ export interface ItemCarrinhoPDV {
   aliquota_icms?: number
   cst_pis?: string
   cst_cofins?: string
+  /** Preço de varejo da loja antes do atacado (para recalcular quando a quantidade muda) */
+  preco_varejo?: number
+  preco_atacado?: number
+  qtd_minima_atacado?: number
 }
 
 export interface VendaRascunhoPDV {

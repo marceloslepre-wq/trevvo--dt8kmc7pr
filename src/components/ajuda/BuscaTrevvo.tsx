@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { usePermissoes } from '@/contexts/PermissoesContext'
 import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
 import { ARTIGOS_AJUDA, type ArtigoAjuda } from '@/config/ajudaArtigos'
-import { ROTAS, buscarRota, type ItemRota } from '@/config/tabelaRotas'
+import { ROTAS, buscarRota, podeAcessarItem, type ItemRota } from '@/config/tabelaRotas'
 import { buscarArtigos, buscarTelas } from '@/lib/buscaAjuda'
 import { perguntarAoTrevvo, ChatAjudaIndisponivel } from '@/services/ajuda'
 
@@ -67,7 +67,7 @@ export const BuscaTrevvo: React.FC<BuscaTrevvoProps> = ({ aberto, onAbertoChange
         return administrador || pode('relatorios', 'ver')
       }
       if (administrador) return true
-      return pode(item.modulo, item.acaoMinima)
+      return podeAcessarItem(pode, item)
     },
     [administrador, pode, empresas.length],
   )

@@ -21,7 +21,7 @@ import { Logo } from '@/components/Logo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { usePermissoes } from '@/contexts/PermissoesContext'
 import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
-import { gruposFiltrados, type ItemRota } from '@/config/tabelaRotas'
+import { gruposFiltrados, podeAcessarItem, type ItemRota } from '@/config/tabelaRotas'
 
 interface SidebarProps {
   collapsed: boolean
@@ -76,7 +76,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       return administrador || pode('relatorios', 'ver')
     }
     if (administrador) return true
-    return pode(item.modulo, item.acaoMinima)
+    return podeAcessarItem(pode, item)
   }
 
   // Menu montado SÓ a partir da tabelaRotas: grupos únicos, itens deduplicados por rota

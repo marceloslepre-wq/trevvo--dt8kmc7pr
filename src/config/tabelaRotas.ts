@@ -72,6 +72,8 @@ export interface ItemRota {
   icone?: LucideIcon
   /** Esconde do menu (rota de detalhe/edição, acessível pela lista) */
   ocultoNoMenu?: boolean
+  /** Permissão alternativa que também libera a rota (ex.: devolução por quem emite NF-e) */
+  alternativa?: { modulo: string; acao: AcaoMinima }
 }
 
 /**
@@ -201,6 +203,7 @@ export const ROTAS: ItemRota[] = [
     grupo: 'Vendas e PDV',
     modulo: 'vendas',
     acaoMinima: 'criar',
+    alternativa: { modulo: 'notas_saida', acao: 'criar' },
     ordem: 7,
     icone: RotateCcw,
   },
@@ -1204,6 +1207,7 @@ export const ROTAS: ItemRota[] = [
     grupo: 'Vendas e PDV',
     modulo: 'vendas',
     acaoMinima: 'criar',
+    alternativa: { modulo: 'notas_saida', acao: 'criar' },
     ordem: 91,
     ocultoNoMenu: true,
   },
@@ -1245,10 +1249,23 @@ export function buscarRota(rota: string): ItemRota | undefined {
  * Módulo/ação exigidos por uma rota (para o PermissaoGuard).
  * Fallback: se a rota não estiver na tabela, o guard decide (recebe undefined).
  */
-export function exigenciaDaRota(rota: string): { modulo: string; acao: AcaoMinima } | undefined {
+export function exigenciaDaRota(
+  rota: string,
+):
+  | { modulo: string; acao: AcaoMinima; alternativa?: { modulo: string; acao: AcaoMinima } }
+  | undefined {
   const item = buscarRota(rota)
   if (!item) return undefined
-  return { modulo: item.modulo, acao: item.acaoMinima }
+  return { modulo: item.modulo, acao: item.acaoMinima, alternativa: item.alternativa }
+}
+
+/** O usuário pode abrir o item? (módulo principal ou a permissão alternativa) */
+export function podeAcessarItem(
+  pode: (modulo: string, acao?: string) => boolean,
+  item: ItemRota,
+): boolean {
+  if (pode(item.modulo, item.acaoMinima)) return true
+  return !!item.alternativa && pode(item.alternativa.modulo, item.alternativa.acao)
 }
 
 /** Itens visíveis no menu, agrupados na ordem fixa de GRUPOS_MENU, sem duplicar grupo */

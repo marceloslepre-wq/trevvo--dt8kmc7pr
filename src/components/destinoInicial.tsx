@@ -1,7 +1,7 @@
 import React from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { usePermissoes } from '@/contexts/PermissoesContext'
-import { ROTAS } from '@/config/tabelaRotas'
+import { ROTAS, podeAcessarItem } from '@/config/tabelaRotas'
 
 /**
  * DESTINO DA ROTA RAIZ "/" E DO /painel
@@ -23,7 +23,7 @@ export function destinoInicial(
 ): string | null {
   if (administrador || pode('painel', 'ver')) return '/painel'
   if (pode('pdv', 'ver')) return '/vendas/pdv'
-  const primeira = ROTAS.filter((r) => !r.ocultoNoMenu).find((r) => pode(r.modulo, r.acaoMinima))
+  const primeira = ROTAS.filter((r) => !r.ocultoNoMenu).find((r) => podeAcessarItem(pode, r))
   return primeira ? primeira.rota : null
 }
 

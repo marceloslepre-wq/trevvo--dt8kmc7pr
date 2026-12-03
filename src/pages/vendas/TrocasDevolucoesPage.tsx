@@ -74,8 +74,9 @@ export const TrocasDevolucoesPage: React.FC = () => {
   const usuarioEhGerente = administrador || perfilEhGerente(perfil)
   const { toast } = useToast()
 
-  const podeCriarVendas = pode('vendas', 'criar')
   const podeEmitirNotas = pode('notas_saida', 'criar')
+  // Devolução: quem cria vendas ou quem emite NF-e (ex.: perfil Controller)
+  const podeCriarVendas = pode('vendas', 'criar') || podeEmitirNotas
 
   // Aba ativa: "Nova Troca/Devolução", "Histórico de Devoluções" ou "Histórico de Vales-Troca"
   const [abaAtiva, setAbaAtiva] = useState<'nova' | 'historico' | 'vales'>('nova')

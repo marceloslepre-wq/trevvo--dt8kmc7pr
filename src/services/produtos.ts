@@ -49,6 +49,9 @@ export interface Produto {
   margem_percentual?: number
   preco_venda?: number
   preco_promocional?: number
+  /** Preço de atacado (vale quando a quantidade do item chega a qtd_minima_atacado) */
+  preco_atacado?: number
+  qtd_minima_atacado?: number
   promocao_inicio?: string
   promocao_fim?: string
   permite_desconto?: boolean
@@ -1064,6 +1067,13 @@ export async function salvarProduto(
       dados.preco_promocional !== undefined && dados.preco_promocional !== null
         ? Number(dados.preco_promocional)
         : null,
+    // Atacado: só grava quando a tela mandou o campo (importações não apagam o valor)
+    ...(dados.preco_atacado !== undefined
+      ? { preco_atacado: Number(dados.preco_atacado) || 0 }
+      : {}),
+    ...(dados.qtd_minima_atacado !== undefined
+      ? { qtd_minima_atacado: Number(dados.qtd_minima_atacado) || 0 }
+      : {}),
     promocao_inicio: dados.promocao_inicio || '',
     promocao_fim: dados.promocao_fim || '',
     permite_desconto: dados.permite_desconto ?? true,

@@ -17,6 +17,10 @@ export type ItemCarrinhoMovel = {
   unidade: string
   quantidade: number
   precoUnitario: number
+  /** Preço de varejo da loja e dados de atacado (o preço muda com a quantidade) */
+  precoVarejo?: number
+  precoAtacado?: number
+  qtdMinimaAtacado?: number
 }
 
 export type ResultadoConclusao = {
