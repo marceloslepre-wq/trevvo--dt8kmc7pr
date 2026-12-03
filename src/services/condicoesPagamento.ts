@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import { registrarAuditoria } from './auditoria'
+import { obterAssinanteIdAtivo } from './tenancyHelper'
 
 export type TipoCondicaoPagamento = 'À vista' | 'A prazo'
 export type UsoCondicaoPagamento = 'Vendas' | 'Compras' | 'Ambos'
@@ -471,6 +472,9 @@ export async function salvarCondicaoPagamento(
 
   if (ehNovo) {
     payload.created_by = user?.id || null
+    // A regra de criação exige assinante_id = @request.auth.assinante_id (etapa 9);
+    // sem ele o PocketBase devolve 400 "Failed to create record".
+    payload.assinante_id = obterAssinanteIdAtivo(dados.assinante_id) || null
     condicaoSalva = await pb.collection('condicoes_pagamento').create<CondicaoPagamento>(payload)
 
     await registrarAuditoria({
@@ -482,6 +486,8 @@ export async function salvarCondicaoPagamento(
     })
   } else {
     registroAntes = await obterCondicaoPorId(dados.id!)
+    // A regra de alteração exige que assinante_id não venha no corpo
+    delete payload.assinante_id
     condicaoSalva = await pb
       .collection('condicoes_pagamento')
       .update<CondicaoPagamento>(dados.id!, payload)
