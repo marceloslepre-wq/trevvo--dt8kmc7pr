@@ -529,7 +529,29 @@ routerAdd(
           if (variacao === '0') variacao = ''
           const qtd = numero(it.quantity)
           const preco = numero(it.price)
-          const lv = vinculos[anuncio + '|' + variacao] || []
+          let lv = vinculos[anuncio + '|' + variacao] || []
+          // Tray às vezes manda o item sem variant_id (pedido de marketplace no anúncio pai):
+          // acha a variação vinculada cujo produto do Trevvo tem o código igual à referência do item.
+          if (lv.length === 0) {
+            let refItem = texto(it.reference, 60)
+            if (!refItem) {
+              const mRef = /Ref\.?\s*([A-Za-z0-9._-]+)\)/.exec(texto(it.name, 200))
+              if (mRef) refItem = mRef[1]
+            }
+            if (refItem) {
+              const achados = []
+              const chavesVinc = Object.keys(vinculos)
+              for (let q = 0; q < chavesVinc.length; q++) {
+                if (chavesVinc[q].indexOf(anuncio + '|') !== 0) continue
+                const cand = vinculos[chavesVinc[q]]
+                for (let w = 0; w < cand.length; w++) {
+                  const pc = produtoPorId(cand[w].produto_id)
+                  if (pc && String(pc.codigo) === refItem) achados.push(cand[w])
+                }
+              }
+              if (achados.length === 1) lv = achados
+            }
+          }
           let situacao = 'OK'
           let prod = null
           let unidades = 1
