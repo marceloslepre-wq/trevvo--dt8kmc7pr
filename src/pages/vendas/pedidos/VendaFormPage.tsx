@@ -534,22 +534,22 @@ export const VendaFormPage: React.FC = () => {
   }
 
   // Salvar Venda (Orçamento ou Pedido)
-  const handleSalvar = async (tipoDestino?: TipoVenda) => {
+  const handleSalvar = async (tipoDestino?: TipoVenda): Promise<Venda | null> => {
     setErro(null)
 
     if (!empresaAtiva?.id) {
       setErro('Nenhuma empresa ativa selecionada.')
-      return
+      return null
     }
 
     if (!clienteId) {
       setErro('Por favor, selecione ou cadastre um cliente.')
-      return
+      return null
     }
 
     if (itens.length === 0) {
       setErro('Adicione pelo menos um item à venda.')
-      return
+      return null
     }
 
     const tipoFinal = tipoDestino || tipo
@@ -608,6 +608,7 @@ export const VendaFormPage: React.FC = () => {
         setTipo(salva.tipo)
         setStatus(salva.status)
       }
+      return salva
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Falha ao salvar a venda.'
       setErro(msg)
@@ -616,9 +617,20 @@ export const VendaFormPage: React.FC = () => {
         description: msg,
         variant: 'destructive',
       })
+      return null
     } finally {
       setSalvando(false)
     }
+  }
+
+  // Finalizar: grava antes o que está na tela (descontos, quantidades, itens) para que o
+  // modal de finalização, o caixa e a NF-e usem os mesmos valores mostrados no pedido.
+  const handleAbrirFinalizar = async () => {
+    if (!formularioBloqueado) {
+      const salva = await handleSalvar()
+      if (!salva) return
+    }
+    setModalFinalizarAberto(true)
   }
 
   // Ações Comerciais
@@ -1030,7 +1042,8 @@ export const VendaFormPage: React.FC = () => {
                 <Button
                   type="button"
                   size="sm"
-                  onClick={() => setModalFinalizarAberto(true)}
+                  onClick={handleAbrirFinalizar}
+                  disabled={salvando}
                   className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                 >
                   <CheckCircle2 size={14} />
