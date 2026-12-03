@@ -30,7 +30,7 @@ export const GuardaRota: React.FC<{ children: React.ReactNode }> = ({ children }
   const location = useLocation()
   const exigencia = exigenciaDaRota(location.pathname)
   const destino = useDestinoInicial()
-  const { carregando: carregandoPerms, recarregarPermissoes } = usePermissoes()
+  const { carregando: carregandoPerms, recarregarPermissoes, pode } = usePermissoes()
   const { carregando: carregandoEmpresas, recarregarEmpresas } = useEmpresaAtiva()
   const { isLoading: carregandoSessao } = useAuth()
   const [falhaCarga, setFalhaCarga] = React.useState(false)
@@ -85,6 +85,11 @@ export const GuardaRota: React.FC<{ children: React.ReactNode }> = ({ children }
         {children}
       </PermissaoGuard>
     )
+  }
+
+  // Permissão alternativa da rota (ex.: Trocas e Devoluções para quem emite NF-e)
+  if (exigencia.alternativa && pode(exigencia.alternativa.modulo, exigencia.alternativa.acao)) {
+    return <>{children}</>
   }
 
   return (
