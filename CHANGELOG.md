@@ -12,7 +12,7 @@ Registro das rodadas de manutenção do projeto. Para regras do projeto, ver mem
 - Deploy de backend NÃO executado e migrations NÃO rodadas (não pedidos nesta rodada; cadeia viva até 0171).
 - QA completo executado (setup, lint, typecheck, build) — limpo, sem alteração de lógica; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
 - **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
-- Rodada executada com sucesso (QA limpo, commit criado — **versão real do ciclo: v0.0.753**, 14cac93).
+- Rodada executada com sucesso (QA limpo, commit criado — **versão real do ciclo: v0.0.753**, 14cac93; commit de correção da anotação: v0.0.754/0.0.755 — padrão v0.0.745/746, ver pendências).
 
 ## 2026-12-03 — Rodada: conferência de tray_pedidos_importar.js + tray_pedidos.js + deploy do backend com recarga dos hooks + publicação
 
