@@ -1,4 +1,4 @@
-// reenvio 9.8r2 [recarga v0.0.695]
+// reenvio 9.8r2 [recarga v0.0.695] [recarga v0.0.762 — rodada de conferência de hooks fiscais]
 /**
  * fiscal_webhook_focus.js
  *
