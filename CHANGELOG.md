@@ -10,7 +10,7 @@ Registro das rodadas de manutenção do projeto. Para regras do projeto, ver mem
 - Casamento front↔back confirmado: `salvarVenda` (vendas.ts:312), `obterVendaCompleta` (vendas.ts:765), `duplicarVenda` (vendas.ts:639) e `converterOrcamentoEmPedido` (vendas.ts:600 → POST /backend/v1/vendas/converter-orcamento); tipos `Venda`/`ItemVendaInput`/`TipoVenda`/`StatusVenda` (vendas.ts:8–183); `emitirNFCeVenda` (fiscalIntegracao.ts:83 → POST /backend/v1/fiscal/emitir-nfce-venda — hook fiscal_nfce_emitir.js conferido em v0.0.728).
 - Deploy de backend NÃO executado e migrations NÃO rodadas (não pedidos nesta rodada; cadeia viva até 0170).
 - Publish de produção: o builder não publica em produção — **Ação do usuário: clicar em Publish no Painel do Skip Cloud para publicar (trevvo.sholver.com.br)**.
-- Rodada executada com sucesso (QA limpo — setup, lint, typecheck, build; testes não rodam nesta plataforma, o projeto não tem suíte executada pelo QA; commit criado).
+- Rodada executada com sucesso (QA limpo — setup, lint, typecheck, build; testes não rodam nesta plataforma, o projeto não tem suíte executada pelo QA; commit criado — v0.0.742, 75b42ad).
 
 ## 2026-12-03 — Rodada: conferência de pocketbase/migrations/0170_permissoes_modulo_config_fiscal.js + commit + apply_migrations + publicação
 
