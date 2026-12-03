@@ -167,11 +167,16 @@ export async function salvarPerfilComPermissoes(
       valores_depois: perfilSalvo as unknown as Record<string, unknown>,
     })
   } else {
+    // A regra de create da coleção exige assinante_id igual ao do usuário autenticado
+    // (e o índice único idx_perfis_acesso_assinante_nome depende dele) — sem o campo
+    // no payload o backend devolve 400 "Failed to create record."
+    const assinanteId = pb.authStore.record?.assinante_id || null
     perfilSalvo = await pb.collection('perfis_acesso').create<PerfilAcesso>({
       nome: dadosPerfil.nome?.trim(),
       descricao: dadosPerfil.descricao?.trim() || '',
       administrador: Boolean(dadosPerfil.administrador),
       ativo: true,
+      assinante_id: assinanteId,
       created_by: pb.authStore.record?.id || null,
       updated_by: pb.authStore.record?.id || null,
     })
