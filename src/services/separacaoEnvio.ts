@@ -52,6 +52,8 @@ export interface ItemEnvio {
   gtin: string
   localizacao: string
   fotoUrl: string
+  /** Marca do produto (para facilitar a separação) */
+  marca: string
 }
 
 type VendaRec = {
@@ -220,6 +222,7 @@ type ItemRec = {
       gtin?: string
       foto?: string
       localizacao?: string
+      expand?: { marca_id?: { nome?: string } }
     }
   }
 }
@@ -227,7 +230,7 @@ type ItemRec = {
 export async function itensDoPedido(vendaId: string): Promise<ItemEnvio[]> {
   const recs = await pb.collection('vendas_itens').getFullList<ItemRec>({
     filter: `venda_id = '${vendaId}' && ativo = true`,
-    expand: 'produto_id',
+    expand: 'produto_id,produto_id.marca_id',
     sort: 'item',
     requestKey: null,
   })
@@ -250,6 +253,7 @@ export async function itensDoPedido(vendaId: string): Promise<ItemEnvio[]> {
       gtin: (p?.gtin || '').trim(),
       localizacao: (p?.localizacao || '').trim(),
       fotoUrl,
+      marca: (p?.expand?.marca_id?.nome || '').trim(),
     }
   })
 }
