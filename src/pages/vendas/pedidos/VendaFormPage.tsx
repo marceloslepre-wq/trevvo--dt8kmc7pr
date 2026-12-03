@@ -773,10 +773,13 @@ export const VendaFormPage: React.FC = () => {
   const recarregarDocumentoFiscal = async () => {
     if (!vendaAtual?.id) return
     try {
-      const doc = await obterDocumentoFiscalDaVenda(vendaAtual.id, '55')
+      // NF-e (55); se a venda não tem, procura a NFC-e (65) do PDV para liberar a reimpressão
+      let doc = await obterDocumentoFiscalDaVenda(vendaAtual.id, '55')
+      if (!doc) doc = await obterDocumentoFiscalDaVenda(vendaAtual.id, '65')
       setDocFiscalNFe(doc)
-      if (doc?.danfe_url) {
-        setDanfeUrlNota(doc.danfe_url)
+      const urlDoc = doc?.danfe_url || doc?.qrcode_url || doc?.url_consulta
+      if (urlDoc) {
+        setDanfeUrlNota(urlDoc)
       }
     } catch {
       /* intentionally ignored */
@@ -1157,7 +1160,7 @@ export const VendaFormPage: React.FC = () => {
                 </Button>
               )}
               {/* NFC-e */}
-              {ehFinalizada && temNfceAutorizada && danfeUrlNota && (
+              {ehFinalizada && temNfceAutorizada && (
                 <Button
                   type="button"
                   variant="outline"
@@ -1166,7 +1169,7 @@ export const VendaFormPage: React.FC = () => {
                   className="text-xs text-purple-700 border-purple-200 hover:bg-purple-50 gap-1.5"
                 >
                   <Printer size={14} />
-                  <span>Reimprimir DANFCe</span>
+                  <span>Abrir cupom fiscal (DANFCe)</span>
                 </Button>
               )}
               {podeEmitirNfceManual && !temNfeAutorizada && (
