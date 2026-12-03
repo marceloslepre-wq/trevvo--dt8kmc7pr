@@ -718,6 +718,29 @@ routerAdd('POST', '/backend/v1/fiscal/montar-rascunho', (c) => {
         }
       }
 
+      // Limites da SEFAZ (xLgr, nro, xCpl, xBairro até 60): endereço digitado pelo cliente
+      // no marketplace (ex.: complemento com referência) é cortado em vez de rejeitar a nota.
+      destinatarioLogradouro = String(destinatarioLogradouro || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .substring(0, 60)
+        .trim()
+      destinatarioNumero = String(destinatarioNumero || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .substring(0, 60)
+        .trim()
+      destinatarioComplemento = String(destinatarioComplemento || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .substring(0, 60)
+        .trim()
+      destinatarioBairro = String(destinatarioBairro || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .substring(0, 60)
+        .trim()
+
       // Validações do destinatário
       if (modelo === '55') {
         if (!destinatarioCpfCnpj && !destinatarioIdEstrangeiro) {
