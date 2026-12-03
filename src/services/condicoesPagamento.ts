@@ -474,7 +474,8 @@ export async function salvarCondicaoPagamento(
     payload.created_by = user?.id || null
     // A regra de criação exige assinante_id = @request.auth.assinante_id (etapa 9);
     // sem ele o PocketBase devolve 400 "Failed to create record".
-    payload.assinante_id = obterAssinanteIdAtivo(dados.assinante_id) || null
+    payload.assinante_id =
+      obterAssinanteIdAtivo((dados as { assinante_id?: string }).assinante_id) || null
     condicaoSalva = await pb.collection('condicoes_pagamento').create<CondicaoPagamento>(payload)
 
     await registrarAuditoria({
