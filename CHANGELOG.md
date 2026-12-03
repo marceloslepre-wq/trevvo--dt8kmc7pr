@@ -13,7 +13,7 @@ Registro das rodadas de manutenção do projeto. Para regras do projeto, ver mem
 - apply_migrations executado nesta rodada: **migration 0172 aplicada**; confirmado no schema vivo (`db_describe_object` pós-apply) que os campos `unidade_compra` (text, max 10) e `fator_compra` (number) passaram a existir em `pedidos_compra_itens` — cadeia viva até 0172, sem migrations pendentes (a migration foi reconhecida pelo backend mesmo antes do primeiro commit — arquivo já presente na árvore de trabalho).
 - QA completo executado (setup, lint, typecheck, build) — limpo, sem alteração de lógica; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
 - **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).** Publicação nesta rodada = build do frontend servindo no preview (run_qa).
-- Rodada executada com sucesso (QA limpo, migration 0172 aplicada, commit criado).
+- Rodada executada com sucesso (QA limpo, migration 0172 aplicada, commit criado — **versão real do ciclo: v0.0.768**, 70d491c).
 
 ## 2026-12-03 — Rodada: conferência de src/services/condicoesPagamento.ts + commit + publicação (sem deploy de backend)
 
