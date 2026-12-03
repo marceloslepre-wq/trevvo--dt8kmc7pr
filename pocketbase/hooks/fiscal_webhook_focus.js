@@ -2318,7 +2318,9 @@ routerAdd(
           if (tpag === '03' || tpag === '04' || tpag === '17') itemPg.tipo_integracao = 2
           if (codBand && (tpag === '03' || tpag === '04')) itemPg.bandeira_operadora = codBand
           const codAutPg = (pg.getString('codigo_autorizacao') || pg.getString('nsu') || '').trim()
-          if (codAutPg) itemPg.numero_autorizacao = codAutPg
+          // cAut só no grupo do cartão (03/04/17); no vale-troca o campo guarda o id do vale.
+          if (codAutPg && (tpag === '03' || tpag === '04' || tpag === '17'))
+            itemPg.numero_autorizacao = codAutPg.slice(0, 20)
           formasPagamentoDoc.push(itemPg)
         }
       } else {
