@@ -36,6 +36,20 @@ import {
   PagamentoVendaInput,
   Venda,
 } from '@/services/vendas'
+import { consultarValeTroca } from '@/services/devolucoes'
+
+// Forma de pagamento que consome um vale-troca/vale-compra (mesma regra do servidor).
+export function ehFormaValeTroca(f?: FormaPagamento | null): boolean {
+  if (!f) return false
+  const d = (f.descricao || '').toLowerCase()
+  return (
+    d.includes('vale-troca') ||
+    d.includes('vale troca') ||
+    d.includes('vale-compra') ||
+    d.includes('vale compra') ||
+    (f.codigo_tpag === '99' && d.includes('vale'))
+  )
+}
 
 export interface ItemPagamentoLinha {
   id: string
@@ -47,6 +61,10 @@ export interface ItemPagamentoLinha {
   codigo_autorizacao?: string
   conta_financeira_id?: string
   condicao_pagamento_id?: string
+  // Vale-troca: código digitado e dados do vale validado (o id vai em codigo_autorizacao)
+  codigo_vale?: string
+  vale_codigo_validado?: string
+  vale_saldo?: number
 }
 
 export interface ModalFinalizarVendaProps {
@@ -76,6 +94,7 @@ export const ModalFinalizarVenda: React.FC<ModalFinalizarVendaProps> = ({
   const [erro, setErro] = useState<string | null>(null)
 
   const [linhas, setLinhas] = useState<ItemPagamentoLinha[]>([])
+  const [validandoValeLinha, setValidandoValeLinha] = useState<string | null>(null)
 
   // Parcelas do Crediário calculadas
   const [parcelasCrediario, setParcelasCrediario] = useState<ParcelaCalculada[]>([])
@@ -116,21 +135,19 @@ export const ModalFinalizarVenda: React.FC<ModalFinalizarVendaProps> = ({
         if (chaveInicializacaoRef.current === chaveInicializacao) return
         chaveInicializacaoRef.current = chaveInicializacao
 
-        // Linha inicial com a primeira forma de pagamento
-        const primeiraForma = formasRes[0]
-        if (primeiraForma) {
-          setLinhas([
-            {
-              id: Math.random().toString(),
-              forma_pagamento_id: primeiraForma.id,
-              valor: totalVenda,
-              parcelas: 1,
-              conta_financeira_id:
-                primeiraForma.conta_financeira_padrao_id || defaultContaId || undefined,
-              condicao_pagamento_id: condicaoVendaId || undefined,
-            },
-          ])
-        }
+        // Linha inicial SEM forma escolhida: o vendedor precisa escolher a forma de
+        // pagamento de verdade (antes vinha "Dinheiro" pré-selecionado e a venda podia ser
+        // finalizada sem ninguém informar como o cliente pagou).
+        setLinhas([
+          {
+            id: Math.random().toString(),
+            forma_pagamento_id: '',
+            valor: totalVenda,
+            parcelas: 1,
+            conta_financeira_id: defaultContaId || undefined,
+            condicao_pagamento_id: condicaoVendaId || undefined,
+          },
+        ])
       })
       .catch((err) => {
         if (!ativo) return
@@ -182,19 +199,72 @@ export const ModalFinalizarVenda: React.FC<ModalFinalizarVendaProps> = ({
   }, [recalcularParcelasCrediario])
 
   const handleAdicionarLinha = () => {
-    const primeira = formas[0]
     setLinhas((prev) => [
       ...prev,
       {
         id: Math.random().toString(),
-        forma_pagamento_id: primeira?.id || '',
+        forma_pagamento_id: '',
         valor: restante > 0 ? restante : 0,
         parcelas: 1,
-        conta_financeira_id:
-          primeira?.conta_financeira_padrao_id || contaPadraoRecebimentosId || undefined,
+        conta_financeira_id: contaPadraoRecebimentosId || undefined,
         condicao_pagamento_id: condicaoVendaId || undefined,
       },
     ])
+  }
+
+  const handleValidarVale = async (linhaId: string) => {
+    const linha = linhas.find((l) => l.id === linhaId)
+    const codigo = (linha?.codigo_vale || '').trim()
+    if (!linha || !codigo || !empresaAtiva?.id) return
+    setErro(null)
+    setValidandoValeLinha(linhaId)
+    try {
+      const vale = await consultarValeTroca(empresaAtiva.id, codigo)
+      let msg: string | null = null
+      if (!vale) msg = 'Vale-troca não encontrado ou inativo nesta empresa.'
+      else if (vale.status !== 'Ativo') msg = `Vale-troca está com status "${vale.status}".`
+      else if ((Number(vale.saldo) || 0) <= 0.009) msg = 'Vale-troca sem saldo disponível.'
+      else if (
+        linhas.some(
+          (l) => l.id !== linhaId && l.codigo_autorizacao && l.codigo_autorizacao === vale.id,
+        )
+      )
+        msg = 'Este vale-troca já foi lançado em outra linha.'
+      if (msg || !vale) {
+        setErro(msg)
+        setLinhas((prev) =>
+          prev.map((l) =>
+            l.id === linhaId
+              ? {
+                  ...l,
+                  codigo_autorizacao: undefined,
+                  vale_codigo_validado: undefined,
+                  vale_saldo: undefined,
+                }
+              : l,
+          ),
+        )
+        return
+      }
+      const saldo = Number(vale.saldo) || 0
+      setLinhas((prev) =>
+        prev.map((l) =>
+          l.id === linhaId
+            ? {
+                ...l,
+                codigo_autorizacao: vale.id,
+                vale_codigo_validado: vale.codigo,
+                vale_saldo: saldo,
+                valor: Math.min(saldo, Number(l.valor) > 0 ? Number(l.valor) : totalVenda),
+              }
+            : l,
+        ),
+      )
+    } catch {
+      setErro('Erro ao consultar o vale-troca.')
+    } finally {
+      setValidandoValeLinha(null)
+    }
   }
 
   const handleRemoverLinha = (id: string) => {
@@ -208,8 +278,20 @@ export const ModalFinalizarVenda: React.FC<ModalFinalizarVendaProps> = ({
         if (l.id !== id) return l
         const updated = { ...l, [campo]: valor }
 
+        if (campo === 'codigo_vale') {
+          // Código mudou depois de validado: precisa validar de novo
+          updated.codigo_autorizacao = undefined
+          updated.vale_codigo_validado = undefined
+          updated.vale_saldo = undefined
+        }
+
         if (campo === 'forma_pagamento_id') {
           const formaObj = formas.find((f) => f.id === valor)
+          // Trocou a forma: descarta vale validado / autorização da forma anterior
+          updated.codigo_autorizacao = undefined
+          updated.codigo_vale = undefined
+          updated.vale_codigo_validado = undefined
+          updated.vale_saldo = undefined
           if (formaObj?.conta_financeira_padrao_id) {
             updated.conta_financeira_id = formaObj.conta_financeira_padrao_id
           } else if (!updated.conta_financeira_id) {
@@ -228,6 +310,28 @@ export const ModalFinalizarVenda: React.FC<ModalFinalizarVendaProps> = ({
     if (linhas.length === 0) {
       setErro('Informe pelo menos uma forma de pagamento.')
       return
+    }
+
+    const semForma = linhas.findIndex((l) => !l.forma_pagamento_id)
+    if (semForma >= 0) {
+      setErro(`Escolha a forma de pagamento da linha ${semForma + 1}.`)
+      return
+    }
+
+    for (let i = 0; i < linhas.length; i++) {
+      const l = linhas[i]
+      const f = formas.find((forma) => forma.id === l.forma_pagamento_id)
+      if (!ehFormaValeTroca(f)) continue
+      if (!l.codigo_autorizacao || !l.vale_codigo_validado) {
+        setErro(`Linha ${i + 1}: digite o código do vale-troca e clique em Validar.`)
+        return
+      }
+      if ((Number(l.valor) || 0) > (l.vale_saldo || 0) + 0.009) {
+        setErro(
+          `Linha ${i + 1}: valor maior que o saldo do vale (R$ ${(l.vale_saldo || 0).toFixed(2)}).`,
+        )
+        return
+      }
     }
 
     if (totalPago < totalVenda - 0.009) {
@@ -396,6 +500,7 @@ export const ModalFinalizarVenda: React.FC<ModalFinalizarVendaProps> = ({
                     (formaSelecionada?.tipo as string) === 'Crediário' ||
                     (formaSelecionada?.tipo as string) === 'Boleto bancário'
                   const ehDinheiro = formaSelecionada?.tipo === 'Dinheiro'
+                  const ehVale = ehFormaValeTroca(formaSelecionada)
 
                   return (
                     <div
@@ -414,8 +519,10 @@ export const ModalFinalizarVenda: React.FC<ModalFinalizarVendaProps> = ({
                               handleAtualizarLinha(linha.id, 'forma_pagamento_id', v)
                             }
                           >
-                            <SelectTrigger className="h-8 text-xs">
-                              <SelectValue placeholder="Selecione..." />
+                            <SelectTrigger
+                              className={`h-8 text-xs ${linha.forma_pagamento_id ? '' : 'border-amber-400 bg-amber-50'}`}
+                            >
+                              <SelectValue placeholder="Escolha a forma..." />
                             </SelectTrigger>
                             <SelectContent>
                               {formas.map((f) => (
@@ -531,6 +638,57 @@ export const ModalFinalizarVenda: React.FC<ModalFinalizarVendaProps> = ({
                           </Button>
                         </div>
                       </div>
+
+                      {/* Vale-troca: código + validação do saldo */}
+                      {ehVale && (
+                        <div className="pt-1 border-t border-slate-100 space-y-1">
+                          <Label className="text-[10px] text-slate-500">Código do vale-troca</Label>
+                          <div className="flex gap-2">
+                            <Input
+                              placeholder="Ex.: VALE-XXXXXXXX-0000"
+                              value={linha.codigo_vale || ''}
+                              onChange={(e) =>
+                                handleAtualizarLinha(
+                                  linha.id,
+                                  'codigo_vale',
+                                  e.target.value.toUpperCase(),
+                                )
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  handleValidarVale(linha.id)
+                                }
+                              }}
+                              className="h-7 text-xs font-mono"
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs"
+                              disabled={!linha.codigo_vale || validandoValeLinha === linha.id}
+                              onClick={() => handleValidarVale(linha.id)}
+                            >
+                              {validandoValeLinha === linha.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                'Validar'
+                              )}
+                            </Button>
+                          </div>
+                          {linha.vale_codigo_validado ? (
+                            <p className="text-[11px] text-emerald-700">
+                              Vale {linha.vale_codigo_validado} válido, saldo R${' '}
+                              {(linha.vale_saldo || 0).toFixed(2)}. O saldo é abatido ao finalizar.
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-amber-700">
+                              Valide o vale antes de finalizar.
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       {/* Dados adicionais para Cartão de Crédito / Débito */}
                       {ehCartao && (

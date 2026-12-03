@@ -671,8 +671,17 @@ routerAdd(
           const ehValeTroca =
             descFormaLowerVale.includes('vale-troca') ||
             descFormaLowerVale.includes('vale troca') ||
+            descFormaLowerVale.includes('vale-compra') ||
+            descFormaLowerVale.includes('vale compra') ||
             (codTpag === '99' && descFormaLowerVale.includes('vale'))
           const valeIdPg = String(pg.codigo_autorizacao || '').trim()
+          if (ehValeTroca && !valeIdPg) {
+            // Sem o vale identificado o saldo não seria abatido e o vale continuaria
+            // ativo (podendo ser usado de novo). Exige o código validado.
+            throw new Error(
+              `Pagamento ${p + 1}: informe e valide o código do vale-troca para pagar com "${descForma}".`,
+            )
+          }
           if (ehValeTroca && valeIdPg) {
             let valeRec = null
             try {
@@ -1696,6 +1705,8 @@ routerAdd(
             const ehValeV =
               descV.includes('vale-troca') ||
               descV.includes('vale troca') ||
+              descV.includes('vale-compra') ||
+              descV.includes('vale compra') ||
               (tpagV === '99' && descV.includes('vale'))
             if (!ehValeV) continue
             let valeV = null
