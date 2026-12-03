@@ -2,6 +2,30 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-03 — Rodada: conferência de 14 arquivos (preço de atacado: PDV, pedidos, móvel, produtos) + migration 0171 aplicada + commit + publicação
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (únicas escritas: este registro e a marca de recarga em comentário de cabeçalho da migration 0171, mecanismo v0.0.641+ — nenhum caractere de lógica).
+- Alvos conferidos por leitura INTEGRAL na árvore (referência GitHub main, padrão das rodadas v0.0.632–742 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolve 404; **nada foi trazido do remoto — os 14 estão íntegros na árvore**):
+  - `src/services/precoAtacado.ts` (~37 linhas): helpers do preço de atacado — vazio/0 em `preco_atacado`/`qtd_minima_atacado` = sem atacado; aplica só quando qtd >= mínima e preço atacado < preço da loja — íntegro.
+  - `src/services/produtos.ts` (2.043 linhas): interface `Produto` com os campos novos (`preco_atacado` 1071, `qtd_minima_atacado` 1076); CRUD, preços por empresa/canal, custo final, importações — íntegro.
+  - `src/services/pdv.ts` (412 linhas): payload e leitura do PDV, com casamento no hook de finalização — íntegro.
+  - `src/pages/cadastros/ProdutoForm.tsx` (2.934 linhas): abas Geral/Preços/Estoque/Fiscal/Site, bloco de preço de atacado na aba Preços — íntegro.
+  - `src/pages/vendas/pdv/PdvPage.tsx` (2.854 linhas): PDV completo (leitor, carrinho, descontos F6/F7/F8/F4/F9, ModalPagamentoPDV, NFC-e, caixa) — íntegro.
+  - `src/pages/vendas/pedidos/VendaFormPage.tsx` (2.009 linhas): pedido/orçamento completo com fiscal NF-e/NFC-e — íntegro.
+  - `src/pages/movel/MovelVendaPage.tsx` (795 linhas) + `src/pages/movel/concluirVendaMovel.ts` (194 linhas): fluxo móvel com atacado no concluir — íntegros.
+  - `src/pages/vendas/TrocasDevolucoesPage.tsx` (2.225 linhas): abas Devolução/Histórico/Vales, modais supervisor/gerente, conferência NF-e entrada própria, polling SEFAZ — íntegro.
+  - `src/config/tabelaRotas.ts` (1.279 linhas): tabela de rotas/permissões completa — íntegro.
+  - `src/components/GuardaRota.tsx` (102 linhas): guarda de rotas por permissão — íntegro.
+  - `src/components/layout/Sidebar.tsx` (307 linhas): menu lateral com permissões — íntegro.
+  - `src/components/ajuda/BuscaTrevvo.tsx` (467 linhas): busca de ajuda (Ctrl+K) — íntegro.
+  - `src/components/destinoInicial.tsx` (56 linhas): destino pós-login por perfil — íntegro.
+- Migration **0171** (`pocketbase/migrations/0171_produtos_preco_atacado.js`): adiciona em `produtos` os campos number opcionais `preco_atacado` e `qtd_minima_atacado` (min 0), idempotente (só cria se não existirem), sem tocar dados/regras/índices; aplicada via `apply_migrations` com marca de recarga `[recarga v0.0.744 — empacotamento da migration 0171]` no cabeçalho (nenhum caractere de lógica alterado).
+- PROVA no schema vivo (`db_describe_object('produtos')`, pós-aplicação): campos `preco_atacado` e `qtd_minima_atacado` presentes na ponta da lista de campos; regras de API, índices e demais campos intactos. Cadeia de migrations viva até 0171.
+- Casamento front↔back confirmado: a interface `Produto` (produtos.ts) casa 1:1 com os campos novos do schema vivo; `precoAtacado.ts` lê exatamente os campos que a migration cria; consumidores (PdvPage, VendaFormPage, MovelVendaPage/concluirVendaMovel, ProdutoForm) já os usam.
+- QA completo executado (setup, lint, typecheck, build) — limpo, sem alteração de lógica; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
+- **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
+- Rodada executada com sucesso (QA limpo, migration 0171 aplicada e comprovada no schema vivo, commit criado — v0.0.744).
+
 ## 2026-12-03 — Rodada: conferência de src/pages/vendas/pedidos/VendaFormPage.tsx + commit + publicação (sem deploy de backend)
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).

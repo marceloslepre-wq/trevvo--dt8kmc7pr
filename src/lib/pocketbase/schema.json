@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T13:53:32.378Z",
+  "generatedAt": "2026-12-03T14:10:34.815Z",
   "collections": [
     {
       "name": "users",
@@ -3385,6 +3385,18 @@
         {
           "name": "nota_ultima_compra",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "preco_atacado",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "qtd_minima_atacado",
+          "type": "number",
           "required": false,
           "system": false
         }
