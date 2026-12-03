@@ -44,6 +44,7 @@ import TelaResultadoVendaMovel from './TelaResultadoVendaMovel'
 import TelaEnvioCupomMovel from './TelaEnvioCupomMovel'
 import TelaFecharCaixaMovel from './TelaFecharCaixaMovel'
 import { imprimirDanfeUrl } from '@/services/fiscalIntegracao'
+import { precoPorQuantidade, temPrecoAtacado } from '@/services/precoAtacado'
 import { AvisoProdutoInativo } from '@/components/AvisoProdutoInativo'
 
 /** Item do carrinho do Móvel (mesma forma da parte 1). */
@@ -65,6 +66,17 @@ const urlFoto = (p: Produto): string | null => {
 
 const precoVendaProduto = (p: Produto) =>
   p.preco_promocional && p.preco_promocional > 0 ? p.preco_promocional : p.preco_venda || 0
+
+/** Atualiza a quantidade e aplica o preço de atacado (ou volta ao varejo) quando houver */
+const comPrecoDaQuantidade = (it: ItemCarrinho, quantidade: number): ItemCarrinho => {
+  if (it.precoVarejo === undefined) return { ...it, quantidade }
+  const precoUnitario = precoPorQuantidade(
+    { preco_atacado: it.precoAtacado, qtd_minima_atacado: it.qtdMinimaAtacado },
+    quantidade,
+    it.precoVarejo,
+  )
+  return { ...it, quantidade, precoUnitario }
+}
 
 /** Venda pelo celular (Trevvo Móvel, parte 2): pagamento + NFC-e como no PDV. */
 export default function MovelVendaPage() {
@@ -225,18 +237,30 @@ export default function MovelVendaPage() {
       const existente = prev.find((it) => it.produtoId === produto.id)
       if (existente) {
         return prev.map((it) =>
-          it.produtoId === produto.id ? { ...it, quantidade: it.quantidade + quantidade } : it,
+          it.produtoId === produto.id ? comPrecoDaQuantidade(it, it.quantidade + quantidade) : it,
         )
       }
+      const precoVarejo = precoVendaProduto(produto)
+      const atacado = temPrecoAtacado(produto)
       return [
         ...prev,
-        {
-          produtoId: produto.id,
-          descricao: produto.descricao || 'Produto sem descrição',
-          unidade: produto.expand?.unidade_id?.sigla || 'UN',
+        comPrecoDaQuantidade(
+          {
+            produtoId: produto.id,
+            descricao: produto.descricao || 'Produto sem descrição',
+            unidade: produto.expand?.unidade_id?.sigla || 'UN',
+            quantidade,
+            precoUnitario: precoVarejo,
+            ...(atacado
+              ? {
+                  precoVarejo,
+                  precoAtacado: Number(produto.preco_atacado),
+                  qtdMinimaAtacado: Number(produto.qtd_minima_atacado),
+                }
+              : {}),
+          },
           quantidade,
-          precoUnitario: precoVendaProduto(produto),
-        },
+        ),
       ]
     })
   }, [])
@@ -248,7 +272,7 @@ export default function MovelVendaPage() {
           if (it.produtoId !== produtoId) return it
           const qtd = it.quantidade + delta
           if (qtd <= 0) return null
-          return { ...it, quantidade: qtd }
+          return comPrecoDaQuantidade(it, qtd)
         })
         .filter((it): it is ItemCarrinho => it !== null),
     )
@@ -634,6 +658,21 @@ export default function MovelVendaPage() {
                             {formatarMoeda(it.precoUnitario * it.quantidade)}
                           </span>
                         </p>
+                        {it.precoVarejo !== undefined && (
+                          <p
+                            className={`text-[11px] ${
+                              it.precoUnitario < it.precoVarejo
+                                ? 'font-semibold text-emerald-700'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {it.precoUnitario < it.precoVarejo
+                              ? 'Preço de atacado aplicado'
+                              : `Atacado a partir de ${it.qtdMinimaAtacado}: ${formatarMoeda(
+                                  it.precoAtacado,
+                                )}`}
+                          </p>
+                        )}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <Button

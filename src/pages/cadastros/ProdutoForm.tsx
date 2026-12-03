@@ -1719,6 +1719,42 @@ export const ProdutoForm: React.FC = () => {
                 </div>
               </div>
 
+              {/* Preço de atacado (vale para todas as lojas) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
+                <div>
+                  <Label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Preço de Atacado (R$)
+                  </Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={formData.preco_atacado || ''}
+                    onChange={(e) => handleCampoChange('preco_atacado', e.target.value)}
+                    placeholder="Opcional"
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Quantidade mínima para atacado
+                  </Label>
+                  <Input
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={formData.qtd_minima_atacado || ''}
+                    onChange={(e) => handleCampoChange('qtd_minima_atacado', e.target.value)}
+                    placeholder="Ex.: 10"
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-500 sm:self-end sm:pb-1">
+                  Quando o item da venda chega a essa quantidade, o PDV, o pedido e o Trevvo Móvel
+                  usam o preço de atacado (se for menor que o preço da loja). Vazio = sem atacado.
+                </p>
+              </div>
+
               {/* Permissão de Desconto */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100 items-center">
                 <div className="flex items-center gap-3">

@@ -69,6 +69,7 @@ import SelectProduto from '@/components/SelectProduto'
 import BuscaProdutoGtin from '@/components/BuscaProdutoGtin'
 import SelectCondicaoPagamento from '@/components/SelectCondicaoPagamento'
 import { ModalAutorizacaoSupervisor } from '@/components/ModalAutorizacaoSupervisor'
+import { precoPorQuantidade, rotuloAtacado, temPrecoAtacado } from '@/services/precoAtacado'
 import { ModalFinalizarVenda } from './ModalFinalizarVenda'
 import { ModalCancelarVenda } from './ModalCancelarVenda'
 import { ModalPrevisualizarNota } from '@/components/fiscal/ModalPrevisualizarNota'
@@ -88,6 +89,8 @@ interface LinhaItemForm extends ItemVendaInput {
   tempId: string
   produtoRef?: Produto
   saldoEstoque?: number
+  /** Preço de varejo da loja (base para trocar para o preço de atacado pela quantidade) */
+  preco_varejo?: number
   /** Só para exibição: código (matrícula) e foto do produto no Trevvo */
   codigoProduto?: string
   fotoUrl?: string
@@ -459,6 +462,7 @@ export const VendaFormPage: React.FC = () => {
       perfil_tributario_id: prod.perfil_tributario_id || '',
       saldoEstoque: saldo,
       produtoRef: prod,
+      preco_varejo: temPrecoAtacado(prod) ? precoVenda : undefined,
       ...dadosVisuaisProduto(prod as unknown as { codigo?: number; foto?: string }),
     }
 
@@ -474,6 +478,19 @@ export const VendaFormPage: React.FC = () => {
       prev.map((it) => {
         if (it.tempId !== tempId) return it
         const atual = { ...it, [campo]: valor }
+
+        // Preço de atacado: a quantidade decide entre o preço de atacado e o da loja
+        if (campo === 'quantidade' && atual.preco_varejo !== undefined && atual.produtoRef) {
+          const novoPreco = precoPorQuantidade(
+            atual.produtoRef,
+            Number(atual.quantidade) || 0,
+            atual.preco_varejo,
+          )
+          atual.preco_unitario = novoPreco
+          atual.preco_tabela = novoPreco
+        }
+        // Preço digitado à mão: deixa de seguir o atacado automático
+        if (campo === 'preco_unitario') atual.preco_varejo = undefined
 
         const qtd = Number(atual.quantidade) || 0
         const preco = Number(atual.preco_unitario) || 0
@@ -1562,6 +1579,18 @@ export const VendaFormPage: React.FC = () => {
                           {it.preco_tabela !== undefined && it.preco_tabela > 0 && (
                             <div className="text-[10px] text-slate-400">
                               Tabela: R$ {Number(it.preco_tabela).toFixed(2)}
+                            </div>
+                          )}
+                          {it.preco_varejo !== undefined && it.produtoRef && (
+                            <div
+                              className={`text-[10px] ${
+                                Number(it.preco_unitario) < it.preco_varejo
+                                  ? 'font-semibold text-emerald-700'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {rotuloAtacado(it.produtoRef)}
+                              {Number(it.preco_unitario) < it.preco_varejo ? ' (aplicado)' : ''}
                             </div>
                           )}
                         </div>
