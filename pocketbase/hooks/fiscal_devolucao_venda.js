@@ -905,12 +905,22 @@ routerAdd(
       }
 
       if (cest) itemFocus.codigo_cest = cest
+      // modBC é obrigatório no grupo ICMS00/10/20/70/90 (rejeição 225 "Expected modBC");
+      // 3 = valor da operação, como na NF-e de venda e na devolução de compra.
       if (baseIcmsItem > 0 && valorIcmsItem > 0) {
+        itemFocus.icms_modalidade_base_calculo = '3'
         itemFocus.icms_base_calculo = baseIcmsItem
         itemFocus.icms_aliquota = aliqIcmsOrig
         itemFocus.icms_valor = valorIcmsItem
+      } else if (cstIcms === '00') {
+        // CST tributado sem valor na nota de origem: o grupo continua exigindo os campos
+        itemFocus.icms_modalidade_base_calculo = '3'
+        itemFocus.icms_base_calculo = 0
+        itemFocus.icms_aliquota = aliqIcmsOrig || 0
+        itemFocus.icms_valor = 0
       }
       if (baseStItem > 0 && valorStItem > 0) {
+        itemFocus.icms_modalidade_base_calculo_st = '4'
         itemFocus.icms_base_calculo_st = baseStItem
         itemFocus.icms_aliquota_st = aliqStOrig
         itemFocus.icms_valor_st = valorStItem
