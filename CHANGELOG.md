@@ -2,6 +2,18 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-03 — Rodada: conferência de src/services/separacaoEnvio.ts + src/pages/movel/MovelEnvioPage.tsx + commit + publicação (sem deploy de backend)
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (única escrita: este registro).
+- Alvos conferidos por leitura INTEGRAL na árvore (referência GitHub main, padrão das rodadas v0.0.632–749 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolve 404; **nada foi trazido do remoto — os 2 estão íntegros na árvore**):
+  - `src/services/separacaoEnvio.ts`: 285 linhas, lido integralmente — tipos `StatusSeparacao`, `Separacao`, `NotaResumo`, `PedidoEnvio`, `ItemEnvio`; funções `separacoesDasVendas` (80), `listarPedidosParaEmbalar` (131), `normalizarCodigoLido` (163), `procurarPedidoEnvio` (179), `carregarPedidoEnvio` (199), `itensDoPedido` (230), `salvarSeparacao` (262); helpers internos `emLotes`/`contarItens`/`montarPedidos`; chaves/parênteses fechando corretamente — íntegro, sem divergência estrutural.
+  - `src/pages/movel/MovelEnvioPage.tsx`: 754 linhas, lido integralmente — export default `MovelEnvioPage` (linha 101) fechando na linha 721; subcomponentes `BadgeCanal` (58), `BadgePrazo` (82), `CartaoPedido` (723); 3 telas (lista/pedido/embalar); câmera para bipar etiqueta (chave NF-e/QR ML) e EAN do produto; embalar exige NF-e autorizada + 3 conferências — chaves/parênteses/JSX fechando corretamente — íntegro, sem divergência estrutural.
+- Casamento front↔back confirmado: `separacaoEnvio.ts` consome as coleções `vendas_separacao`/`vendas`/`vendas_itens` direto pela API do PocketBase (não há rota routerAdd de separação nos hooks — o padrão é coleção, como previsto na migration 0167); coleção `vendas_separacao` CONFIRMADA no schema vivo com os 8 campos (assinante_id, empresa_id, venda_id, status, itens_separados, separado_por, embalado_em, embalado_por) e índices únicos (venda_id)/empresa+status exatamente como a migration 0167 cria; comprovado com dados reais (registros "Em separação"/"Embalado" em uso). `numerosNotasDasVendas` (vendas.ts:920) retorna o Record que o serviço espera. `MovelEnvioPage` usa exatamente as 5 funções + 2 tipos exportados pelo serviço e os helpers existentes (`useCameraLeitor`, `imprimirDanfeEtiquetas`); rota `/movel/envio` registrada no App.tsx (linha 463).
+- Deploy de backend NÃO executado e migrations NÃO rodadas (não pedidos nesta rodada; cadeia viva até 0171).
+- QA completo executado (setup, lint, typecheck, build) — limpo, sem alteração de lógica; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
+- **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
+- Rodada executada com sucesso (QA limpo, commit criado — versão anotada abaixo).
+
 ## 2026-12-03 — Rodada: conferência de tray_pedidos_importar.js + tray_pedidos.js + deploy do backend com recarga dos hooks + publicação
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (únicas escritas: este registro e a marca de recarga em comentário de cabeçalho dos 2 hooks alvo, mecanismo v0.0.641+ — nenhum caractere de lógica).
