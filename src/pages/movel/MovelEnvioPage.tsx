@@ -585,8 +585,18 @@ export default function MovelEnvioPage() {
                   <p className="line-clamp-2 text-[13px] font-bold leading-tight text-slate-900">
                     {it.descricao}
                   </p>
+                  {it.marca && (
+                    <p className="mt-0.5 text-[12px] font-semibold uppercase leading-tight text-blue-700">
+                      {it.marca}
+                    </p>
+                  )}
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     {it.codigo && `#${it.codigo}`}
+                    {it.gtin && (
+                      <span className="font-mono text-slate-700">
+                        {it.codigo ? ' · ' : ''}EAN {it.gtin}
+                      </span>
+                    )}
                     {it.localizacao && ` · Local ${it.localizacao}`}
                     {!ok && sep > 0 && ` · ${sep} de ${it.quantidade}`}
                   </p>
