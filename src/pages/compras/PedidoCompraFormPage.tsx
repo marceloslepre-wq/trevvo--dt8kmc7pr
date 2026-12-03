@@ -68,10 +68,14 @@ import {
   reabrirPedidoCompra,
   cancelarPedidoCompra,
   duplicarPedidoCompra,
-  sugerirCustoUnitarioProduto,
+  obterUnidadeCompraFornecedor,
   calcularTotaisPedido,
   StatusPedidoCompra,
 } from '@/services/pedidosCompra'
+
+// Na grade, quantidade e custo_unitario estão na unidade de COMPRA (do fornecedor) quando
+// fator_compra > 1; ao salvar voltam para a unidade de estoque (quantidade x fator, custo / fator).
+const temConversao = (i: { fator_compra?: number }) => Number(i.fator_compra || 0) > 1
 
 interface ItemLinhaGrade extends NovoItemPedidoCompraInput {
   chave_temp: string
@@ -199,6 +203,7 @@ export const PedidoCompraFormPage: React.FC = () => {
             }
 
             const prod = it.expand?.produto_id
+            const fatorIt = Number(it.fator_compra || 0) > 1 ? Number(it.fator_compra) : 0
             return {
               id: it.id,
               chave_temp: it.id,
@@ -209,8 +214,12 @@ export const PedidoCompraFormPage: React.FC = () => {
               saldo_empresa: saldoAtual,
               estoque_minimo: prod?.estoque_minimo ? Number(prod.estoque_minimo) : 0,
               estoque_maximo: prod?.estoque_maximo ? Number(prod.estoque_maximo) : null,
-              quantidade: it.quantidade,
-              custo_unitario: it.custo_unitario,
+              quantidade: fatorIt ? Number((it.quantidade / fatorIt).toFixed(4)) : it.quantidade,
+              custo_unitario: fatorIt
+                ? Number((it.custo_unitario * fatorIt).toFixed(4))
+                : it.custo_unitario,
+              unidade_compra: fatorIt ? it.unidade_compra || '' : '',
+              fator_compra: fatorIt || undefined,
               desconto_percentual: it.desconto_percentual || 0,
               aliquota_ipi: it.aliquota_ipi || 0,
               valor_icms_st_estimado: it.valor_icms_st_estimado || 0,
@@ -238,6 +247,28 @@ export const PedidoCompraFormPage: React.FC = () => {
   // Ao selecionar fornecedor: sugere a condição de pagamento cadastrada nele
   const handleSelecionarFornecedor = async (novoFornecedorId: string) => {
     setFornecedorId(novoFornecedorId)
+    // Itens já lançados passam para a unidade do novo fornecedor (mesma quantidade e custo em
+    // unidade de estoque, só muda a unidade em que aparecem).
+    if (itens.length > 0 && !somenteLeitura) {
+      const convertidos = await Promise.all(
+        itens.map(async (i) => {
+          const fatorAtual = temConversao(i) ? Number(i.fator_compra) : 1
+          const qtdEstoque = Number(i.quantidade || 0) * fatorAtual
+          const custoEstoque = Number(i.custo_unitario || 0) / fatorAtual
+          const uc = novoFornecedorId
+            ? await obterUnidadeCompraFornecedor(i.produto_id, novoFornecedorId)
+            : { unidade: '', fator: 1, custoEstoque }
+          return {
+            ...i,
+            quantidade: Number((qtdEstoque / uc.fator).toFixed(4)),
+            custo_unitario: Number((custoEstoque * uc.fator).toFixed(4)),
+            unidade_compra: uc.fator > 1 ? uc.unidade : '',
+            fator_compra: uc.fator > 1 ? uc.fator : undefined,
+          }
+        }),
+      )
+      setItens(convertidos)
+    }
     if (!novoFornecedorId) {
       setFornecedorSelecionado(null)
       return
@@ -283,8 +314,10 @@ export const PedidoCompraFormPage: React.FC = () => {
       /* ignore */
     }
 
-    // Sugere custo unitário: ultimo_preco_compra em produtos_fornecedores ou preco_custo
-    const custo = await sugerirCustoUnitarioProduto(prod.id, fornecedorId)
+    // Unidade/fator do fornecedor (aba Fornecedores do produto) e custo sugerido. Com fator > 1
+    // o item entra na unidade do fornecedor (ex.: FD) e o custo é por essa unidade.
+    const uc = await obterUnidadeCompraFornecedor(prod.id, fornecedorId)
+    const custo = Number((uc.custoEstoque * uc.fator).toFixed(4))
 
     const novaLinha: ItemLinhaGrade = {
       chave_temp: `temp_${Date.now()}_${Math.random()}`,
@@ -297,6 +330,8 @@ export const PedidoCompraFormPage: React.FC = () => {
       estoque_maximo: prod.estoque_maximo ? Number(prod.estoque_maximo) : null,
       quantidade: 1,
       custo_unitario: custo,
+      unidade_compra: uc.fator > 1 ? uc.unidade : '',
+      fator_compra: uc.fator > 1 ? uc.fator : undefined,
       desconto_percentual: 0,
       aliquota_ipi: 0,
       valor_icms_st_estimado: 0,
@@ -396,8 +431,15 @@ export const PedidoCompraFormPage: React.FC = () => {
         parcelas_editadas: parcelasEditadas,
         itens: itens.map((i) => ({
           produto_id: i.produto_id,
-          quantidade: i.quantidade,
-          custo_unitario: i.custo_unitario,
+          // Grava na unidade de estoque; a unidade de compra fica registrada para exibição
+          quantidade: temConversao(i)
+            ? Number((i.quantidade * Number(i.fator_compra)).toFixed(4))
+            : i.quantidade,
+          custo_unitario: temConversao(i)
+            ? i.custo_unitario / Number(i.fator_compra)
+            : i.custo_unitario,
+          unidade_compra: temConversao(i) ? i.unidade_compra : '',
+          fator_compra: temConversao(i) ? i.fator_compra : undefined,
           desconto_percentual: i.desconto_percentual,
           aliquota_ipi: i.aliquota_ipi,
           valor_icms_st_estimado: i.valor_icms_st_estimado,
@@ -699,7 +741,11 @@ export const PedidoCompraFormPage: React.FC = () => {
                 <td className="p-1 border-r border-black text-center">{idx + 1}</td>
                 <td className="p-1 border-r border-black font-mono">#{it.produto_codigo}</td>
                 <td className="p-1 border-r border-black font-medium">{it.produto_descricao}</td>
-                <td className="p-1 border-r border-black text-center">{it.unidade_sigla}</td>
+                <td className="p-1 border-r border-black text-center">
+                  {temConversao(it)
+                    ? `${it.unidade_compra} c/ ${formatarQtd(Number(it.fator_compra))} ${it.unidade_sigla}`
+                    : it.unidade_sigla}
+                </td>
                 <td className="p-1 border-r border-black text-right font-mono">
                   {formatarQtd(it.quantidade)}
                 </td>
@@ -1219,7 +1265,21 @@ export const PedidoCompraFormPage: React.FC = () => {
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-center font-mono text-slate-500 text-[11px]">
-                          {it.unidade_sigla}
+                          {temConversao(it) ? (
+                            <div
+                              className="leading-tight"
+                              title={`Compra em ${it.unidade_compra}: cada ${it.unidade_compra} entra no estoque como ${formatarQtd(Number(it.fator_compra))} ${it.unidade_sigla}`}
+                            >
+                              <span className="font-semibold text-blue-700">
+                                {it.unidade_compra}
+                              </span>
+                              <div className="text-[10px] text-slate-400">
+                                = {formatarQtd(Number(it.fator_compra))} {it.unidade_sigla}
+                              </div>
+                            </div>
+                          ) : (
+                            it.unidade_sigla
+                          )}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono text-slate-700">
                           {formatarQtd(it.saldo_empresa || 0)}
