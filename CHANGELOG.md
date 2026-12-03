@@ -13,7 +13,7 @@ Registro das rodadas de manutenção do projeto. Para regras do projeto, ver mem
 - apply_migrations executado: schema vivo em dia, nada pendente — cadeia de migrations viva até 0171.
 - QA completo executado (setup, lint, typecheck, build) — limpo, sem alteração de lógica; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
 - **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
-- Rodada executada com sucesso (QA limpo, deploy com recarga confirmada nas 6 rotas, commit criado — v0.0.747).
+- Rodada executada com sucesso (QA limpo, deploy com recarga confirmada nas 6 rotas, commit criado — **versão real do ciclo: v0.0.748**, 8e3de3f).
 
 ## 2026-12-03 — Rodada: conferência de 14 arquivos (preço de atacado: PDV, pedidos, móvel, produtos) + migration 0171 aplicada + commit + publicação
 
