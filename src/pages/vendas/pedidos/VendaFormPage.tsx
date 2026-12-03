@@ -70,6 +70,7 @@ import BuscaProdutoGtin from '@/components/BuscaProdutoGtin'
 import SelectCondicaoPagamento from '@/components/SelectCondicaoPagamento'
 import { ModalAutorizacaoSupervisor } from '@/components/ModalAutorizacaoSupervisor'
 import { precoPorQuantidade, rotuloAtacado, temPrecoAtacado } from '@/services/precoAtacado'
+import { validarCNPJ, validarCPF } from '@/lib/validacoes'
 import { ModalFinalizarVenda } from './ModalFinalizarVenda'
 import { ModalCancelarVenda } from './ModalCancelarVenda'
 import { ModalPrevisualizarNota } from '@/components/fiscal/ModalPrevisualizarNota'
@@ -363,10 +364,19 @@ export const VendaFormPage: React.FC = () => {
       })
   }, [clienteId, empresaAtiva?.id])
 
+  // Documento do cadastro do cliente (quando existe, é ele que vai na nota)
+  const docDoCadastro = (() => {
+    const d = String(clienteSelecionado?.cpf_cnpj || '').replace(/\D/g, '')
+    return d.length === 11 || d.length === 14 ? d : ''
+  })()
+
   // Ao selecionar um cliente
   const handleSelecionarCliente = (novoClienteId: string, cliObj?: Cliente) => {
     setClienteId(novoClienteId)
     setClienteSelecionado(cliObj || null)
+    // CPF/CNPJ na nota = o do cadastro (sem digitar de novo); cliente sem documento deixa em branco
+    const docCli = String(cliObj?.cpf_cnpj || '').replace(/\D/g, '')
+    setCpfCnpjConsumidor(docCli.length === 11 || docCli.length === 14 ? docCli : '')
 
     if (cliObj) {
       // Define vendedor padrão do cliente se existir
@@ -569,6 +579,18 @@ export const VendaFormPage: React.FC = () => {
       return null
     }
 
+    // CPF/CNPJ digitado na nota: confere o dígito verificador
+    const docNota = String(cpfCnpjConsumidor || '').replace(/\D/g, '')
+    if (docNota && !docDoCadastro) {
+      const valido =
+        (docNota.length === 11 && validarCPF(docNota)) ||
+        (docNota.length === 14 && validarCNPJ(docNota))
+      if (!valido) {
+        setErro('CPF/CNPJ na nota inválido. Confira os números digitados.')
+        return null
+      }
+    }
+
     const tipoFinal = tipoDestino || tipo
 
     setSalvando(true)
@@ -578,7 +600,7 @@ export const VendaFormPage: React.FC = () => {
         empresa_id: empresaAtiva.id,
         tipo: tipoFinal,
         cliente_id: clienteId,
-        cpf_cnpj_consumidor: cpfCnpjConsumidor || undefined,
+        cpf_cnpj_consumidor: docDoCadastro || cpfCnpjConsumidor || undefined,
         vendedor_id: vendedorId || undefined,
         operador_id: usuarioERP?.id || undefined,
         data_emissao: dataEmissao,
@@ -1328,12 +1350,18 @@ export const VendaFormPage: React.FC = () => {
               <div className="space-y-1">
                 <Label className="text-xs font-semibold text-slate-700">CPF/CNPJ na Nota</Label>
                 <Input
-                  value={cpfCnpjConsumidor}
+                  value={docDoCadastro || cpfCnpjConsumidor}
                   disabled={formularioBloqueado}
+                  readOnly={!!docDoCadastro}
                   onChange={(e) => setCpfCnpjConsumidor(e.target.value)}
                   placeholder="000.000.000-00"
-                  className="h-9 text-xs font-mono"
+                  className={`h-9 text-xs font-mono ${docDoCadastro ? 'bg-slate-50' : ''}`}
                 />
+                {docDoCadastro && !formularioBloqueado && (
+                  <p className="text-[10px] text-slate-500">
+                    Do cadastro do cliente. Para mudar, corrija o cadastro.
+                  </p>
+                )}
               </div>
             </div>
 

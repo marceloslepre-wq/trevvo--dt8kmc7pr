@@ -697,7 +697,13 @@ routerAdd('POST', '/backend/v1/fiscal/montar-rascunho', (c) => {
         destinatarioIdEstrangeiro = clienteRec.getString('id_estrangeiro') || ''
       }
 
-      if (cpfCnpjConsumidor) {
+      // CPF/CNPJ digitado no pedido só vale quando o cliente não tem documento no cadastro
+      // (ex.: "Consumidor Final"). Cliente cadastrado sai com o documento do cadastro, que é o
+      // que combina com o nome dele (evita "CNPJ do destinatário inválido" por erro de digitação).
+      if (
+        cpfCnpjConsumidor &&
+        !(destinatarioCpfCnpj.length === 11 || destinatarioCpfCnpj.length === 14)
+      ) {
         destinatarioCpfCnpj = cpfCnpjConsumidor.replace(/\D/g, '')
       }
 
