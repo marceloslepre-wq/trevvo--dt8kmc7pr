@@ -2,6 +2,19 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
+## 2026-12-03 — Rodada: conferência de fiscal_nfe_operacoes.js + fiscal_documentos_operacoes.js + deploy do backend com recarga dos hooks + publicação
+
+- Rodada de conferência: **nenhuma lógica de código foi alterada** (únicas escritas: este registro e a marca de recarga em comentário de cabeçalho dos 2 hooks alvo, mecanismo v0.0.641+ — nenhum caractere de lógica).
+- Alvos conferidos por leitura INTEGRAL na árvore (referência GitHub main, padrão das rodadas v0.0.632–745 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolve 404; **nada foi trazido do remoto — os 2 estão íntegros na árvore**):
+  - `pocketbase/hooks/fiscal_nfe_operacoes.js` (162 KB, ~4.5k linhas, lido integralmente em blocos): 5 rotas routerAdd no nível superior — POST /backend/v1/fiscal/emitir-nfe-venda (linha 36), consultar-situacao-nfe (2213), cancelar-nfe (2882), carta-correcao-nfe (3493), enviar-email-nfe (4070) — cada uma fechada com `$apis.requireAuth()` (última em 4521, fim do arquivo); helpers locais declarados DENTRO de cada callback (eMaster/empresasDoUsuario/exigirEmpresaDoUsuario/obterTokenFocus — regra JSVM v0.0.202/v0.0.35, zero require de módulo próprio); IBS/CBS (gIBSCBS) no payload quando "Destacar IBS e CBS"; justificativa 15–255 no cancelamento e 15–1000 na CC-e; chaves/parênteses fechando corretamente — íntegro, sem divergência estrutural.
+  - `pocketbase/hooks/fiscal_documentos_operacoes.js` (2.018 linhas, lido integralmente em blocos): 1 rota routerAdd no nível superior — POST /backend/v1/fiscal/montar-rascunho (linha 17), callback fechando na linha 2018 (fim do arquivo); engine de rascunho fiscal (ICMS, FCP, ST por MVA, IPI, PIS/COFINS, DIFAL, IBS/CBS, rateio de frete/seguro/despesas/desconto com acerto de centavos) sem chamar a Focus; chaves/parênteses fechando corretamente — íntegro, sem divergência estrutural.
+- Casamento front↔back confirmado: `src/services/fiscalIntegracao.ts` consome exatamente as 6 rotas — emitir-nfe-venda (312), consultar-situacao-nfe (340), cancelar-nfe (361), carta-correcao-nfe (383), enviar-email-nfe (401) e montar-rascunho (530).
+- Deploy do backend concluído com recarga garantida dos 2 hooks (marcas `[recarga v0.0.747 — empacotamento hooks fiscais]` em comentário de cabeçalho, lógica intacta). PROVA pós-deploy (`list_backend_functions`): fiscal_nfe_operacoes com as 5 rotas e fiscal_documentos_operacoes com montar-rascunho registradas no backend vivo. `list_logs` (hooks) sem erro de inicialização/boot pós-deploy (erros presentes são pré-existentes e conhecidos: timeouts "context deadline exceeded" em emitir-nfe-venda/mercadolivre notificações, fora do escopo desta rodada).
+- apply_migrations executado: schema vivo em dia, nada pendente — cadeia de migrations viva até 0171.
+- QA completo executado (setup, lint, typecheck, build) — limpo, sem alteração de lógica; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
+- **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
+- Rodada executada com sucesso (QA limpo, deploy com recarga confirmada nas 6 rotas, commit criado — v0.0.747).
+
 ## 2026-12-03 — Rodada: conferência de 14 arquivos (preço de atacado: PDV, pedidos, móvel, produtos) + migration 0171 aplicada + commit + publicação
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (únicas escritas: este registro e a marca de recarga em comentário de cabeçalho da migration 0171, mecanismo v0.0.641+ — nenhum caractere de lógica).
