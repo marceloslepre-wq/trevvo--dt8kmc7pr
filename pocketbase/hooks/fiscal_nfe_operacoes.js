@@ -718,7 +718,13 @@ routerAdd(
               destinatarioIdEstrangeiro = clienteRec.getString('id_estrangeiro') || ''
             }
 
-            if (cpfCnpjConsumidor) {
+            // CPF/CNPJ digitado no pedido só vale quando o cliente não tem documento no cadastro
+            // (ex.: "Consumidor Final"). Cliente cadastrado sai com o documento do cadastro, que é o
+            // que combina com o nome dele (evita "CNPJ do destinatário inválido" por erro de digitação).
+            if (
+              cpfCnpjConsumidor &&
+              !(destinatarioCpfCnpj.length === 11 || destinatarioCpfCnpj.length === 14)
+            ) {
               destinatarioCpfCnpj = cpfCnpjConsumidor.replace(/\D/g, '')
             }
 
@@ -1645,10 +1651,49 @@ routerAdd(
             // Texto extra (ex.: faturamento em lote dos pedidos Tray: pedido no marketplace e
             // número do envio) somado às informações complementares padrão da empresa.
             const infoComplExtra = String(data.informacoes_complementares_extra || '').trim()
-            const infoComplInput = (
+            // Forma de pagamento e vendedor nas informações complementares (como no Uniplus):
+            // "Pagamento: Cartão de crédito R$ 296,00 (3x) | Vendedor: LARISSA MORAES"
+            const partesVendaInfo = []
+            try {
+              const descPgs = []
+              for (let ip = 0; ip < pagamentosOrigem.length; ip++) {
+                const pgI = pagamentosOrigem[ip]
+                let nomeForma = ''
+                const fId = pgI.getString('forma_pagamento_id')
+                if (fId) {
+                  try {
+                    nomeForma = txApp.findRecordById('formas_pagamento', fId).getString('descricao')
+                  } catch (_) {}
+                }
+                const vPg = pgI.getFloat('valor') || 0
+                if (!(vPg > 0)) continue
+                const parc = pgI.getInt('parcelas') || 1
+                descPgs.push(
+                  (nomeForma || 'Pagamento') +
+                    ' R$ ' +
+                    vPg.toFixed(2).replace('.', ',') +
+                    (parc > 1 ? ' (' + parc + 'x)' : ''),
+                )
+              }
+              if (descPgs.length > 0) partesVendaInfo.push('Pagamento: ' + descPgs.join('; '))
+            } catch (_) {}
+            try {
+              const vendId = venda.getString('vendedor_id')
+              if (vendId) {
+                const nomeVend = txApp.findRecordById('usuarios', vendId).getString('nome')
+                if (nomeVend) partesVendaInfo.push('Vendedor: ' + nomeVend.trim().toUpperCase())
+              }
+            } catch (_) {}
+            const infoVendaTxt =
+              venda.getString('tipo') === 'Devolução' ? '' : partesVendaInfo.join(' | ')
+            const infoComplSemVenda =
               infoComplBase && infoComplExtra
                 ? infoComplBase + ' | ' + infoComplExtra
                 : infoComplBase || infoComplExtra
+            const infoComplInput = (
+              infoComplSemVenda && infoVendaTxt
+                ? infoComplSemVenda + ' | ' + infoVendaTxt
+                : infoComplSemVenda || infoVendaTxt
             ).slice(0, 5000)
 
             const presencaCompradorFinal = presencaInput || presencaPadrao.charAt(0)
