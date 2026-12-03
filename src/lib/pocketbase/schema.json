@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T19:31:46.909Z",
+  "generatedAt": "2026-12-03T23:24:24.600Z",
   "collections": [
     {
       "name": "users",
@@ -5195,6 +5195,18 @@
         },
         {
           "name": "qtd_recebida",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "unidade_compra",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "fator_compra",
           "type": "number",
           "required": false,
           "system": false

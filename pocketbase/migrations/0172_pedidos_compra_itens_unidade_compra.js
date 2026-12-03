@@ -1,4 +1,5 @@
 /// <reference path="../types.d.ts" />
+// [recarga v0.0.767] conferência v0.0.767 — lógica preservada
 
 // Pedido de compra na unidade do fornecedor: o item guarda a unidade em que foi comprado
 // (ex.: FD) e o fator (ex.: 3 = 1 FD tem 3 unidades de estoque). quantidade e custo_unitario
