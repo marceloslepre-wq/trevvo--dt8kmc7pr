@@ -1,5 +1,19 @@
+import { ClientResponseError } from 'pocketbase'
 import pb from '@/lib/pocketbase/client'
 import { registrarAuditoria } from '@/services/auditoria'
+
+const MENSAGEM_NOME_DUPLICADO = 'Já existe um perfil com este nome.'
+
+// Traduz o erro de validação de unicidade (assinante_id + nome) do PocketBase
+// em mensagem clara; qualquer outro erro segue inalterado.
+function traduzirErroCriacaoPerfil(err: unknown): unknown {
+  if (err instanceof ClientResponseError) {
+    const data = (err.response?.data || {}) as Record<string, { code?: string } | undefined>
+    const duplicado = Object.values(data).some((d) => d?.code === 'validation_not_unique')
+    if (duplicado) return new Error(MENSAGEM_NOME_DUPLICADO)
+  }
+  return err
+}
 
 export const MODULOS_SISTEMA = [
   { id: 'painel', label: 'Painel Geral' },
@@ -171,15 +185,19 @@ export async function salvarPerfilComPermissoes(
     // (e o índice único idx_perfis_acesso_assinante_nome depende dele) — sem o campo
     // no payload o backend devolve 400 "Failed to create record."
     const assinanteId = pb.authStore.record?.assinante_id || null
-    perfilSalvo = await pb.collection('perfis_acesso').create<PerfilAcesso>({
-      nome: dadosPerfil.nome?.trim(),
-      descricao: dadosPerfil.descricao?.trim() || '',
-      administrador: Boolean(dadosPerfil.administrador),
-      ativo: true,
-      assinante_id: assinanteId,
-      created_by: pb.authStore.record?.id || null,
-      updated_by: pb.authStore.record?.id || null,
-    })
+    try {
+      perfilSalvo = await pb.collection('perfis_acesso').create<PerfilAcesso>({
+        nome: dadosPerfil.nome?.trim(),
+        descricao: dadosPerfil.descricao?.trim() || '',
+        administrador: Boolean(dadosPerfil.administrador),
+        ativo: true,
+        assinante_id: assinanteId,
+        created_by: pb.authStore.record?.id || null,
+        updated_by: pb.authStore.record?.id || null,
+      })
+    } catch (err) {
+      throw traduzirErroCriacaoPerfil(err)
+    }
 
     await registrarAuditoria({
       tabela: 'perfis_acesso',
