@@ -71,6 +71,10 @@ export interface PedidoCompraItem {
   quantidade_recebida: number
   qtd_recebida?: number
   observacao?: string
+  // Unidade do fornecedor usada no pedido (ex.: FD) e quantas unidades de estoque ela tem.
+  // quantidade/custo_unitario ficam sempre na unidade de estoque.
+  unidade_compra?: string
+  fator_compra?: number
   ativo: boolean
   created?: string
   updated?: string
@@ -115,6 +119,8 @@ export interface NovoItemPedidoCompraInput {
   valor_icms_st_estimado?: number
   valor_total?: number
   observacao?: string
+  unidade_compra?: string
+  fator_compra?: number
 }
 
 export interface SalvarPedidoCompraInput {
@@ -151,9 +157,13 @@ export async function sugerirCustoUnitarioProduto(
         filter: `produto_id = '${produtoId}' && fornecedor_id = '${fornecedorId}' && ativo != false`,
       })
       if (pf.items.length > 0) {
+        // ultimo_preco_compra é por unidade do FORNECEDOR (valor do XML); divide pelo fator
+        // para voltar à unidade de estoque.
         const ultPreco = Number(pf.items[0].ultimo_preco_compra || 0)
+        const fator =
+          Number(pf.items[0].fator_conversao || 0) > 0 ? Number(pf.items[0].fator_conversao) : 1
         if (ultPreco > 0) {
-          return ultPreco
+          return ultPreco / fator
         }
       }
     } catch {
@@ -167,6 +177,48 @@ export async function sugerirCustoUnitarioProduto(
   } catch {
     return 0
   }
+}
+
+export interface UnidadeCompraFornecedor {
+  /** Unidade do fornecedor (ex.: FD). Vazio quando não há conversão. */
+  unidade: string
+  /** Unidades de estoque em 1 unidade do fornecedor (1 = sem conversão). */
+  fator: number
+  /** Custo por unidade de ESTOQUE sugerido (último preço com o fornecedor ou preço de custo). */
+  custoEstoque: number
+}
+
+/**
+ * Unidade/fator do produto com o fornecedor (aba Fornecedores do produto) + custo sugerido.
+ * Só há conversão quando o vínculo tem fator > 1 e unidade informada.
+ */
+export async function obterUnidadeCompraFornecedor(
+  produtoId: string,
+  fornecedorId?: string,
+): Promise<UnidadeCompraFornecedor> {
+  let unidade = ''
+  let fator = 1
+  if (fornecedorId) {
+    try {
+      const pf = await pb.collection('produtos_fornecedores').getList(1, 1, {
+        filter: `produto_id = '${produtoId}' && fornecedor_id = '${fornecedorId}' && ativo != false`,
+      })
+      if (pf.items.length > 0) {
+        const f = Number(pf.items[0].fator_conversao || 0)
+        const un = String(pf.items[0].unidade_fornecedor || '')
+          .trim()
+          .toUpperCase()
+        if (f > 1 && un) {
+          unidade = un
+          fator = f
+        }
+      }
+    } catch {
+      /* sem vínculo: compra na unidade do produto */
+    }
+  }
+  const custoEstoque = await sugerirCustoUnitarioProduto(produtoId, fornecedorId)
+  return { unidade, fator, custoEstoque }
 }
 
 /**
@@ -516,6 +568,8 @@ export async function salvarPedidoCompra(
       quantidade_recebida: 0,
       qtd_recebida: 0,
       observacao: item.observacao || '',
+      unidade_compra: item.fator_compra && item.fator_compra > 1 ? item.unidade_compra || '' : '',
+      fator_compra: item.fator_compra && item.fator_compra > 1 ? item.fator_compra : null,
       ativo: true,
       created_by: pb.authStore.record?.id || null,
       updated_by: pb.authStore.record?.id || null,
@@ -814,6 +868,8 @@ export async function duplicarPedidoCompra(
       quantidade_recebida: 0,
       qtd_recebida: 0,
       observacao: it.observacao || '',
+      unidade_compra: it.fator_compra && it.fator_compra > 1 ? it.unidade_compra || '' : '',
+      fator_compra: it.fator_compra && it.fator_compra > 1 ? it.fator_compra : null,
       ativo: true,
       created_by: pb.authStore.record?.id || null,
       updated_by: pb.authStore.record?.id || null,
