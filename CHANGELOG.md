@@ -2,7 +2,7 @@
 
 Registro das rodadas de manutenção do projeto. Para regras do projeto, ver memória do projeto e `src/config/tabelaRotas.ts`.
 
-## 2026-12-03 — Rodada: conferência de VendaFormPage.tsx + fiscal_nfe_operacoes.js + fiscal_documentos_operacoes.js + deploy do backend com recarga dos hooks + publicação
+## 2026-12-03 — Rodada: conferência de VendaFormPage.tsx + fiscal_nfe_operacoes.js + fiscal_documentos_operacoes.js + deploy do backend com recarga dos hooks + publicação (retomada pós-aborto)
 
 - Rodada de conferência: **nenhuma lógica de código foi alterada** (únicas escritas: este registro e a marca de recarga em comentário de cabeçalho dos 2 hooks alvo, mecanismo v0.0.641+ — nenhum caractere de lógica).
 - Alvos conferidos por leitura INTEGRAL na árvore (referência GitHub main, padrão das rodadas v0.0.632–757 — a comparação byte-a-byte com o remoto não é executável no builder: repositório privado, sem owner/name; raw.githubusercontent.com devolve 404; **nada foi trazido do remoto — os 3 estão íntegros na árvore**):
@@ -15,6 +15,7 @@ Registro das rodadas de manutenção do projeto. Para regras do projeto, ver mem
 - QA completo executado (setup, lint, typecheck, build) — limpo, sem alteração de lógica; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
 - **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).**
 - Rodada executada com sucesso (QA limpo, deploy com recarga confirmada nas 6 rotas, commit criado — **versão real do ciclo: v0.0.758**).
+- **Retomada (v0.0.759):** a primeira tentativa abortou antes do QA/commit/deploy (deploy_backend falhou 3× com "Error deploying hook fiscal_nfe_operacoes: deploy stabi…" e "…fiscal_documentos_operacoes: Unexp…"). Nesta retomada: hooks regravados apenas no comentário de cabeçalho (marca `[recarga v0.0.758 — reempacotamento pós-falha de deploy]`, nenhum caractere de lógica) para entrar no empacotamento; QA reexecutado; commit e deploy refeitos.
 
 ## 2026-12-03 — Rodada: conferência de pocketbase/hooks/fiscal_devolucao_venda.js + deploy do backend com recarga do hook + publicação
 
