@@ -1,4 +1,5 @@
 // reenvio 9.8r2
+// [recarga 2026-12-03 — empacotamento do hook fiscal_devolucao_venda] (rodada de conferência v0.0.757: leitura integral, nenhuma lógica alterada)
 /// <reference path="../types.d.ts" />
 
 /**
