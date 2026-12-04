@@ -21,6 +21,7 @@ import { listarFormasPagamento, type FormaPagamento } from '@/services/formasPag
 import { listarIntermediadores, type Intermediador } from '@/services/intermediadores'
 import { finalizarVenda } from '@/services/vendas'
 import { consultarSituacaoNFe, emitirNFeVenda } from '@/services/fiscalIntegracao'
+import { registrarPendencia, resolverPendencias } from '@/services/integracaoPendencias'
 
 /**
  * Faturamento em lote dos pedidos importados da Tray.
@@ -358,6 +359,22 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
     const registrar = (r: Resultado) => {
       novos.push(r)
       if (montadoRef.current) setResultados([...novos])
+      // Guarda o problema (ou resolve o anterior) para aparecer no status do pedido.
+      const etapaNfe =
+        /NF-e/.test(r.texto) &&
+        !/^Canal |^Estoque|^Não foi possível conferir|^Não finalizou/.test(r.texto)
+      if (r.ok) {
+        void resolverPendencias({ empresa_id: empresaId, venda_id: r.id }, ['faturamento', 'nfe'])
+      } else {
+        void registrarPendencia({
+          empresa_id: empresaId,
+          etapa: etapaNfe ? 'nfe' : 'faturamento',
+          venda_id: r.id,
+          venda_numero: r.numero,
+          canal: r.canal,
+          mensagem: r.texto,
+        })
+      }
     }
     // Devolve '' se há estoque para todos os itens; senão, a lista do que falta.
     // Lê o saldo na hora (cada pedido faturado antes já baixou o estoque).

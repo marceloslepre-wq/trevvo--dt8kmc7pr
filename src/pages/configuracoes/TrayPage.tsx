@@ -27,6 +27,7 @@ import PedidosTray from '@/components/tray/PedidosTray'
 import ImportarPedidosTray from '@/components/tray/ImportarPedidosTray'
 import FilaEnvioTray from '@/components/tray/FilaEnvioTray'
 import FaturarPedidosTray from '@/components/tray/FaturarPedidosTray'
+import { CardPendenciasTray } from '@/components/PendenciasIntegracao'
 import NotasFiscaisTray from '@/components/tray/NotasFiscaisTray'
 import ListaSeparacaoTray from '@/components/tray/ListaSeparacaoTray'
 import {
@@ -342,6 +343,10 @@ export const TrayPage: React.FC = () => {
 
           {situacao === 'Conectada' && podeGerenciar && (
             <PedidosTray key={`pedidos-${empresaId}`} empresaId={empresaId} />
+          )}
+
+          {situacao === 'Conectada' && podeGerenciar && (
+            <CardPendenciasTray key={`pendencias-${empresaId}`} empresaId={empresaId} />
           )}
 
           {situacao === 'Conectada' && podeGerenciar && (

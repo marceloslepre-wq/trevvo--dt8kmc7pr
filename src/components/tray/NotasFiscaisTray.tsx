@@ -17,6 +17,7 @@ import {
 import pb from '@/lib/pocketbase/client'
 import { toast } from '@/hooks/use-toast'
 import { imprimirDanfeEtiquetas } from '@/lib/danfeEtiqueta'
+import { registrarPendencia, resolverPendencias } from '@/services/integracaoPendencias'
 import {
   notasFiscaisTray,
   situacaoPedidosMarketplace,
@@ -193,7 +194,24 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
         try {
           const r = await notasFiscaisTray(empresaId, acao, parte, formato)
           for (const res of r.resultados || []) {
+            const naTray =
+              res.ok && (res.enviada || !!res.enviada_pelo_trevvo_em || res.notas_tray?.length > 0)
             if (res.ok && (res.enviada || !!res.enviada_pelo_trevvo_em)) prontos.add(res.venda_id)
+            // Pendência "envio da nota": abre quando o envio falha, resolve quando a nota está na Tray.
+            if (naTray) {
+              void resolverPendencias({ empresa_id: empresaId, venda_id: res.venda_id }, [
+                'envio_nota',
+              ])
+            } else if (acao === 'enviar' && !res.ok) {
+              void registrarPendencia({
+                empresa_id: empresaId,
+                etapa: 'envio_nota',
+                venda_id: res.venda_id,
+                venda_numero: res.numero,
+                pedido_externo_id: res.pedido_tray,
+                mensagem: res.mensagem || 'A Tray não aceitou a nota.',
+              })
+            }
           }
           setEstado((ant) => {
             const novo = { ...ant }
@@ -204,6 +222,16 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
           })
         } catch (err) {
           const msg = msgErro(err)
+          if (acao === 'enviar') {
+            for (const id of parte) {
+              void registrarPendencia({
+                empresa_id: empresaId,
+                etapa: 'envio_nota',
+                venda_id: id,
+                mensagem: msg,
+              })
+            }
+          }
           setEstado((ant) => {
             const novo = { ...ant }
             for (const id of parte) {
