@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { toast } from '@/hooks/use-toast'
 import pb from '@/lib/pocketbase/client'
+import { registrarPendencia, resolverPendencias } from '@/services/integracaoPendencias'
 import {
   PedidoIgnoradoTray,
   PedidoImportadoTray,
@@ -223,6 +224,22 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
         // Os que entraram nesta rodada também vão em ignorar_ids, para não contarem como "já
         // estavam no Trevvo" na próxima chamada.
         for (const x of r.importados) ignoradosRodada.push(x.pedido_id)
+        // Pendências: o que não entrou fica registrado; o que entrou resolve a anterior.
+        for (const x of r.importados) {
+          void resolverPendencias({ empresa_id: empresaId, pedido_externo_id: x.pedido_id }, [
+            'importacao',
+          ])
+        }
+        for (const g of r.ignorados) {
+          if (/^Status na Tray é/.test(g.motivo || '')) continue
+          void registrarPendencia({
+            empresa_id: empresaId,
+            etapa: 'importacao',
+            pedido_externo_id: g.pedido_id,
+            canal: g.canal,
+            mensagem: g.motivo,
+          })
+        }
         if (r.importados.length) setImportados((a) => [...a, ...r.importados])
         if (r.ignorados.length) {
           for (const g of r.ignorados) ignoradosRodada.push(g.pedido_id)
