@@ -64,6 +64,8 @@ import { separacoesDasVendas, Separacao } from '@/services/separacaoEnvio'
 import SelectCliente from '@/components/SelectCliente'
 import { ModalFinalizarVenda } from './ModalFinalizarVenda'
 import { ModalCancelarVenda } from './ModalCancelarVenda'
+import { DialogPendenciasPedido } from '@/components/PendenciasIntegracao'
+import { PendenciaIntegracao, pendenciasAbertasDasVendas } from '@/services/integracaoPendencias'
 
 export const VendasListaPage: React.FC = () => {
   const navigate = useNavigate()
@@ -81,6 +83,8 @@ export const VendasListaPage: React.FC = () => {
   }
 
   const [vendas, setVendas] = useState<Venda[]>([])
+  const [pendPorVenda, setPendPorVenda] = useState<Record<string, PendenciaIntegracao[]>>({})
+  const [pendAberta, setPendAberta] = useState<Venda | null>(null)
   const [notasPorVenda, setNotasPorVenda] = useState<
     Record<string, { numero: number; serie: string; status: string }>
   >({})
@@ -164,6 +168,20 @@ export const VendasListaPage: React.FC = () => {
       numerosNotasDasVendas(res.items.map((v) => v.id))
         .then(setNotasPorVenda)
         .catch(() => setNotasPorVenda({}))
+      pendenciasAbertasDasVendas(res.items.map((v) => v.id)).then((pp) => {
+        // NF-e autorizada depois (por outra tela): faturamento/NF-e deixam de ser pendência.
+        for (const v of res.items) {
+          if (v.documento_fiscal_status !== 'Autorizada' || !pp[v.id]) continue
+          const velhas = pp[v.id].filter((x) => x.etapa === 'faturamento' || x.etapa === 'nfe')
+          if (!velhas.length) continue
+          pp[v.id] = pp[v.id].filter((x) => x.etapa !== 'faturamento' && x.etapa !== 'nfe')
+          void resolverPendencias({ empresa_id: empresaAtiva.id, venda_id: v.id }, [
+            'faturamento',
+            'nfe',
+          ])
+        }
+        if (minhaBusca === ultimaBusca.current) setPendPorVenda(pp)
+      })
       separacoesDasVendas(res.items.map((v) => v.id))
         .then((s) => {
           if (minhaBusca === ultimaBusca.current) setSeparacoes(s)
@@ -886,6 +904,23 @@ export const VendasListaPage: React.FC = () => {
                         >
                           {v.documento_fiscal_status || 'Não emitido'}
                         </Badge>
+                        {((pendPorVenda[v.id] || []).length > 0 ||
+                          v.documento_fiscal_status === 'Rejeitada' ||
+                          v.documento_fiscal_status === 'Denegada') && (
+                          <button
+                            type="button"
+                            className="mt-1 block mx-auto text-[10px] font-semibold text-red-600 underline hover:text-red-800"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setPendAberta(v)
+                            }}
+                          >
+                            Ver pendência
+                            {(pendPorVenda[v.id] || []).length > 1
+                              ? ` (${(pendPorVenda[v.id] || []).length})`
+                              : ''}
+                          </button>
+                        )}
                       </td>
 
                       {/* Ações */}
@@ -1050,6 +1085,22 @@ export const VendasListaPage: React.FC = () => {
       )}
 
       {/* Modal de Cancelar Venda */}
+      {pendAberta && (
+        <DialogPendenciasPedido
+          aberto={!!pendAberta}
+          onOpenChange={(a) => !a && setPendAberta(null)}
+          vendaId={pendAberta.id}
+          vendaNumero={pendAberta.numero}
+          statusFiscal={pendAberta.documento_fiscal_status}
+          pendencias={pendPorVenda[pendAberta.id] || []}
+          onResolvida={(id) =>
+            setPendPorVenda((m) => ({
+              ...m,
+              [pendAberta.id]: (m[pendAberta.id] || []).filter((x) => x.id !== id),
+            }))
+          }
+        />
+      )}
       {vendaParaCancelar && (
         <ModalCancelarVenda
           aberto={modalCancelarAberto}
