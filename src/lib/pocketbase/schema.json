@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T23:24:24.600Z",
+  "generatedAt": "2026-12-04T17:17:31.189Z",
   "collections": [
     {
       "name": "users",
@@ -13975,6 +13975,116 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_vsep_venda ON vendas_separacao (venda_id)",
         "CREATE INDEX idx_vsep_empresa_status ON vendas_separacao (empresa_id, status)"
+      ]
+    },
+    {
+      "name": "integracao_pendencias",
+      "type": "base",
+      "apiRules": {
+        "list": "assinante_id = @request.auth.assinante_id",
+        "view": "assinante_id = @request.auth.assinante_id",
+        "create": "assinante_id = @request.auth.assinante_id",
+        "update": "assinante_id = @request.auth.assinante_id && assinante_id:isset = false",
+        "delete": "assinante_id = @request.auth.assinante_id"
+      },
+      "fields": [
+        {
+          "name": "assinante_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "empresa_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "origem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "etapa",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "venda_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "venda_numero",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pedido_externo_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "canal",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "mensagem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ocorrencias",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultima_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "resolvida",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "resolvida_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_pendencias_empresa_resolvida ON integracao_pendencias (empresa_id, resolvida)",
+        "CREATE INDEX idx_pendencias_venda_id ON integracao_pendencias (venda_id)",
+        "CREATE INDEX idx_pendencias_pedido_externo ON integracao_pendencias (pedido_externo_id)"
       ]
     }
   ]

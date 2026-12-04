@@ -65,7 +65,11 @@ import SelectCliente from '@/components/SelectCliente'
 import { ModalFinalizarVenda } from './ModalFinalizarVenda'
 import { ModalCancelarVenda } from './ModalCancelarVenda'
 import { DialogPendenciasPedido } from '@/components/PendenciasIntegracao'
-import { PendenciaIntegracao, pendenciasAbertasDasVendas } from '@/services/integracaoPendencias'
+import {
+  PendenciaIntegracao,
+  pendenciasAbertasDasVendas,
+  resolverPendencias,
+} from '@/services/integracaoPendencias'
 
 export const VendasListaPage: React.FC = () => {
   const navigate = useNavigate()
