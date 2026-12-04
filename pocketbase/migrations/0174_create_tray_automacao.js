@@ -1,3 +1,4 @@
+// [recarga 2026-12-04 — rodada de conferência tray_automacao + migration 0174]
 /**
  * Migration 0174: rotina automática da Tray
  *

@@ -1,4 +1,5 @@
 /// <reference path="../types.d.ts" />
+// [recarga 2026-12-04 — rodada de conferência tray_automacao + migration 0174]
 /**
  * tray_automacao.js — Rotina automática da Tray (importar, faturar e enviar notas).
  *

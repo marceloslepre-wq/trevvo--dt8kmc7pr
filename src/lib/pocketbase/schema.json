@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T17:17:31.189Z",
+  "generatedAt": "2026-12-04T17:30:42.608Z",
   "collections": [
     {
       "name": "users",
@@ -14085,6 +14085,160 @@
         "CREATE INDEX idx_pendencias_empresa_resolvida ON integracao_pendencias (empresa_id, resolvida)",
         "CREATE INDEX idx_pendencias_venda_id ON integracao_pendencias (venda_id)",
         "CREATE INDEX idx_pendencias_pedido_externo ON integracao_pendencias (pedido_externo_id)"
+      ]
+    },
+    {
+      "name": "tray_automacao",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "view": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "assinante_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "empresa_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "horarios",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "url_base",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "executor_auth_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "executor_nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "dias_importacao",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "executar_agora",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_tray_automacao_empresa ON tray_automacao (empresa_id)"]
+    },
+    {
+      "name": "tray_automacao_execucoes",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "view": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "assinante_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "empresa_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "slot",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "iniciado_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "terminado_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "resumo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_tray_autom_exec_slot ON tray_automacao_execucoes (empresa_id, slot)"
       ]
     }
   ]
