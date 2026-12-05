@@ -138,6 +138,8 @@ export interface AnuncioPrecoML {
   tarifa_fixa: number | null
   frete_gratis: boolean
   custo_envio: number | null
+  /** Envio que o ML cobra do vendedor e que entrou no valor recebido (0 quando não desconta). */
+  envio_descontado?: number
   valor_recebido: number | null
   /** Anúncio vinculado ao produto no Trevvo (aparece mesmo sem SKU). */
   vinculado?: boolean
