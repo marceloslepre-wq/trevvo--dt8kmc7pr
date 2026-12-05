@@ -23,6 +23,8 @@ import {
 
 interface Props {
   empresaId: string
+  /** 'mercadolivre' (padrão) ou 'shopee'. */
+  marketplace?: 'mercadolivre' | 'shopee'
 }
 
 const SITUACOES = ['Todas', 'Política', 'Pausado sem motivo', 'Estoque divergente'] as const
@@ -45,7 +47,7 @@ function corSituacao(s: string): 'destructive' | 'default' | 'secondary' {
  * usuário pede) e mostra só os anúncios com problema, dos mais vendidos para os menos.
  * Somente leitura: nada é alterado no Mercado Livre.
  */
-export const SaudeAnuncios: React.FC<Props> = ({ empresaId }) => {
+export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'mercadolivre' }) => {
   const [linhas, setLinhas] = useState<AnuncioComProblema[]>([])
   const [execucao, setExecucao] = useState<ExecucaoSaude | null>(null)
   const [carregando, setCarregando] = useState(true)
@@ -67,8 +69,8 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId }) => {
     setCarregando(true)
     try {
       const [l, e] = await Promise.all([
-        listarAnunciosComProblema(empresaId),
-        ultimaExecucaoSaude(empresaId),
+        listarAnunciosComProblema(empresaId, marketplace),
+        ultimaExecucaoSaude(empresaId, marketplace),
       ])
       setLinhas(l)
       setExecucao(e)
@@ -77,7 +79,7 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId }) => {
     } finally {
       setCarregando(false)
     }
-  }, [empresaId])
+  }, [empresaId, marketplace])
 
   useEffect(() => {
     carregar()
@@ -94,7 +96,7 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId }) => {
   const verificarAgora = async () => {
     setPedindo(true)
     try {
-      const r = await pedirVerificacaoSaude(empresaId)
+      const r = await pedirVerificacaoSaude(empresaId, marketplace)
       toast({ title: r.mensagem })
       await carregar()
     } catch (err) {
@@ -125,14 +127,24 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId }) => {
           <HeartPulse className="h-5 w-5" />
           Saúde dos anúncios
         </CardTitle>
-        <CardDescription>
-          Todo dia às 6h o Trevvo confere os anúncios e lista os que estão fora do ar por regra do
-          Mercado Livre, os pausados sem motivo que têm saldo no Trevvo nesta empresa (sem saldo no
-          Trevvo, com produto suspenso ou com a Tray sem estoque, a pausa é normal e não entra na
-          lista) e os sem estoque no ML que têm saldo no Trevvo. Anúncios de produtos suspensos no
-          Trevvo não entram. O produto do anúncio vem primeiro do vínculo e só depois do SKU. Os
-          mais vendidos aparecem primeiro. Nada é alterado no Mercado Livre nem na Tray.
-        </CardDescription>
+        {marketplace === 'shopee' ? (
+          <CardDescription>
+            Todo dia às 6h o Trevvo confere os anúncios da Shopee e lista os banidos ou em revisão,
+            os deslistados e os sem estoque na Shopee que têm saldo no Trevvo nesta empresa.
+            Anúncios de produtos suspensos no Trevvo não entram. Na mesma conferência, o Trevvo cria
+            o vínculo do anúncio com o produto quando o SKU da Shopee é o código do produto
+            (vínculos já existentes não mudam). Nada é alterado na Shopee nem na Tray.
+          </CardDescription>
+        ) : (
+          <CardDescription>
+            Todo dia às 6h o Trevvo confere os anúncios e lista os que estão fora do ar por regra do
+            Mercado Livre, os pausados sem motivo que têm saldo no Trevvo nesta empresa (sem saldo
+            no Trevvo, com produto suspenso ou com a Tray sem estoque, a pausa é normal e não entra
+            na lista) e os sem estoque no ML que têm saldo no Trevvo. Anúncios de produtos suspensos
+            no Trevvo não entram. O produto do anúncio vem primeiro do vínculo e só depois do SKU.
+            Os mais vendidos aparecem primeiro. Nada é alterado no Mercado Livre nem na Tray.
+          </CardDescription>
+        )}
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -193,7 +205,9 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId }) => {
                   <TableHead>Situação</TableHead>
                   <TableHead>Motivo e o que fazer</TableHead>
                   <TableHead className="text-right">Vendidos</TableHead>
-                  <TableHead className="text-right">Estoque ML</TableHead>
+                  <TableHead className="text-right">
+                    Estoque {marketplace === 'shopee' ? 'Shopee' : 'ML'}
+                  </TableHead>
                   <TableHead className="text-right">Estoque Trevvo</TableHead>
                 </TableRow>
               </TableHeader>
@@ -214,7 +228,8 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId }) => {
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 text-xs text-primary underline"
                         >
-                          Abrir no ML <ExternalLink className="h-3 w-3" />
+                          Abrir no {marketplace === 'shopee' ? 'Shopee' : 'ML'}{' '}
+                          <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
                     </TableCell>
