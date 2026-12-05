@@ -1,5 +1,5 @@
 /// <reference path="../types.d.ts" />
-// [recarga] 05/12/2026: hook novo (conexão Amazon SP-API).
+// [recarga 2026-12-05 v0.0.779] rodada de conferência: regravado byte-a-byte para o deploy recarregar o hook (conexão Amazon SP-API).
 
 /**
  * amazon_conexao.js — Conexão da conta de vendedor da Amazon por empresa (SP-API, Login with

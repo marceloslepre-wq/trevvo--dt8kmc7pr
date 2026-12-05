@@ -1,4 +1,5 @@
 /// <reference path="../types.d.ts" />
+// [recarga 2026-12-05] regravado na rodada de conferência v0.0.779 para o empacotamento pegar o arquivo.
 
 /**
  * Amazon (SP-API) — conexão da conta de vendedor por empresa (Login with Amazon), no mesmo
