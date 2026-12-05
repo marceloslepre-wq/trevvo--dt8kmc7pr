@@ -26,7 +26,7 @@ Registro das rodadas de manutenção do projeto. Para regras do projeto, ver mem
 - QA completo executado (setup, lint, typecheck, build) — limpo, sem alteração de lógica; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
 - **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).** Publicação nesta rodada = build do frontend servindo no preview (run_qa).
 - Push ao GitHub pode falhar com "Request timeout - pods-manager not responding" (padrão v0.0.753+) — conferir se a versão desta rodada chegou ao remoto; não é bloqueio.
-- Rodada executada com sucesso (QA limpo, migration 0177 aplicada e comprovada no schema vivo, deploy com rota confirmada, commit criado — versão real do ciclo anotada abaixo).
+- Rodada executada com sucesso (QA limpo, migration 0177 aplicada e comprovada no schema vivo, deploy com rota confirmada, commit criado — **versão real do ciclo: v0.0.784**).
 
 ## 2026-12-05 — Rodada: conferência de amazon_anuncios.js + anuncios_saude.js + SaudeAnuncios.tsx + AmazonPage.tsx + deploy do backend com recarga dos hooks + commit + publicação
 
