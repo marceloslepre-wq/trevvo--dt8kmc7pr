@@ -235,7 +235,8 @@ export const MargemPorCanal: React.FC<MargemPorCanalProps> = ({
   const detalheML = (a: AnuncioPrecoML) => {
     const partes = [`preço ${brl(a.preco)}`]
     if (a.tarifa_venda !== null) partes.push(`tarifa ${brl(a.tarifa_venda)}`)
-    if (a.custo_envio !== null) partes.push(`envio ${brl(a.custo_envio)}`)
+    const envio = a.envio_descontado ?? a.custo_envio
+    if (envio !== null && envio !== undefined && envio > 0) partes.push(`envio ${brl(envio)}`)
     return partes.join(' − ') + (a.valor_recebido !== null ? ` = ${brl(a.valor_recebido)}` : '')
   }
 

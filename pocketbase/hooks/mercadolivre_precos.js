@@ -567,16 +567,16 @@ routerAdd(
             }
           } catch (_) {}
 
+          // Mercado Envios (me2): o Mercado Livre cobra do vendedor o custo de envio informado
+          // em shipping_options/free mesmo quando o anúncio diz "Envio por conta do comprador"
+          // (abaixo de R$ 79 o vendedor paga uma parte; na tela do ML aparece "A pagar").
+          // Fora do me2 (me1/personalizado) o envio não passa pelo ML e não é descontado.
+          const envioDescontado =
+            custoEnvio !== null && (freteGratis || String(shipping.mode || '') === 'me2')
+              ? custoEnvio
+              : 0
           const recebido =
-            tarifa === null
-              ? null
-              : Number(
-                  // Só desconta o envio quando o anúncio tem frete grátis (o vendedor paga).
-                  // Sem frete grátis quem paga é o comprador (ex.: abaixo de R$ 79).
-                  (preco - tarifa - (freteGratis && custoEnvio !== null ? custoEnvio : 0)).toFixed(
-                    2,
-                  ),
-                )
+            tarifa === null ? null : Number((preco - tarifa - envioDescontado).toFixed(2))
 
           anuncios.push({
             anuncio_id: itemId,
@@ -594,6 +594,7 @@ routerAdd(
             tarifa_fixa: tarifaFixa,
             frete_gratis: freteGratis,
             custo_envio: custoEnvio,
+            envio_descontado: envioDescontado,
             valor_recebido: recebido,
             vinculado: !!vinculados[itemId],
             diagnostico: diagnostico,
