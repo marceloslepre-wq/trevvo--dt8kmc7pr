@@ -27,7 +27,13 @@ interface Props {
   marketplace?: 'mercadolivre' | 'shopee' | 'amazon'
 }
 
-const SITUACOES = ['Todas', 'Política', 'Pausado sem motivo', 'Estoque divergente'] as const
+const SITUACOES = [
+  'Todas',
+  'Política',
+  'Estoque divergente',
+  'Pausado sem motivo',
+  'Cadastro recusado',
+] as const
 
 function formatarDataHora(iso: string): string {
   if (!iso) return '—'
@@ -39,6 +45,7 @@ function formatarDataHora(iso: string): string {
 function corSituacao(s: string): 'destructive' | 'default' | 'secondary' {
   if (s === 'Política') return 'destructive'
   if (s === 'Pausado sem motivo') return 'default'
+  if (s === 'Cadastro recusado') return 'secondary'
   return 'secondary'
 }
 
@@ -116,10 +123,19 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
     return c
   }, [linhas])
 
-  const visiveis = useMemo(
-    () => (filtro === 'Todas' ? linhas : linhas.filter((l) => l.situacao === filtro)),
-    [linhas, filtro],
-  )
+  const visiveis = useMemo(() => {
+    const lista = filtro === 'Todas' ? linhas : linhas.filter((l) => l.situacao === filtro)
+    if (marketplace !== 'amazon') return lista
+    // Amazon (sem vendidos por anúncio): primeiro o que trava venda, depois o maior saldo
+    // no Trevvo, que é o que mais custa venda perdida.
+    const peso = (s: string) => (s === 'Cadastro recusado' ? 1 : 0)
+    return lista
+      .slice()
+      .sort(
+        (a, b) =>
+          peso(a.situacao) - peso(b.situacao) || (b.estoque_trevvo || 0) - (a.estoque_trevvo || 0),
+      )
+  }, [linhas, filtro, marketplace])
 
   return (
     <Card ref={cartaoRef} id="saude-anuncios">
@@ -187,7 +203,7 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {SITUACOES.map((s) => (
+          {SITUACOES.filter((s) => s !== 'Cadastro recusado' || (contagem[s] || 0) > 0).map((s) => (
             <Button
               key={s}
               size="sm"

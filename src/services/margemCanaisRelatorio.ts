@@ -45,7 +45,16 @@ export interface CelulaMargem {
   unidades: number
   faturamento: number
   vendasEm: string
+  /** De onde veio o preço/recebido gravado: api_mercadolivre, api_amazon, relatorio, manual ('' = antigo). */
+  origem: string
+  /** Quando o preço/recebido foi gravado ('' = sem dados no canal). */
+  atualizadoEm: string
+  /** Dados gravados há mais de DIAS_DADOS_ANTIGOS dias. */
+  antigo: boolean
 }
+
+/** Preço/valor recebido gravado há mais que isto é marcado como antigo no relatório. */
+export const DIAS_DADOS_ANTIGOS = 7
 
 export interface LinhaMargem {
   produto: ProdutoMargem
@@ -110,6 +119,9 @@ type LinhaPrecoCanal = {
   valor_recebido?: number
   unidades_vendidas?: number
   vendas_atualizadas_em?: string
+  origem?: string
+  precos_atualizados_em?: string
+  updated?: string
   expand?: { produto_id?: RegistroProduto }
 }
 
@@ -133,6 +145,7 @@ export async function carregarBaseMargens(params: {
     expand: 'produto_id',
     fields:
       'produto_id,canal_id,preco,valor_recebido,unidades_vendidas,vendas_atualizadas_em,' +
+      'origem,precos_atualizados_em,updated,' +
       camposExpand,
     batch: 500,
     requestKey: null,
@@ -211,6 +224,7 @@ export async function carregarBaseMargens(params: {
   const gravados = new Map<string, LinhaPrecoCanal>()
   for (const l of precosCanal) gravados.set(l.produto_id + '|' + l.canal_id, l)
 
+  const limiteAntigo = Date.now() - DIAS_DADOS_ANTIGOS * 24 * 60 * 60 * 1000
   const linhas: LinhaMargem[] = []
   for (const produto of Array.from(produtos.values())) {
     const impostos = (produto.perfilId && impostosPerfil.get(produto.perfilId)) || IMPOSTOS_PADRAO
@@ -235,15 +249,21 @@ export async function carregarBaseMargens(params: {
       const faturamento = unidades * preco
       unidadesTotal += unidades
       faturamentoTotal += faturamento
+      const temDados = !!g && (precoGravado !== null || recebido !== null)
+      const atualizadoEm = temDados ? g?.precos_atualizados_em || g?.updated || '' : ''
+      const tempo = atualizadoEm ? new Date(atualizadoEm.replace(' ', 'T')).getTime() : NaN
       celulas[canalId] = {
         canalId,
-        temDados: !!g && (precoGravado !== null || recebido !== null),
+        temDados,
         precoProprio: precoGravado !== null,
         r,
         faixa: produto.custo > 0 && preco > 0 ? faixaMargem(r.margemSobreRecebido) : null,
         unidades,
         faturamento,
         vendasEm: g?.vendas_atualizadas_em || '',
+        origem: temDados ? g?.origem || '' : '',
+        atualizadoEm,
+        antigo: temDados && (!Number.isFinite(tempo) || tempo < limiteAntigo),
       }
     }
     linhas.push({
@@ -312,11 +332,7 @@ export function resumirPorCanal(
   })
 }
 
-const semAcento = (s: string) =>
-  (s || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
+const semAcento = (s: string) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 /** Palavra que identifica o canal no texto do pedido (ex.: "Mercado Livre" -> "mercado"). */
 const chaveCanal = (nome: string) =>

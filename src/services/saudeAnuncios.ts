@@ -5,7 +5,11 @@ import pb from '@/lib/pocketbase/client'
  * (hook pocketbase/hooks/anuncios_saude.js). Somente leitura; o backend grava.
  */
 
-export type SituacaoAnuncio = 'Política' | 'Pausado sem motivo' | 'Estoque divergente'
+export type SituacaoAnuncio =
+  | 'Política'
+  | 'Cadastro recusado'
+  | 'Pausado sem motivo'
+  | 'Estoque divergente'
 
 export interface AnuncioComProblema {
   id: string
