@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import type { AuthRecord } from 'pocketbase'
+import type { AuthRecord, RecordAuthResponse, RecordModel } from 'pocketbase'
 import pb from '@/lib/pocketbase/client'
 
 export interface UserProfile {
@@ -11,12 +11,27 @@ export interface UserProfile {
   tipo?: string
 }
 
+/**
+ * Segundo passo do login. 'codigo': a conta exige o código enviado por e-mail (MFA).
+ * 'trocar_senha': a senha venceu, é provisória ou não atende à regra nova.
+ */
+export type DesafioLogin =
+  | { tipo: 'codigo'; mfaId: string; otpId: string; email: string }
+  | { tipo: 'trocar_senha'; motivo: string; email: string }
+
+export function ehDesafioLogin(r: UserProfile | DesafioLogin): r is DesafioLogin {
+  return !!r && typeof (r as DesafioLogin).tipo === 'string' && !(r as UserProfile).id
+}
+
 interface AuthContextType {
   user: UserProfile | null
   token: string
   isLoading: boolean
   isAuthenticated: boolean
-  login: (email: string, password: string) => Promise<UserProfile>
+  login: (email: string, password: string) => Promise<UserProfile | DesafioLogin>
+  loginComCodigo: (otpId: string, codigo: string, mfaId: string) => Promise<UserProfile>
+  reenviarCodigo: (email: string) => Promise<string>
+  trocarSenha: (email: string, senhaAtual: string, novaSenha: string) => Promise<void>
   logout: () => void
   requestPasswordReset: (email: string) => Promise<boolean>
   confirmPasswordReset: (
@@ -81,8 +96,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [])
 
-  const login = async (email: string, password: string): Promise<UserProfile> => {
-    const authData = await pb.collection('users').authWithPassword(email.trim(), password)
+  const concluirLogin = async (authData: RecordAuthResponse<RecordModel>): Promise<UserProfile> => {
     const profile = mapRecordToUser(authData.record)!
     setUser(profile)
     setToken(authData.token)
@@ -103,6 +117,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     return profile
+  }
+
+  const login = async (email: string, password: string): Promise<UserProfile | DesafioLogin> => {
+    const emailLimpo = email.trim()
+    try {
+      const authData = await pb.collection('users').authWithPassword(emailLimpo, password)
+      return await concluirLogin(authData)
+    } catch (err: any) {
+      const resp = err?.response || {}
+      // MFA: a senha conferiu e a conta exige o código por e-mail.
+      if (resp.mfaId) {
+        const otp = await pb.collection('users').requestOTP(emailLimpo)
+        return { tipo: 'codigo', mfaId: resp.mfaId, otpId: otp.otpId, email: emailLimpo }
+      }
+      // Senha vencida, provisória ou fraca (pocketbase/hooks/auth_seguranca.js).
+      const msg: string = resp.message || err?.message || ''
+      const m = /^(SENHA_EXPIRADA|SENHA_FRACA|SENHA_PROVISORIA)\|(.*)$/.exec(msg)
+      if (m) {
+        return { tipo: 'trocar_senha', motivo: m[2], email: emailLimpo }
+      }
+      throw err
+    }
+  }
+
+  const loginComCodigo = async (
+    otpId: string,
+    codigo: string,
+    mfaId: string,
+  ): Promise<UserProfile> => {
+    const authData = await pb.collection('users').authWithOTP(otpId, codigo.trim(), { mfaId })
+    return await concluirLogin(authData)
+  }
+
+  const reenviarCodigo = async (email: string): Promise<string> => {
+    const otp = await pb.collection('users').requestOTP(email.trim())
+    return otp.otpId
+  }
+
+  const trocarSenha = async (email: string, senhaAtual: string, novaSenha: string) => {
+    await pb.send('/backend/v1/auth/trocar-senha', {
+      method: 'POST',
+      body: { email: email.trim(), senha_atual: senhaAtual, nova_senha: novaSenha },
+    })
   }
 
   const logout = () => {
@@ -157,6 +214,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isLoading,
       isAuthenticated,
       login,
+      loginComCodigo,
+      reenviarCodigo,
+      trocarSenha,
       logout,
       requestPasswordReset,
       confirmPasswordReset,
@@ -170,6 +230,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isLoading,
       isAuthenticated,
       login,
+      loginComCodigo,
+      reenviarCodigo,
+      trocarSenha,
       logout,
       requestPasswordReset,
       confirmPasswordReset,

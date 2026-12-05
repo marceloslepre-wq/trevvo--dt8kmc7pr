@@ -1,4 +1,3 @@
-import PocketBase, { BaseAuthStore } from 'pocketbase'
 import pb from '@/lib/pocketbase/client'
 import { registrarAuditoria } from '@/services/auditoria'
 import type { Produto } from '@/services/produtos'
@@ -133,50 +132,34 @@ export async function autorizarDescontoSupervisor(
     throw new Error('Informe a senha do supervisor.')
   }
 
-  // 1. Tenta autenticar via collection 'users'
+  // 1. Confere a senha do supervisor no servidor (pocketbase/hooks/auth_seguranca.js).
+  //    Não abre sessão: o login com MFA exigiria o código por e-mail, e autenticar no cliente
+  //    principal trocava o login do navegador.
   let authRecordId: string
   let authEmail: string
   let authName: string
-  // Cliente SEPARADO, com sessão só em memória: autenticar no cliente principal
-  // trocava o login do navegador (o caixa passava a operar logado como o supervisor).
-  const pbSup = new PocketBase(pb.baseURL, new BaseAuthStore())
-  pbSup.autoCancellation(false)
+  let usuarioSupervisor: {
+    id: string
+    nome: string
+    desconto_maximo_percentual: number
+    perfil: { nome?: string; administrador?: boolean } | null
+  } | null = null
   try {
-    const authData = await pbSup.collection('users').authWithPassword(email.trim(), senha)
-    authRecordId = authData.record.id
-    authEmail = authData.record.email
-    authName = (authData.record.name as string) || authEmail
-  } catch (err: unknown) {
+    const resp = await pb.send('/backend/v1/auth/validar-supervisor', {
+      method: 'POST',
+      body: { email: email.trim(), senha },
+    })
+    authRecordId = resp.auth_id
+    authEmail = resp.email
+    authName = resp.nome || authEmail
+    usuarioSupervisor = resp.usuario || null
+  } catch (err: any) {
     console.error('Falha de autenticação do supervisor:', err)
-    throw new Error('E-mail ou senha do supervisor incorretos.')
+    throw new Error(err?.response?.message || 'E-mail ou senha do supervisor incorretos.')
   }
 
-  // 2. Busca o registro na coleção usuarios vinculado a este authRecordId
-  let usuarioSupervisor: Usuario | null = null
-  try {
-    usuarioSupervisor = await pbSup
-      .collection('usuarios')
-      .getFirstListItem<Usuario>(`auth_user_id = '${authRecordId}' && ativo = true`, {
-        expand: 'perfil_id',
-      })
-  } catch {
-    // Busca por email se auth_user_id ainda não estiver sincronizado
-    try {
-      usuarioSupervisor = await pbSup
-        .collection('usuarios')
-        .getFirstListItem<Usuario>(`email = '${authEmail.trim()}' && ativo = true`, {
-          expand: 'perfil_id',
-        })
-    } catch {
-      // continua sem registro ERP
-    }
-  }
-
-  // 3. Checa permissões e limites do supervisor
-  const perfilSup = usuarioSupervisor?.expand?.perfil_id as
-    | { nome?: string; administrador?: boolean }
-    | undefined
-  pbSup.authStore.clear()
+  // 2. Checa permissões e limites do supervisor
+  const perfilSup = usuarioSupervisor?.perfil || undefined
   const perfilAdmin = perfilEhGerente(perfilSup)
   if (params.exigeGerente && !perfilAdmin) {
     throw new Error(

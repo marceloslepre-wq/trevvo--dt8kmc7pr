@@ -96,8 +96,12 @@ routerAdd(
       return e.json(400, { error: 'Nome, e-mail e perfil são campos obrigatórios.' })
     }
 
-    if (!password || password.length < 8) {
-      return e.json(400, { error: 'A senha provisória deve ter pelo menos 8 caracteres.' })
+    // Política de senhas (auth_seguranca.js): 12+ caracteres, letra, número e especial.
+    if (!password || !(password.length >= 12 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password))) {
+      return e.json(400, {
+        error:
+          'A senha provisória deve ter no mínimo 12 caracteres, com letra, número e caractere especial.',
+      })
     }
 
     const usersAuthCol = $app.findCollectionByNameOrId('_pb_users_auth_')
@@ -311,6 +315,8 @@ routerAdd(
     authRec.set('tipo', 'usuario')
     authRec.set('assinante_id', assinanteId)
     authRec.set('is_admin', isTargetAdmin)
+    // Senha definida pelo administrador: o usuário troca no primeiro login.
+    authRec.set('senha_provisoria', true)
     $app.save(authRec)
 
     // Criar usuarios record
