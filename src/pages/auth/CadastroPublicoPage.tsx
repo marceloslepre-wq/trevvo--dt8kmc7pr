@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { REGRA_SENHA, erroSenhaFraca } from '@/lib/senhaForte'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import {
   Check,
@@ -41,7 +42,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { useToast } from '@/hooks/use-toast'
-import { useAuth } from '@/contexts/AuthContext'
+import { useAuth, ehDesafioLogin } from '@/contexts/AuthContext'
 import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
 import {
   validarCNPJ,
@@ -332,10 +333,10 @@ export const CadastroPublicoPage: React.FC = () => {
       return
     }
 
-    if (!respSenha || respSenha.length < 8) {
+    if (erroSenhaFraca(respSenha)) {
       toast({
         title: 'Senha fraca',
-        description: 'A senha de acesso deve possuir pelo menos 8 caracteres.',
+        description: `${erroSenhaFraca(respSenha)} ${REGRA_SENHA}`,
         variant: 'destructive',
       })
       return
@@ -409,7 +410,15 @@ export const CadastroPublicoPage: React.FC = () => {
 
       // Autenticação direta no PocketBase com o e-mail e a senha criados
       try {
-        await login(respEmail.trim().toLowerCase(), respSenha)
+        const resultado = await login(respEmail.trim().toLowerCase(), respSenha)
+        if (ehDesafioLogin(resultado)) {
+          toast({
+            title: 'Cadastro concluído com sucesso!',
+            description: 'Sua conta foi criada. Entre com seu e-mail e senha na tela de login.',
+          })
+          navigate('/login', { replace: true })
+          return
+        }
       } catch (loginErr: any) {
         console.warn('Falha no auto-login após cadastro:', loginErr)
         toast({
@@ -772,7 +781,8 @@ export const CadastroPublicoPage: React.FC = () => {
                   <Label className="text-xs font-medium text-slate-300 flex items-center justify-between">
                     <span className="flex items-center gap-1">
                       <Lock size={13} className="text-slate-400" />
-                      Senha de Acesso (Mín. 8 caracteres) <span className="text-rose-400">*</span>
+                      Senha de Acesso (mín. 12, com letra, número e caractere especial){' '}
+                      <span className="text-rose-400">*</span>
                     </span>
                     {!senhaTamanhoOk && respSenha && (
                       <span className="text-[11px] text-rose-400 font-normal">

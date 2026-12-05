@@ -85,8 +85,12 @@ routerAdd(
     const usuario_id = data.usuario_id
     const nova_senha = (data.nova_senha || '').trim()
 
-    if (!usuario_id || !nova_senha || nova_senha.length < 8) {
-      return e.json(400, { error: 'Usuário e nova senha (mínimo 8 caracteres) são obrigatórios.' })
+    // Política de senhas (auth_seguranca.js): 12+ caracteres, letra, número e especial.
+    if (!usuario_id || !nova_senha || !(nova_senha.length >= 12 && /[A-Za-z]/.test(nova_senha) && /[0-9]/.test(nova_senha) && /[^A-Za-z0-9]/.test(nova_senha))) {
+      return e.json(400, {
+        error:
+          'Informe o usuário e uma senha provisória com no mínimo 12 caracteres, letra, número e caractere especial.',
+      })
     }
 
     // Obter assinante do chamador para validar mesmo tenant
@@ -146,6 +150,8 @@ routerAdd(
 
     try {
       authRec.setPassword(nova_senha)
+      // Senha definida pelo administrador: o usuário troca no próximo login.
+      authRec.set('senha_provisoria', true)
       $app.save(authRec)
     } catch (errSave) {
       return e.json(400, {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { REGRA_SENHA, erroSenhaFraca } from '@/lib/senhaForte'
 import { useNavigate } from 'react-router-dom'
 import {
   Users,
@@ -163,11 +164,11 @@ export const UsuariosLista: React.FC = () => {
 
   const handleSalvarNovaSenha = async () => {
     if (!usuarioParaSenha) return
-    if (!novaSenha || novaSenha.length < 8) {
+    if (erroSenhaFraca(novaSenha)) {
       toast({
         variant: 'destructive',
         title: 'Senha inválida',
-        description: 'A nova senha provisória deve possuir no mínimo 8 caracteres.',
+        description: erroSenhaFraca(novaSenha),
       })
       return
     }
@@ -673,13 +674,13 @@ export const UsuariosLista: React.FC = () => {
                 <Input
                   id="nova_senha"
                   type="password"
-                  placeholder="Mínimo de 8 caracteres"
+                  placeholder={REGRA_SENHA}
                   value={novaSenha}
                   onChange={(e) => setNovaSenha(e.target.value)}
                   className="text-xs h-9"
                 />
                 <p className="text-[11px] text-slate-400">
-                  O usuário poderá utilizar esta nova senha imediatamente na tela de login.
+                  No primeiro login com esta senha, o usuário terá de definir uma senha nova.
                 </p>
               </div>
             </div>
@@ -702,7 +703,7 @@ export const UsuariosLista: React.FC = () => {
                 type="button"
                 size="sm"
                 onClick={handleSalvarNovaSenha}
-                disabled={redefinindoSenha || !novaSenha || novaSenha.length < 8}
+                disabled={redefinindoSenha || !!erroSenhaFraca(novaSenha)}
                 className="text-xs bg-blue-600 hover:bg-blue-700 text-white"
               >
                 {redefinindoSenha ? 'Redefinindo...' : 'Salvar Nova Senha'}
