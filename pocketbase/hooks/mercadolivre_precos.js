@@ -16,6 +16,9 @@
  *   GET /backend/v1/mercadolivre/precos-produto?empresa_id=&produto_id=[&sku=][&anuncio=MLB...]   (autenticada)
  *   sku = SKU a procurar no lugar da Referência (ex.: código da Tray); anuncio = lê direto esse
  *   anúncio e o vincula ao produto.
+ *
+ * [recarga 2026-12-05 — rodada de conferência mercadolivre_precos] (comentário de recarga para o
+ * empacotamento do deploy; nenhuma lógica alterada nesta rodada)
  */
 routerAdd(
   'GET',
