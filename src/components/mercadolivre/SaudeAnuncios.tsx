@@ -23,8 +23,8 @@ import {
 
 interface Props {
   empresaId: string
-  /** 'mercadolivre' (padrão) ou 'shopee'. */
-  marketplace?: 'mercadolivre' | 'shopee'
+  /** 'mercadolivre' (padrão), 'shopee' ou 'amazon'. */
+  marketplace?: 'mercadolivre' | 'shopee' | 'amazon'
 }
 
 const SITUACOES = ['Todas', 'Política', 'Pausado sem motivo', 'Estoque divergente'] as const
@@ -48,6 +48,7 @@ function corSituacao(s: string): 'destructive' | 'default' | 'secondary' {
  * Somente leitura: nada é alterado no Mercado Livre.
  */
 export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'mercadolivre' }) => {
+  const nomeCanal = marketplace === 'amazon' ? 'Amazon' : marketplace === 'shopee' ? 'Shopee' : 'ML'
   const [linhas, setLinhas] = useState<AnuncioComProblema[]>([])
   const [execucao, setExecucao] = useState<ExecucaoSaude | null>(null)
   const [carregando, setCarregando] = useState(true)
@@ -127,7 +128,15 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
           <HeartPulse className="h-5 w-5" />
           Saúde dos anúncios
         </CardTitle>
-        {marketplace === 'shopee' ? (
+        {marketplace === 'amazon' ? (
+          <CardDescription>
+            Todo dia às 6h o Trevvo confere os anúncios da Amazon e lista os que têm problema
+            apontado pela Amazon, os sem estoque na Amazon e os fora de venda que têm saldo no
+            Trevvo nesta empresa. O produto de cada anúncio vem do vínculo pelo SKU da Amazon
+            (vínculos não são criados automáticos, porque os SKUs da Amazon não seguem o código do
+            Trevvo). Nada é alterado na Amazon nem na Tray.
+          </CardDescription>
+        ) : marketplace === 'shopee' ? (
           <CardDescription>
             Todo dia às 6h o Trevvo confere os anúncios da Shopee e lista os banidos ou em revisão,
             os deslistados e os sem estoque na Shopee que têm saldo no Trevvo nesta empresa.
@@ -204,10 +213,10 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
                   <TableHead>Anúncio</TableHead>
                   <TableHead>Situação</TableHead>
                   <TableHead>Motivo e o que fazer</TableHead>
-                  <TableHead className="text-right">Vendidos</TableHead>
-                  <TableHead className="text-right">
-                    Estoque {marketplace === 'shopee' ? 'Shopee' : 'ML'}
-                  </TableHead>
+                  {marketplace !== 'amazon' && (
+                    <TableHead className="text-right">Vendidos</TableHead>
+                  )}
+                  <TableHead className="text-right">Estoque {nomeCanal}</TableHead>
                   <TableHead className="text-right">Estoque Trevvo</TableHead>
                 </TableRow>
               </TableHeader>
@@ -218,7 +227,7 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
                       <div className="font-medium">{l.titulo}</div>
                       <div className="text-xs text-muted-foreground">
                         {l.anuncio_id}
-                        {l.sku ? ` · SKU ${l.sku}` : ''}
+                        {l.sku && l.sku !== l.anuncio_id ? ` · SKU ${l.sku}` : ''}
                         {l.produto_codigo ? ` · Trevvo ${l.produto_codigo}` : ''}
                       </div>
                       {l.link && (
@@ -228,7 +237,7 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 text-xs text-primary underline"
                         >
-                          Abrir no {marketplace === 'shopee' ? 'Shopee' : 'ML'}{' '}
+                          Abrir {marketplace === 'amazon' ? 'na' : 'no'} {nomeCanal}{' '}
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
@@ -243,7 +252,9 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
                       <div>{l.motivo}</div>
                       <div className="mt-1 text-muted-foreground">{l.acao_sugerida}</div>
                     </TableCell>
-                    <TableCell className="text-right">{l.vendidos || 0}</TableCell>
+                    {marketplace !== 'amazon' && (
+                      <TableCell className="text-right">{l.vendidos || 0}</TableCell>
+                    )}
                     <TableCell className="text-right">{l.estoque_canal || 0}</TableCell>
                     <TableCell className="text-right">{l.estoque_trevvo || 0}</TableCell>
                   </TableRow>
