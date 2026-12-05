@@ -146,7 +146,7 @@ routerAdd(
       const ctx = contextoDoUsuario(auth)
       const empresa = exigirEmpresa(ctx, String(q['empresa_id'] || '').trim())
       const marketplace = String(q['marketplace'] || 'mercadolivre').trim()
-      if (marketplace !== 'mercadolivre') {
+      if (marketplace !== 'mercadolivre' && marketplace !== 'shopee') {
         return c.json(400, { sucesso: false, mensagem: 'Canal ainda não suportado.' })
       }
 
@@ -837,7 +837,7 @@ cronAdd('anuncios_saude_monitor', '*/5 * * * *', () => {
     try {
       const travadas = $app.findRecordsByFilter(
         'anuncios_saude_execucoes',
-        "status = 'Executando'",
+        "marketplace = 'mercadolivre' && status = 'Executando'",
         '',
         50,
         0,
@@ -901,7 +901,8 @@ cronAdd('anuncios_saude_monitor', '*/5 * * * *', () => {
     try {
       pendentes = $app.findRecordsByFilter(
         'anuncios_saude_execucoes',
-        "status = 'Pendente'",
+        // A Shopee é processada em shopee_anuncios.js.
+        "marketplace = 'mercadolivre' && status = 'Pendente'",
         'created',
         1,
         0,
