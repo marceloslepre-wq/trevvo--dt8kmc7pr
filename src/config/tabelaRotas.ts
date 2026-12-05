@@ -1098,6 +1098,15 @@ export const ROTAS: ItemRota[] = [
     icone: ShoppingBag,
   },
   {
+    rota: '/configuracoes/amazon',
+    rotulo: 'Integração Amazon',
+    grupo: 'Configurações',
+    modulo: 'configuracoes',
+    acaoMinima: 'ver',
+    ordem: 22,
+    icone: ShoppingBag,
+  },
+  {
     rota: '/configuracoes/auditoria',
     rotulo: 'Log de Auditoria',
     grupo: 'Configurações',
