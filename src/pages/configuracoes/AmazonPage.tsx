@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { toast } from '@/hooks/use-toast'
 import SaudeAnuncios from '@/components/mercadolivre/SaudeAnuncios'
+import AtualizacaoPrecosCanal from '@/components/canais/AtualizacaoPrecosCanal'
 import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
 import {
   StatusAmazon,
@@ -331,6 +332,13 @@ export const AmazonPage: React.FC = () => {
           </Card>
 
           {situacao === 'Conectada' && <SaudeAnuncios empresaId={empresaId} marketplace="amazon" />}
+          {situacao === 'Conectada' && (
+            <AtualizacaoPrecosCanal
+              key={`auto-precos-amazon-${empresaId}`}
+              empresaId={empresaId}
+              marketplace="amazon"
+            />
+          )}
         </>
       )}
 

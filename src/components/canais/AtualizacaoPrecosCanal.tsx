@@ -15,7 +15,7 @@ import { toast } from '@/hooks/use-toast'
  * Só leitura no marketplace.
  */
 
-type Marketplace = 'mercadolivre'
+type Marketplace = 'mercadolivre' | 'amazon'
 
 interface Resumo {
   anuncios_lidos?: number
@@ -25,7 +25,23 @@ interface Resumo {
   sem_produto?: number
   skus_sem_produto?: { sku: string; anuncio: string }[]
   erros?: number
+  pedidos_lidos?: number
+  pedidos_usados?: number
+  skus_com_venda?: number
+  diferencas?: {
+    codigo: string
+    nome: string
+    anuncio: string
+    preco_antes: number
+    preco: number
+    recebido_antes: number
+    recebido: number
+    origem_antes: string
+  }[]
 }
+
+const brl = (v: number) =>
+  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0)
 
 interface Automacao {
   ativo: boolean
@@ -39,7 +55,7 @@ interface Automacao {
   progresso?: { fase: string; feitos: number; total: number } | null
 }
 
-const NOME: Record<Marketplace, string> = { mercadolivre: 'Mercado Livre' }
+const NOME: Record<Marketplace, string> = { mercadolivre: 'Mercado Livre', amazon: 'Amazon' }
 
 const msgErro = (err: unknown) => {
   const e = err as { response?: { mensagem?: string; message?: string }; message?: string }
@@ -173,15 +189,31 @@ export const AtualizacaoPrecosCanal: React.FC<{
           )}
         </CardTitle>
         <CardDescription>
-          Todo dia a partir das 6h o Trevvo lê no {nome} o preço de venda atual, a tarifa e o frete
-          cobrado de cada anúncio ativo ou pausado e grava o preço e o valor recebido no canal{' '}
-          {nome}, usados em{' '}
-          <Link to="/relatorios/margem-canais" className="text-blue-600 hover:underline">
-            Margem por Canal
-          </Link>
-          . O produto é achado pelo vínculo do anúncio ou pelo SKU igual à Referência. Quando um
-          produto tem mais de um anúncio, vale o ativo de menor valor recebido. Nada é alterado no{' '}
-          {nome}.
+          {marketplace === 'amazon' ? (
+            <>
+              Todo dia a partir das 6h o Trevvo lê as vendas da Amazon dos últimos 30 dias (API de
+              Finanças) e grava no canal Amazon o preço vendido e o valor recebido por unidade
+              (mediana dos pedidos, com tarifas, envio e promoções), usados em{' '}
+              <Link to="/relatorios/margem-canais" className="text-blue-600 hover:underline">
+                Margem por Canal
+              </Link>
+              . É a mesma conta da importação do relatório de transações. Só entram os SKUs com
+              vínculo ao produto; SKU sem venda no período fica como está. Nada é alterado na
+              Amazon.
+            </>
+          ) : (
+            <>
+              Todo dia a partir das 6h o Trevvo lê no {nome} o preço de venda atual, a tarifa e o
+              frete cobrado de cada anúncio ativo ou pausado e grava o preço e o valor recebido no
+              canal {nome}, usados em{' '}
+              <Link to="/relatorios/margem-canais" className="text-blue-600 hover:underline">
+                Margem por Canal
+              </Link>
+              . O produto é achado pelo vínculo do anúncio ou pelo SKU igual à Referência. Quando um
+              produto tem mais de um anúncio, vale o ativo de menor valor recebido. Nada é alterado
+              no {nome}.
+            </>
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -230,16 +262,19 @@ export const AtualizacaoPrecosCanal: React.FC<{
         {auto?.status === 'Concluída' && resumo && (
           <div className="space-y-1 text-slate-700">
             <p>
-              Última atualização: {dataHora(auto.terminado_em)}. {resumo.anuncios_lidos || 0}{' '}
-              anúncios lidos, {resumo.produtos_gravados || 0} produtos gravados (
-              {resumo.alterados || 0} com valor diferente do anterior, {resumo.novos || 0} novos no
-              canal).
+              Última atualização: {dataHora(auto.terminado_em)}.{' '}
+              {marketplace === 'amazon'
+                ? `${resumo.pedidos_lidos || 0} pedidos lidos (${resumo.pedidos_usados || 0} usados no cálculo), ${resumo.skus_com_venda || 0} SKUs com venda,`
+                : `${resumo.anuncios_lidos || 0} anúncios lidos,`}{' '}
+              {resumo.produtos_gravados || 0} produtos gravados ({resumo.alterados || 0} com valor
+              diferente do anterior, {resumo.novos || 0} novos no canal).
               {resumo.erros ? ` ${resumo.erros} leituras com falha.` : ''}
             </p>
             {(resumo.sem_produto || 0) > 0 && (
               <p className="text-amber-700">
-                {resumo.sem_produto} anúncios/variações sem produto no Trevvo (SKU sem Referência
-                igual e sem vínculo).{' '}
+                {marketplace === 'amazon'
+                  ? `${resumo.sem_produto} SKUs com venda sem vínculo a produto do Trevvo.`
+                  : `${resumo.sem_produto} anúncios/variações sem produto no Trevvo (SKU sem Referência igual e sem vínculo).`}{' '}
                 <button type="button" className="underline" onClick={() => setVerSkus((v) => !v)}>
                   {verSkus ? 'Esconder' : 'Ver SKUs'}
                 </button>
@@ -253,6 +288,38 @@ export const AtualizacaoPrecosCanal: React.FC<{
                   </div>
                 ))}
               </div>
+            )}
+            {(resumo.diferencas || []).length > 0 && (
+              <details className="text-xs">
+                <summary className="cursor-pointer text-slate-600">
+                  Maiores mudanças no valor recebido ({(resumo.diferencas || []).length})
+                </summary>
+                <table className="mt-1 w-full">
+                  <thead>
+                    <tr className="text-left text-slate-500">
+                      <th className="p-1">Produto</th>
+                      <th className="p-1 text-right">Preço antes → agora</th>
+                      <th className="p-1 text-right">Recebido antes → agora</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(resumo.diferencas || []).map((d, i) => (
+                      <tr key={i} className="border-t">
+                        <td className="p-1">
+                          {d.codigo} {d.nome}
+                          <span className="text-slate-400"> {d.anuncio}</span>
+                        </td>
+                        <td className="p-1 text-right whitespace-nowrap">
+                          {brl(d.preco_antes)} → {brl(d.preco)}
+                        </td>
+                        <td className="p-1 text-right whitespace-nowrap">
+                          {brl(d.recebido_antes)} → {brl(d.recebido)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
             )}
           </div>
         )}
