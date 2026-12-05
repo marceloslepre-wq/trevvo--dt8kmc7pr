@@ -1,6 +1,6 @@
 /// <reference path="../types.d.ts" />
 
-// [recarga 2026-12-05 — aceita marketplace amazon (amazon_anuncios.js)] [recarga v0.0.778 — rodada de conferência shopee_anuncios + anuncios_saude]
+// [recarga 2026-12-05 v0.0.780 — rodada de conferência amazon_anuncios + anuncios_saude — aceita marketplace amazon (amazon_anuncios.js)] [recarga v0.0.778 — rodada de conferência shopee_anuncios + anuncios_saude]
 /**
  * anuncios_saude.js — Saúde dos anúncios (monitor diário dos marketplaces)
  *
