@@ -1,6 +1,6 @@
 /// <reference path="../types.d.ts" />
 
-// [recarga 2026-12-05 v0.0.780 — rodada de conferência amazon_anuncios + anuncios_saude] hook novo: Saúde dos anúncios da Amazon (SP-API, somente leitura).
+// [recarga 2026-12-05 v0.0.782 — rodada de conferência amazon_anuncios + precos_canal_auto] hook: Saúde dos anúncios da Amazon (SP-API, somente leitura).
 /**
  * amazon_anuncios.js — Saúde dos anúncios da Amazon.
  *

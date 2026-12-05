@@ -1,4 +1,5 @@
 /// <reference path="../types.d.ts" />
+// [recarga 2026-12-05 — rodada de conferência 13 arquivos + migration 0177]
 /**
  * Migration 0177: atualização automática de preço e valor recebido por canal (marketplaces)
  *

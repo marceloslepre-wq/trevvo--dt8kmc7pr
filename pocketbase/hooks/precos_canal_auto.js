@@ -34,7 +34,7 @@
  *
  * ATENÇÃO JSVM (Goja): nenhuma função no topo do arquivo; helpers DENTRO dos callbacks; sem
  * spread de objetos; sem parâmetros de caminho na rota. Tokens nunca vão para o log.
- * [recarga 2026-12-05 — novo hook precos_canal_auto]
+ * [recarga 2026-12-05 — rodada de conferência precos_canal_auto + amazon_anuncios]
  */
 
 routerAdd(

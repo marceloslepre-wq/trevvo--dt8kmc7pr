@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T22:02:47.439Z",
+  "generatedAt": "2026-12-05T22:46:16.463Z",
   "collections": [
     {
       "name": "users",
@@ -12850,6 +12850,18 @@
           "type": "date",
           "required": false,
           "system": false
+        },
+        {
+          "name": "origem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "precos_atualizados_em",
+          "type": "date",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -14431,6 +14443,108 @@
         }
       ],
       "indexes": ["CREATE INDEX idx_amazon_estados_estado ON amazon_oauth_estados (estado)"]
+    },
+    {
+      "name": "precos_canal_automacao",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "view": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "assinante_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "empresa_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "marketplace",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "executar_agora",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultimo_dia",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "iniciado_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "terminado_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "mensagem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "resumo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "estado",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_precos_canal_autom ON precos_canal_automacao (empresa_id, marketplace)"
+      ]
     }
   ]
 }
