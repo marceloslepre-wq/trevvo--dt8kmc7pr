@@ -25,6 +25,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { toast } from '@/hooks/use-toast'
+import SaudeAnuncios from '@/components/mercadolivre/SaudeAnuncios'
 import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
 import {
   StatusShopee,
@@ -332,6 +333,8 @@ export const ShopeePage: React.FC = () => {
               </div>
             </CardContent>
           </Card>
+
+          {situacao === 'Conectada' && <SaudeAnuncios empresaId={empresaId} marketplace="shopee" />}
         </>
       )}
 
