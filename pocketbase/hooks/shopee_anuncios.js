@@ -1,6 +1,6 @@
 /// <reference path="../types.d.ts" />
 
-// [recarga] 05/12/2026: hook novo (Saúde dos anúncios da Shopee).
+// [recarga v0.0.778 — rodada de conferência shopee_anuncios + anuncios_saude] 05/12/2026: hook novo (Saúde dos anúncios da Shopee).
 /**
  * shopee_anuncios.js — Saúde dos anúncios da Shopee e vínculos automáticos pelo SKU.
  *

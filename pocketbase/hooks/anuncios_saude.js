@@ -1,5 +1,6 @@
 /// <reference path="../types.d.ts" />
 
+// [recarga v0.0.778 — rodada de conferência shopee_anuncios + anuncios_saude]
 /**
  * anuncios_saude.js — Saúde dos anúncios (monitor diário dos marketplaces)
  *
