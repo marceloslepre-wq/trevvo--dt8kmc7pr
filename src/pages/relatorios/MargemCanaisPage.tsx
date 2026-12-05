@@ -12,6 +12,7 @@ import { CLASSE_FAIXA, FaixaMargem, ROTULO_FAIXA } from '@/services/canaisMargem
 import {
   BaseMargens,
   CelulaMargem,
+  DIAS_DADOS_ANTIGOS,
   LinhaMargem,
   VendasPeriodo,
   aplicarVendasPeriodo,
@@ -25,6 +26,22 @@ const brl = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0)
 const pct = (v: number) => `${(v || 0).toFixed(1).replace('.', ',')}%`
 const dataBr = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
+
+const ROTULO_ORIGEM: Record<string, { curto: string; longo: string }> = {
+  api_mercadolivre: { curto: 'API', longo: 'lido do Mercado Livre pela integração' },
+  api_amazon: { curto: 'API', longo: 'lido da Amazon pela integração' },
+  relatorio: { curto: 'rel.', longo: 'importado de relatório do marketplace' },
+  manual: { curto: 'dig.', longo: 'digitado na aba Preços do produto' },
+}
+
+const textoOrigem = (cel: CelulaMargem) => {
+  const o = ROTULO_ORIGEM[cel.origem]
+  const quando = cel.atualizadoEm ? ` em ${dataBr(cel.atualizadoEm)}` : ''
+  const base = o ? `Preço e valor recebido ${o.longo}${quando}` : `Gravado${quando}`
+  return cel.antigo
+    ? `${base}. Mais de ${DIAS_DADOS_ANTIGOS} dias: confira antes de usar na precificação.`
+    : base
+}
 
 type FiltroFaixa = 'todas' | FaixaMargem | 'sem_custo'
 type Ordem = 'vendidos' | 'menor_margem' | 'faturamento' | 'codigo'
@@ -580,6 +597,16 @@ export const MargemCanaisPage: React.FC = () => {
                           )}
                         </div>
                         <div className="mt-0.5 flex items-center justify-end gap-1">
+                          {cel.temDados && (
+                            <span
+                              className={`text-[10px] ${cel.antigo ? 'text-amber-700 font-semibold' : 'text-slate-400'}`}
+                              title={textoOrigem(cel)}
+                            >
+                              {cel.antigo && <AlertTriangle className="inline h-3 w-3 mr-0.5" />}
+                              {ROTULO_ORIGEM[cel.origem]?.curto || ''}
+                              {cel.atualizadoEm ? ' ' + dataBr(cel.atualizadoEm).slice(0, 5) : ''}
+                            </span>
+                          )}
                           {cel.unidades > 0 && (
                             <span
                               className="text-[10px] text-slate-500"

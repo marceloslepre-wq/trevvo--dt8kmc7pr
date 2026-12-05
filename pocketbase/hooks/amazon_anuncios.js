@@ -9,6 +9,8 @@
  *  - Problema no anúncio: a Amazon aponta um problema de gravidade ERROR (anúncio suprimido ou
  *    impedido de vender), com o texto que a própria Amazon devolve;
  *  - Estoque divergente: sem estoque na Amazon, mas o produto vinculado tem saldo na empresa;
+ *  - Cadastro recusado: a Amazon apontou erro, mas o anúncio continua à venda (em geral a
+ *    última atualização de cadastro enviada pela Tray foi recusada: imagem, variação, marca).
  *  - Pausado sem motivo: anúncio fora de venda (não "BUYABLE") sem problema apontado, com saldo
  *    no Trevvo.
  *
@@ -255,7 +257,18 @@ cronAdd('amazon_saude_monitor', '*/5 * * * *', () => {
       let situacao = ''
       let motivo = ''
       let acao = ''
-      if (errosAnuncio.length > 0) {
+      if (errosAnuncio.length > 0 && aVenda) {
+        if (suspenso) continue // produto suspenso no Trevvo: não vendemos mais
+        situacao = 'Cadastro recusado'
+        motivo = (
+          'O anúncio continua à venda, mas a Amazon recusou a última atualização do cadastro: ' +
+          errosAnuncio.join(' | ')
+        ).slice(0, 500)
+        acao =
+          'Sem pressa: a venda não parou. No Seller Central, procure o SKU ' +
+          sku +
+          ' e corrija o dado apontado; se a atualização veio da Tray, corrija também na Tray.'
+      } else if (errosAnuncio.length > 0) {
         if (suspenso) continue // produto suspenso no Trevvo: não vendemos mais
         situacao = 'Política'
         motivo = ('Problema apontado pela Amazon: ' + errosAnuncio.join(' | ')).slice(0, 500)
@@ -317,7 +330,12 @@ cronAdd('amazon_saude_monitor', '*/5 * * * *', () => {
     for (let i = 0; i < existentes.length; i++) {
       porAnuncio[existentes[i].getString('anuncio_id')] = existentes[i]
     }
-    const resumoFinal = { Política: 0, 'Pausado sem motivo': 0, 'Estoque divergente': 0 }
+    const resumoFinal = {
+      Política: 0,
+      'Cadastro recusado': 0,
+      'Pausado sem motivo': 0,
+      'Estoque divergente': 0,
+    }
     const encontrados = {}
     for (let i = 0; i < problemas.length; i++) {
       const p = problemas[i]

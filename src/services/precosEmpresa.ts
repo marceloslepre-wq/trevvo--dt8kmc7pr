@@ -133,7 +133,12 @@ export interface PrecoCanal {
   /** Unidades vendidas no período do último relatório importado (migration 0146). */
   unidades_vendidas?: number | null
   vendas_atualizadas_em?: string | null
+  /** De onde veio o preço/recebido (migration 0177): api_mercadolivre, api_amazon, relatorio, manual. */
+  origem?: string | null
+  precos_atualizados_em?: string | null
 }
+
+export type OrigemPrecoCanal = 'api_mercadolivre' | 'api_amazon' | 'relatorio' | 'manual'
 
 export async function listarPrecosCanalDoProduto(produtoId: string): Promise<PrecoCanal[]> {
   return pb.collection('produtos_precos_canal').getFullList<PrecoCanal>({
@@ -151,6 +156,8 @@ export async function salvarPrecoCanal(
   assinanteId?: string | null,
   /** Unidades vendidas no período do relatório importado (omitido = não mexe). */
   unidadesVendidas?: number | null,
+  /** De onde veio o valor (aparece no relatório Margem por Canal). */
+  origem: OrigemPrecoCanal = 'manual',
 ): Promise<void> {
   let existente: PrecoCanal | null = null
   try {
@@ -170,6 +177,8 @@ export async function salvarPrecoCanal(
   const dados: Record<string, unknown> = {
     preco: vazio(preco) ? 0 : Number((preco as number).toFixed(2)),
     valor_recebido: vazio(valorRecebido) ? 0 : Number((valorRecebido as number).toFixed(2)),
+    origem,
+    precos_atualizados_em: new Date().toISOString().replace('T', ' '),
   }
   if (unidadesVendidas !== undefined && unidadesVendidas !== null) {
     dados.unidades_vendidas = Math.max(0, Math.round(Number(unidadesVendidas) || 0))

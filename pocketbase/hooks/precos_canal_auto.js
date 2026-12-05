@@ -1,0 +1,1087 @@
+/// <reference path="../types.d.ts" />
+
+/**
+ * precos_canal_auto.js — atualização automática do preço e do valor recebido por canal
+ * (Relatórios > Margem por Canal), lendo o marketplace no servidor. SOMENTE LEITURA no
+ * marketplace: só grava no Trevvo (produtos_precos_canal do canal do marketplace).
+ *
+ * Mercado Livre (esta versão):
+ *   1. lista os anúncios ativos e pausados da conta (items/search scan);
+ *   2. para cada anúncio/variação lê o preço de venda atual (sale_price, com promoção), a
+ *      tarifa de venda (listing_prices) e o envio cobrado do vendedor no Mercado Envios
+ *      (shipping_options/free), mesma conta do botão "Preencher preço e valor recebido";
+ *   3. acha o produto pelo vínculo (produtos_vinculos_anuncios) ou pelo SKU = Referência
+ *      (ou código numérico) do produto;
+ *   4. por produto vale o anúncio ativo de menor valor recebido (margem mais conservadora);
+ *   5. grava preco, valor_recebido, origem 'api_mercadolivre' e precos_atualizados_em.
+ *
+ * Amazon (vínculo obrigatório, porque os SKUs da Amazon misturam códigos):
+ *   1. lê os eventos financeiros dos últimos 30 dias (Finances API listFinancialEvents);
+ *   2. junta por pedido como o "Relatório de transações": total = soma de todas as linhas;
+ *   3. por SKU, a mediana do valor recebido e do preço vendido por unidade, só de pedidos com
+ *      um SKU, sem reembolso e com a tarifa de envio já lançada (mesma regra da importação);
+ *   4. grava no canal Amazon o produto do vínculo (anuncio_id = SKU), com as unidades vendidas.
+ *   SKU sem venda no período fica como está (a data antiga aparece no relatório).
+ *
+ * Rodada: todo dia a partir das 6h (Brasília) quando ligada, ou "Executar agora". O cron roda a
+ * cada 2 minutos e processa a rodada aos poucos (até ~45 s por vez), guardando o andamento em
+ * precos_canal_automacao.estado.
+ *
+ * Rota (autenticada):
+ *   POST /backend/v1/precos-canal/automacao
+ *     { acao: 'estado' | 'salvar' | 'executar_agora', empresa_id, marketplace: 'mercadolivre',
+ *       ativo? }
+ *
+ * ATENÇÃO JSVM (Goja): nenhuma função no topo do arquivo; helpers DENTRO dos callbacks; sem
+ * spread de objetos; sem parâmetros de caminho na rota. Tokens nunca vão para o log.
+ * [recarga 2026-12-05 — novo hook precos_canal_auto]
+ */
+
+routerAdd(
+  'POST',
+  '/backend/v1/precos-canal/automacao',
+  (c) => {
+    const auth = c.auth || c.get('authRecord')
+    if (!auth) return c.json(401, { sucesso: false, mensagem: 'Autenticação obrigatória.' })
+
+    const MARKETPLACES = ['mercadolivre', 'amazon']
+
+    function idValido(v) {
+      return typeof v === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(v)
+    }
+
+    function contexto() {
+      let usuarioRec = null
+      try {
+        const uRecs = $app.findRecordsByFilter(
+          'usuarios',
+          'auth_user_id = {:a} || id = {:a}',
+          '-created',
+          1,
+          0,
+          { a: auth.id },
+        )
+        if (uRecs && uRecs.length > 0) usuarioRec = uRecs[0]
+      } catch (_) {}
+      if (!usuarioRec) throw new BadRequestError('Registro de usuário ERP não encontrado.')
+      let assinanteId = usuarioRec.getString('assinante_id')
+      if (!assinanteId) throw new BadRequestError('Usuário sem vínculo com assinante.')
+
+      let master = false
+      try {
+        const userRec = $app.findRecordById('_pb_users_auth_', auth.id)
+        master = !!(userRec && userRec.getString('tipo') === 'master')
+      } catch (_) {}
+      if (master) {
+        try {
+          if ($app.hasTable('master_impersonacoes')) {
+            const imp = $app.findRecordsByFilter(
+              'master_impersonacoes',
+              'user_id = {:u}',
+              '-created',
+              1,
+              0,
+              { u: auth.id },
+            )
+            if (imp && imp.length > 0 && imp[0].getString('assinante_id')) {
+              assinanteId = imp[0].getString('assinante_id')
+            }
+          }
+        } catch (_) {}
+      }
+      let admin = master
+      const perfilId = usuarioRec.getString('perfil_id')
+      if (!admin && perfilId) {
+        try {
+          const perfilRec = $app.findRecordById('perfis_acesso', perfilId)
+          if (perfilRec && perfilRec.getBool('ativo') && perfilRec.getBool('administrador')) {
+            admin = true
+          }
+        } catch (_) {}
+      }
+      const ids = {}
+      if (admin) {
+        try {
+          const emps = $app.findRecordsByFilter(
+            'empresas',
+            'assinante_id = {:a} && ativo = true',
+            'codigo',
+            500,
+            0,
+            { a: assinanteId },
+          )
+          for (let i = 0; i < emps.length; i++) ids[emps[i].id] = true
+        } catch (_) {}
+      } else {
+        const padraoId = usuarioRec.getString('empresa_padrao_id')
+        if (padraoId) ids[padraoId] = true
+        try {
+          const vinc = $app.findRecordsByFilter(
+            'usuarios_empresas',
+            'usuario_id = {:u} && ativo = true',
+            '',
+            500,
+            0,
+            { u: usuarioRec.id },
+          )
+          for (let i = 0; i < vinc.length; i++) {
+            const eId = vinc[i].getString('empresa_id')
+            if (eId) ids[eId] = true
+          }
+        } catch (_) {}
+      }
+      return { assinanteId: assinanteId, admin: admin, empresas: ids }
+    }
+
+    function registro(empresaId, marketplace) {
+      try {
+        const recs = $app.findRecordsByFilter(
+          'precos_canal_automacao',
+          'empresa_id = {:e} && marketplace = {:m}',
+          '',
+          1,
+          0,
+          { e: empresaId, m: marketplace },
+        )
+        if (recs && recs.length > 0) return recs[0]
+      } catch (_) {}
+      return null
+    }
+
+    function paraResposta(rec) {
+      if (!rec) {
+        return { ativo: false, status: '', ultimo_dia: '', iniciado_em: '', terminado_em: '' }
+      }
+      let resumo = null
+      try {
+        resumo = rec.getString('resumo') ? JSON.parse(rec.getString('resumo')) : null
+      } catch (_) {
+        resumo = null
+      }
+      let progresso = null
+      if (rec.getString('status') === 'Executando') {
+        try {
+          const txt = rec.getString('estado')
+          const est = (txt ? JSON.parse(txt) : {}) || {}
+          progresso = {
+            fase: String(est.fase || ''),
+            feitos: Number(est.pos || 0),
+            total: est.ids ? est.ids.length : 0,
+          }
+        } catch (_) {
+          progresso = null
+        }
+      }
+      return {
+        ativo: rec.getBool('ativo'),
+        executar_agora: rec.getBool('executar_agora'),
+        status: rec.getString('status'),
+        ultimo_dia: rec.getString('ultimo_dia'),
+        iniciado_em: rec.getString('iniciado_em'),
+        terminado_em: rec.getString('terminado_em'),
+        mensagem: rec.getString('mensagem'),
+        resumo: resumo,
+        progresso: progresso,
+      }
+    }
+
+    try {
+      const body = c.requestInfo().body || {}
+      const acao = String(body.acao || '')
+      const empresaId = String(body.empresa_id || '').trim()
+      const marketplace = String(body.marketplace || '').trim()
+      if (!idValido(empresaId)) throw new BadRequestError('ID da empresa é obrigatório.')
+      if (MARKETPLACES.indexOf(marketplace) < 0) {
+        throw new BadRequestError('Marketplace ainda não suportado nesta rotina.')
+      }
+      const ctx = contexto()
+      if (!ctx.empresas[empresaId]) {
+        throw new ForbiddenError('Acesso negado à empresa especificada para este usuário.')
+      }
+      let rec = registro(empresaId, marketplace)
+
+      if (acao === 'estado') {
+        return c.json(200, { sucesso: true, automacao: paraResposta(rec) })
+      }
+      if (acao !== 'salvar' && acao !== 'executar_agora') {
+        throw new BadRequestError('Ação inválida.')
+      }
+      if (!ctx.admin) {
+        throw new ForbiddenError('Só administradores podem alterar a atualização automática.')
+      }
+      if (!rec) {
+        const col = $app.findCollectionByNameOrId('precos_canal_automacao')
+        rec = new Record(col)
+        rec.set('assinante_id', ctx.assinanteId)
+        rec.set('empresa_id', empresaId)
+        rec.set('marketplace', marketplace)
+        rec.set('ativo', false)
+      }
+      if (acao === 'salvar') {
+        rec.set('ativo', !!body.ativo)
+      } else {
+        if (rec.getString('status') === 'Executando') {
+          return c.json(200, {
+            sucesso: true,
+            automacao: paraResposta(rec),
+            mensagem: 'Já existe uma atualização em andamento.',
+          })
+        }
+        rec.set('executar_agora', true)
+      }
+      $app.save(rec)
+      return c.json(200, { sucesso: true, automacao: paraResposta(rec) })
+    } catch (err) {
+      const status = err && err.status ? err.status : 400
+      return c.json(status, {
+        sucesso: false,
+        mensagem: err && err.message ? err.message : 'Falha na atualização automática.',
+      })
+    }
+  },
+  $apis.requireAuth(),
+)
+
+cronAdd('precos_canal_auto', '*/2 * * * *', () => {
+  const LIMITE_MS = 45 * 1000
+  const inicioTick = Date.now()
+
+  function tempoAcabou() {
+    return Date.now() - inicioTick > LIMITE_MS
+  }
+
+  function ler(nome) {
+    try {
+      return ($os.getenv(nome) || '').trim()
+    } catch (_) {
+      return ''
+    }
+  }
+
+  function lerJson(res) {
+    if (res && res.json) return res.json
+    try {
+      return JSON.parse(res.raw || '{}')
+    } catch (_) {
+      return {}
+    }
+  }
+
+  function diaBrasilia(ms) {
+    return new Date(ms - 3 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  }
+
+  function horaBrasilia(ms) {
+    return new Date(ms - 3 * 60 * 60 * 1000).getUTCHours()
+  }
+
+  function lerEstado(rec) {
+    try {
+      const txt = rec.getString('estado')
+      const o = txt ? JSON.parse(txt) : {}
+      return o && typeof o === 'object' ? o : {}
+    } catch (_) {
+      return {}
+    }
+  }
+
+  // ---------------- Mercado Livre ----------------
+
+  // Token válido da conta do Mercado Livre da empresa (renova com menos de 5 min).
+  function tokenML(empresaId) {
+    let conta = null
+    try {
+      const recs = $app.findRecordsByFilter(
+        'mercadolivre_contas',
+        'empresa_id = {:e}',
+        '-created',
+        1,
+        0,
+        { e: empresaId },
+      )
+      if (recs && recs.length > 0) conta = recs[0]
+    } catch (_) {}
+    if (!conta || conta.getString('status') !== 'Conectada' || !conta.getString('refresh_token')) {
+      throw new Error('Nenhuma conta do Mercado Livre conectada nesta empresa.')
+    }
+    const expira = new Date(conta.getString('token_expira_em') || 0).getTime()
+    if (!expira || expira - Date.now() < 5 * 60 * 1000) {
+      const appId = ler('ML_APP_ID')
+      const secret = ler('ML_CLIENT_SECRET')
+      if (!appId || !secret) throw new Error('Segredos ML_APP_ID e ML_CLIENT_SECRET ausentes.')
+      // Nunca registrar em log os parâmetros desta chamada.
+      const res = $http.send({
+        method: 'POST',
+        url: 'https://api.mercadolibre.com/oauth/token',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+        },
+        body:
+          'grant_type=refresh_token&client_id=' +
+          encodeURIComponent(appId) +
+          '&client_secret=' +
+          encodeURIComponent(secret) +
+          '&refresh_token=' +
+          encodeURIComponent(conta.getString('refresh_token')),
+        timeout: 20,
+      })
+      const d = lerJson(res)
+      if (res.statusCode !== 200 || !d || !d.access_token) {
+        throw new Error('Falha ao renovar o token do Mercado Livre (HTTP ' + res.statusCode + ').')
+      }
+      conta.set('access_token', d.access_token)
+      // O refresh_token do Mercado Livre é de uso único: sempre gravar o novo.
+      if (d.refresh_token) conta.set('refresh_token', d.refresh_token)
+      conta.set(
+        'token_expira_em',
+        new Date(Date.now() + (parseInt(d.expires_in, 10) || 21600) * 1000).toISOString(),
+      )
+      conta.set('ultima_renovacao_em', new Date().toISOString())
+      conta.set('ultimo_erro', '')
+      $app.save(conta)
+    }
+    return {
+      token: conta.getString('access_token'),
+      userId: conta.getString('ml_user_id').replace(/[^0-9]/g, ''),
+    }
+  }
+
+  function chamarML(caminho, token) {
+    for (let t = 0; t < 3; t++) {
+      let res = null
+      try {
+        res = $http.send({
+          method: 'GET',
+          url: 'https://api.mercadolibre.com' + caminho,
+          headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+          timeout: 15,
+        })
+      } catch (_) {
+        res = null
+      }
+      if (res && res.statusCode !== 429 && res.statusCode < 500) {
+        return { status: res.statusCode, dados: lerJson(res) }
+      }
+      sleep(1500 * (t + 1))
+    }
+    return { status: 0, dados: {} }
+  }
+
+  function skuDosAtributos(attrs) {
+    if (!attrs || !attrs.length) return ''
+    for (let i = 0; i < attrs.length; i++) {
+      if (attrs[i] && attrs[i].id === 'SELLER_SKU') return String(attrs[i].value_name || '').trim()
+    }
+    return ''
+  }
+
+  function canalDoMarketplace(assinanteId, empresaId, padrao) {
+    try {
+      const canais = $app.findRecordsByFilter(
+        'canais_margem',
+        'assinante_id = {:a} && empresa_id = {:e}',
+        'ordem,nome',
+        200,
+        0,
+        { a: assinanteId, e: empresaId },
+      )
+      for (let i = 0; i < canais.length; i++) {
+        if (!canais[i].getBool('ativo')) continue
+        if (padrao.test(canais[i].getString('nome'))) return canais[i].id
+      }
+    } catch (_) {}
+    return ''
+  }
+
+  // Produtos do assinante cujo SKU é a Referência (ou o código, quando numérico).
+  function produtosDoSku(assinanteId, sku, cache) {
+    if (!sku) return []
+    if (cache[sku]) return cache[sku]
+    const ids = []
+    try {
+      const filtro = /^[0-9]+$/.test(sku)
+        ? 'assinante_id = {:a} && (referencia = {:s} || codigo = {:s})'
+        : 'assinante_id = {:a} && referencia = {:s}'
+      const recs = $app.findRecordsByFilter('produtos', filtro, '-ativo', 5, 0, {
+        a: assinanteId,
+        s: sku,
+      })
+      for (let i = 0; i < recs.length; i++) ids.push(recs[i].id)
+    } catch (_) {}
+    cache[sku] = ids
+    return ids
+  }
+
+  // vinculos[variacao_id] = [produto_id] ('' = anúncio inteiro).
+  function vinculosDoAnuncio(empresaId, itemId) {
+    const mapa = {}
+    try {
+      const recs = $app.findRecordsByFilter(
+        'produtos_vinculos_anuncios',
+        "empresa_id = {:e} && marketplace = 'mercadolivre' && anuncio_id = {:i}",
+        'created',
+        50,
+        0,
+        { e: empresaId, i: itemId },
+      )
+      for (let i = 0; i < recs.length; i++) {
+        const v = recs[i].getString('variacao_id')
+        if (!mapa[v]) mapa[v] = []
+        if (mapa[v].indexOf(recs[i].getString('produto_id')) < 0)
+          mapa[v].push(recs[i].getString('produto_id'))
+      }
+    } catch (_) {}
+    return mapa
+  }
+
+  function processarItemML(item, ctx, est, caches) {
+    const status = String(item.status || '')
+    if (status !== 'active' && status !== 'paused') {
+      est.ignorados = (est.ignorados || 0) + 1
+      return
+    }
+    est.lidos = (est.lidos || 0) + 1
+    const itemId = String(item.id || '')
+    const listingType = String(item.listing_type_id || '')
+    const categoria = String(item.category_id || '')
+    const shipping = item.shipping || {}
+    const freteGratis = !!shipping.free_shipping
+    const me2 = String(shipping.mode || '') === 'me2'
+    const variacoes = item.variations || []
+
+    let precoAtual = 0
+    if (variacoes.length === 0) {
+      const sp = chamarML('/items/' + itemId + '/sale_price?context=channel_marketplace', ctx.token)
+      if (sp.status === 200 && sp.dados && Number(sp.dados.amount) > 0) {
+        precoAtual = Number(sp.dados.amount)
+      }
+    }
+
+    // Mercado Envios (me2): o ML cobra do vendedor o custo de envio de shipping_options/free
+    // mesmo quando o anúncio diz "Envio por conta do comprador". Fora do me2 não desconta.
+    let envio = 0
+    if (freteGratis || me2) {
+      const fr = chamarML(
+        '/users/' + ctx.userId + '/shipping_options/free?item_id=' + itemId,
+        ctx.token,
+      )
+      const cov = fr.dados && fr.dados.coverage && fr.dados.coverage.all_country
+      if (fr.status === 200 && cov && cov.list_cost !== undefined && cov.list_cost !== null) {
+        envio = Number(cov.list_cost) || 0
+      } else {
+        est.erros = (est.erros || 0) + 1
+        return
+      }
+    }
+
+    const skuItem =
+      skuDosAtributos(item.attributes) || String(item.seller_custom_field || '').trim()
+    const vinc = vinculosDoAnuncio(ctx.empresaId, itemId)
+    const alvos = []
+    if (variacoes.length === 0) {
+      alvos.push({ vid: '', sku: skuItem, preco: precoAtual > 0 ? precoAtual : Number(item.price) })
+    } else {
+      for (let v = 0; v < variacoes.length; v++) {
+        const va = variacoes[v] || {}
+        const skuVa = skuDosAtributos(va.attributes) || String(va.seller_custom_field || '').trim()
+        alvos.push({
+          vid: String(va.id || ''),
+          sku: skuVa || skuItem,
+          preco: Number(va.price || item.price) || 0,
+        })
+      }
+    }
+
+    for (let a = 0; a < alvos.length; a++) {
+      const alvo = alvos[a]
+      if (!(alvo.preco > 0)) continue
+      let produtos = vinc[alvo.vid] || vinc[''] || []
+      if (produtos.length === 0) produtos = produtosDoSku(ctx.assinanteId, alvo.sku, caches.sku)
+      if (produtos.length === 0) {
+        const chave = alvo.sku || '(sem SKU) ' + itemId
+        if (!est.semProduto) est.semProduto = {}
+        if (est.semProduto[chave] || Object.keys(est.semProduto).length < 300) {
+          est.semProduto[chave] = itemId
+        }
+        est.semProdutoTotal = (est.semProdutoTotal || 0) + 1
+        continue
+      }
+      const chaveTarifa = alvo.preco.toFixed(2) + '|' + listingType + '|' + categoria
+      let tarifa = caches.tarifa[chaveTarifa]
+      if (tarifa === undefined) {
+        tarifa = null
+        const lp = chamarML(
+          '/sites/MLB/listing_prices?price=' +
+            alvo.preco.toFixed(2) +
+            '&listing_type_id=' +
+            encodeURIComponent(listingType) +
+            (categoria ? '&category_id=' + encodeURIComponent(categoria) : ''),
+          ctx.token,
+        )
+        let d = lp.dados
+        if (d && d.length !== undefined) d = d[0]
+        if (lp.status === 200 && d && d.sale_fee_amount !== undefined) {
+          tarifa = Number(d.sale_fee_amount) || 0
+        }
+        caches.tarifa[chaveTarifa] = tarifa
+      }
+      if (tarifa === null) {
+        est.erros = (est.erros || 0) + 1
+        continue
+      }
+      const recebido = Number((alvo.preco - tarifa - envio).toFixed(2))
+      if (!(recebido > 0)) continue
+      const cand = {
+        p: Number(alvo.preco.toFixed(2)),
+        r: recebido,
+        at: status === 'active' ? 1 : 0,
+        an: itemId + (alvo.vid ? '/' + alvo.vid : ''),
+      }
+      if (!est.melhores) est.melhores = {}
+      for (let k = 0; k < produtos.length; k++) {
+        const atual = est.melhores[produtos[k]]
+        if (!atual || cand.at > atual.at || (cand.at === atual.at && cand.r < atual.r)) {
+          est.melhores[produtos[k]] = cand
+        }
+      }
+    }
+  }
+
+  // Grava est.melhores[produto] = { p, r, u? } no canal est.canalId. Guarda as maiores
+  // diferenças para o resumo. Devolve true quando gravou tudo.
+  function gravarCanal(assinanteId, est, origem) {
+    const col = $app.findCollectionByNameOrId('produtos_precos_canal')
+    const chaves = Object.keys(est.melhores || {})
+    const agoraIso = new Date().toISOString()
+    if (!est.gravPos) est.gravPos = 0
+    if (!est.diferencas) est.diferencas = []
+    while (est.gravPos < chaves.length && !tempoAcabou()) {
+      const produtoId = chaves[est.gravPos]
+      const m = est.melhores[produtoId]
+      est.gravPos++
+      try {
+        let reg = null
+        try {
+          reg = $app.findFirstRecordByFilter(
+            'produtos_precos_canal',
+            'produto_id = {:p} && canal_id = {:c}',
+            { p: produtoId, c: est.canalId },
+          )
+        } catch (_) {
+          reg = null
+        }
+        if (!reg) {
+          reg = new Record(col)
+          reg.set('assinante_id', assinanteId)
+          reg.set('produto_id', produtoId)
+          reg.set('canal_id', est.canalId)
+          est.novos = (est.novos || 0) + 1
+        } else {
+          const pAnt = Number(reg.get('preco')) || 0
+          const rAnt = Number(reg.get('valor_recebido')) || 0
+          if (Math.abs(pAnt - m.p) > 0.009 || Math.abs(rAnt - m.r) > 0.009) {
+            est.alterados = (est.alterados || 0) + 1
+            est.diferencas.push({
+              produto: produtoId,
+              anuncio: m.an || '',
+              preco_antes: pAnt,
+              preco: m.p,
+              recebido_antes: rAnt,
+              recebido: m.r,
+              origem_antes: reg.getString('origem'),
+            })
+            if (est.diferencas.length > 60) {
+              est.diferencas.sort(
+                (a, b) =>
+                  Math.abs(b.recebido - b.recebido_antes) - Math.abs(a.recebido - a.recebido_antes),
+              )
+              est.diferencas = est.diferencas.slice(0, 30)
+            }
+          }
+        }
+        reg.set('preco', m.p)
+        reg.set('valor_recebido', m.r)
+        if (m.u !== undefined) {
+          reg.set('unidades_vendidas', m.u)
+          reg.set('vendas_atualizadas_em', agoraIso)
+        }
+        reg.set('origem', origem)
+        reg.set('precos_atualizados_em', agoraIso)
+        $app.save(reg)
+        est.gravados = (est.gravados || 0) + 1
+      } catch (eG) {
+        est.erros = (est.erros || 0) + 1
+      }
+    }
+    return est.gravPos >= chaves.length
+  }
+
+  // Diferenças maiores primeiro, com código e nome do produto.
+  function diferencasParaResumo(est) {
+    const lista = (est.diferencas || []).slice()
+    lista.sort(
+      (a, b) => Math.abs(b.recebido - b.recebido_antes) - Math.abs(a.recebido - a.recebido_antes),
+    )
+    const saida = []
+    for (let i = 0; i < lista.length && i < 30; i++) {
+      const d = lista[i]
+      let codigo = ''
+      let nome = ''
+      try {
+        const pr = $app.findRecordById('produtos', d.produto)
+        codigo = String(pr.get('codigo') || '')
+        nome = pr.getString('nome').slice(0, 60)
+      } catch (_) {}
+      saida.push({
+        codigo: codigo,
+        nome: nome,
+        anuncio: d.anuncio,
+        preco_antes: d.preco_antes,
+        preco: d.preco,
+        recebido_antes: d.recebido_antes,
+        recebido: d.recebido,
+        origem_antes: d.origem_antes,
+      })
+    }
+    return saida
+  }
+
+  // ---------------- Amazon ----------------
+
+  function tokenAmazon(empresaId) {
+    let conta = null
+    try {
+      const recs = $app.findRecordsByFilter(
+        'amazon_contas',
+        'empresa_id = {:e}',
+        '-created',
+        1,
+        0,
+        { e: empresaId },
+      )
+      if (recs && recs.length > 0) conta = recs[0]
+    } catch (_) {}
+    if (!conta || conta.getString('status') !== 'Conectada' || !conta.getString('refresh_token')) {
+      throw new Error('Nenhuma conta da Amazon conectada nesta empresa.')
+    }
+    const expira = new Date(conta.getString('token_expira_em') || 0).getTime()
+    if (conta.getString('access_token') && expira > Date.now() + 5 * 60 * 1000) {
+      return conta.getString('access_token')
+    }
+    const clientId = ler('AMAZON_LWA_CLIENT_ID')
+    const clientSecret = ler('AMAZON_LWA_CLIENT_SECRET')
+    if (!clientId || !clientSecret) {
+      throw new Error('Segredos AMAZON_LWA_CLIENT_ID/AMAZON_LWA_CLIENT_SECRET não configurados.')
+    }
+    // Nunca registrar em log os parâmetros desta chamada.
+    const res = $http.send({
+      method: 'POST',
+      url: 'https://api.amazon.com/auth/o2/token',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body:
+        'grant_type=refresh_token&refresh_token=' +
+        encodeURIComponent(conta.getString('refresh_token')) +
+        '&client_id=' +
+        encodeURIComponent(clientId) +
+        '&client_secret=' +
+        encodeURIComponent(clientSecret),
+      timeout: 20,
+    })
+    const d = lerJson(res)
+    if (res.statusCode !== 200 || !d.access_token) {
+      throw new Error('A Amazon recusou a renovação do acesso (HTTP ' + res.statusCode + ').')
+    }
+    conta.set('access_token', d.access_token)
+    conta.set(
+      'token_expira_em',
+      new Date(Date.now() + (parseInt(d.expires_in, 10) || 3600) * 1000).toISOString(),
+    )
+    conta.set('ultima_renovacao_em', new Date().toISOString())
+    conta.set('ultimo_erro', '')
+    $app.save(conta)
+    return d.access_token
+  }
+
+  function chamarAmazon(token, caminho) {
+    const esperas = [0, 2500, 6000]
+    let res = null
+    for (let t = 0; t < esperas.length; t++) {
+      if (esperas[t]) sleep(esperas[t])
+      try {
+        res = $http.send({
+          method: 'GET',
+          url: 'https://sellingpartnerapi-na.amazon.com' + caminho,
+          headers: { 'x-amz-access-token': token, Accept: 'application/json' },
+          timeout: 30,
+        })
+      } catch (_) {
+        res = null
+      }
+      if (res && res.statusCode !== 429 && res.statusCode < 500) break
+    }
+    return { status: res ? res.statusCode : 0, dados: res ? lerJson(res) : {} }
+  }
+
+  function valor(m) {
+    return m && m.CurrencyAmount !== undefined ? Number(m.CurrencyAmount) || 0 : 0
+  }
+
+  // Soma todos os valores em dinheiro (CurrencyAmount) dentro de um evento.
+  function somaValores(obj) {
+    if (!obj || typeof obj !== 'object') return 0
+    if (obj.CurrencyAmount !== undefined && obj.CurrencyCode !== undefined) {
+      return Number(obj.CurrencyAmount) || 0
+    }
+    let total = 0
+    const chaves = Object.keys(obj)
+    for (let i = 0; i < chaves.length; i++) total += somaValores(obj[chaves[i]])
+    return total
+  }
+
+  function mediana(lista) {
+    if (!lista || lista.length === 0) return 0
+    const v = lista.slice().sort((a, b) => a - b)
+    const m = Math.floor(v.length / 2)
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2
+  }
+
+  // Junta os eventos financeiros por pedido, como o "Relatório de transações": total = soma
+  // de todas as linhas do pedido (venda, tarifas, envio, promoções).
+  function juntarEventos(fe, est) {
+    if (!est.pedidos) est.pedidos = {}
+    if (!est.listas) est.listas = {}
+    if (!est.tiposTarifa) est.tiposTarifa = {}
+    const nomes = Object.keys(fe || {})
+    for (let n = 0; n < nomes.length; n++) {
+      const lista = fe[nomes[n]]
+      if (!lista || !lista.length) continue
+      est.listas[nomes[n]] = (est.listas[nomes[n]] || 0) + lista.length
+      for (let i = 0; i < lista.length; i++) {
+        const ev = lista[i] || {}
+        const pedidoId = String(ev.AmazonOrderId || '')
+        if (!pedidoId) continue
+        let p = est.pedidos[pedidoId]
+        if (!p) {
+          p = { s: {}, q: 0, t: 0, v: 0, f: 0, r: 0 }
+          est.pedidos[pedidoId] = p
+        }
+        p.t += somaValores(ev)
+        if (nomes[n] === 'ShipmentEventList') {
+          if ((ev.ShipmentFeeList || []).length > 0) p.f = 1
+          const itens = ev.ShipmentItemList || []
+          for (let k = 0; k < itens.length; k++) {
+            const it = itens[k] || {}
+            const sku = String(it.SellerSKU || '').trim()
+            const qtd = Number(it.QuantityShipped) || 0
+            if (sku) p.s[sku] = (p.s[sku] || 0) + qtd
+            p.q += qtd
+            const cobr = it.ItemChargeList || []
+            for (let c = 0; c < cobr.length; c++) {
+              if (String(cobr[c].ChargeType || '') === 'Principal')
+                p.v += valor(cobr[c].ChargeAmount)
+            }
+            const promos = it.PromotionList || []
+            for (let c = 0; c < promos.length; c++) p.v += valor(promos[c].PromotionAmount)
+            const tarifas = it.ItemFeeList || []
+            for (let c = 0; c < tarifas.length; c++) {
+              const tipo = String(tarifas[c].FeeType || '')
+              if (tipo) est.tiposTarifa[tipo] = (est.tiposTarifa[tipo] || 0) + 1
+              // Tarifa de envio dentro do próprio evento de envio: o pedido já está completo.
+              if (/ship|envio|frete/i.test(tipo)) p.f = 1
+            }
+          }
+        } else if (nomes[n].indexOf('Refund') >= 0 || nomes[n].indexOf('Chargeback') >= 0) {
+          p.r = 1
+        } else {
+          // Tarifa de envio (Envios pela Amazon) e demais cobranças lançadas à parte.
+          p.f = 1
+        }
+      }
+    }
+  }
+
+  // Avança a rodada da Amazon (vendas dos últimos 30 dias). Devolve true quando terminou.
+  function avancarAmazon(rec, est) {
+    const empresaId = rec.getString('empresa_id')
+    const assinanteId = rec.getString('assinante_id')
+    if (!est.canalId) {
+      est.canalId = canalDoMarketplace(assinanteId, empresaId, /amazon/i)
+      if (!est.canalId) {
+        throw new Error(
+          'Cadastre em "Canais de venda (margem)" um canal Amazon ligado a esta empresa.',
+        )
+      }
+    }
+    if (est.fase === 'listar') {
+      const token = tokenAmazon(empresaId)
+      if (!est.desde) {
+        est.desde = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+      }
+      while (est.fase === 'listar' && !tempoAcabou()) {
+        const caminho = est.proximo
+          ? '/finances/v0/financialEvents?NextToken=' + encodeURIComponent(est.proximo)
+          : '/finances/v0/financialEvents?MaxResultsPerPage=100&PostedAfter=' +
+            encodeURIComponent(est.desde)
+        const r = chamarAmazon(token, caminho)
+        if (r.status !== 200 || !r.dados || !r.dados.payload) {
+          const erros = (r.dados && r.dados.errors) || []
+          throw new Error(
+            'Falha ao ler as finanças da Amazon (HTTP ' +
+              r.status +
+              (erros.length ? ': ' + String(erros[0].message || erros[0].code || '') : '') +
+              ').',
+          )
+        }
+        juntarEventos(r.dados.payload.FinancialEvents || {}, est)
+        est.paginas = (est.paginas || 0) + 1
+        est.proximo = String(r.dados.payload.NextToken || '')
+        if (!est.proximo) est.fase = 'calcular'
+        else sleep(2100)
+      }
+    }
+
+    if (est.fase === 'calcular') {
+      // Por SKU: valor recebido e preço por unidade, só de pedidos de um SKU, sem reembolso e
+      // com a tarifa de envio já lançada (mesma regra da importação do relatório).
+      const recebidos = {}
+      const precos = {}
+      const vendidas = {}
+      const ids = Object.keys(est.pedidos || {})
+      let usados = 0
+      for (let i = 0; i < ids.length; i++) {
+        const p = est.pedidos[ids[i]]
+        const skus = Object.keys(p.s)
+        for (let k = 0; k < skus.length; k++)
+          vendidas[skus[k]] = (vendidas[skus[k]] || 0) + p.s[skus[k]]
+        if (skus.length !== 1 || p.q <= 0 || p.r || !p.f) continue
+        usados++
+        const sku = skus[0]
+        if (!recebidos[sku]) recebidos[sku] = []
+        recebidos[sku].push(p.t / p.q)
+        if (p.v > 0) {
+          if (!precos[sku]) precos[sku] = []
+          precos[sku].push(p.v / p.q)
+        }
+      }
+      est.pedidosLidos = ids.length
+      est.pedidosUsados = usados
+      est.melhores = {}
+      est.semProduto = {}
+      const skus = Object.keys(recebidos)
+      est.skusComVenda = skus.length
+      for (let i = 0; i < skus.length; i++) {
+        const sku = skus[i]
+        const r = Number(mediana(recebidos[sku]).toFixed(2))
+        const pv = Number(mediana(precos[sku] || []).toFixed(2))
+        if (!(r > 0) || !(pv > 0)) continue
+        let produtoId = ''
+        try {
+          const v = $app.findRecordsByFilter(
+            'produtos_vinculos_anuncios',
+            "empresa_id = {:e} && marketplace = 'amazon' && anuncio_id = {:a}",
+            '',
+            1,
+            0,
+            { e: empresaId, a: sku.slice(0, 40) },
+          )
+          if (v && v.length > 0) produtoId = v[0].getString('produto_id')
+        } catch (_) {}
+        if (!produtoId) {
+          if (Object.keys(est.semProduto).length < 300) est.semProduto[sku] = sku
+          est.semProdutoTotal = (est.semProdutoTotal || 0) + 1
+          continue
+        }
+        const atual = est.melhores[produtoId]
+        const unidades = (atual ? atual.u : 0) + (vendidas[sku] || 0)
+        if (!atual || r < atual.r) {
+          est.melhores[produtoId] = { p: pv, r: r, u: unidades, an: sku }
+        } else {
+          atual.u = unidades
+        }
+      }
+      est.pedidos = {}
+      est.fase = 'gravar'
+      est.gravPos = 0
+    }
+
+    if (est.fase === 'gravar') return gravarCanal(assinanteId, est, 'api_amazon')
+    return false
+  }
+
+  // Avança a rodada do Mercado Livre. Devolve true quando terminou.
+  function avancarML(rec, est) {
+    const empresaId = rec.getString('empresa_id')
+    const assinanteId = rec.getString('assinante_id')
+    if (!est.canalId) {
+      est.canalId = canalDoMarketplace(assinanteId, empresaId, /mercado\s*livre/i)
+      if (!est.canalId) {
+        throw new Error(
+          'Cadastre em "Canais de venda (margem)" um canal Mercado Livre ligado a esta empresa.',
+        )
+      }
+    }
+    const t = tokenML(empresaId)
+    const ctx = { token: t.token, userId: t.userId, empresaId: empresaId, assinanteId: assinanteId }
+    const caches = { sku: {}, tarifa: {} }
+
+    // 1. Lista os anúncios ativos e pausados (scan não tem limite de 1.000 como o offset).
+    const situacoes = ['active', 'paused']
+    while (est.fase === 'listar' && !tempoAcabou()) {
+      if (!est.ids) est.ids = []
+      const sit = situacoes[est.sitPos || 0]
+      if (!sit) {
+        est.fase = 'precos'
+        est.pos = 0
+        break
+      }
+      const r = chamarML(
+        '/users/' +
+          ctx.userId +
+          '/items/search?search_type=scan&limit=100&status=' +
+          sit +
+          (est.scroll ? '&scroll_id=' + encodeURIComponent(est.scroll) : ''),
+        ctx.token,
+      )
+      if (r.status !== 200 || !r.dados) {
+        throw new Error('Falha ao listar os anúncios do Mercado Livre (HTTP ' + r.status + ').')
+      }
+      const res = r.dados.results || []
+      for (let i = 0; i < res.length; i++) {
+        const id = String(res[i]).replace(/[^A-Za-z0-9]/g, '')
+        if (id && est.ids.indexOf(id) < 0) est.ids.push(id)
+      }
+      est.scroll = String(r.dados.scroll_id || '')
+      if (res.length === 0 || !est.scroll) {
+        est.sitPos = (est.sitPos || 0) + 1
+        est.scroll = ''
+      }
+    }
+
+    // 2. Lê os anúncios em lotes de 20 (multiget).
+    while (est.fase === 'precos' && !tempoAcabou()) {
+      const lote = est.ids.slice(est.pos, est.pos + 20)
+      if (lote.length === 0) {
+        est.fase = 'gravar'
+        est.gravPos = 0
+        break
+      }
+      const r = chamarML('/items?ids=' + lote.join(',') + '&include_attributes=all', ctx.token)
+      if (r.status !== 200 || !r.dados || r.dados.length === undefined) {
+        est.erros = (est.erros || 0) + lote.length
+      } else {
+        for (let i = 0; i < r.dados.length; i++) {
+          const ent = r.dados[i] || {}
+          if (ent.code !== 200 || !ent.body) {
+            est.erros = (est.erros || 0) + 1
+            continue
+          }
+          try {
+            processarItemML(ent.body, ctx, est, caches)
+          } catch (eItem) {
+            est.erros = (est.erros || 0) + 1
+          }
+        }
+      }
+      est.pos += lote.length
+    }
+
+    // 3. Grava no canal do Mercado Livre.
+    if (est.fase === 'gravar') return gravarCanal(assinanteId, est, 'api_mercadolivre')
+    return false
+  }
+
+  try {
+    if (!$app.hasTable('precos_canal_automacao')) return
+    const agora = Date.now()
+    const hoje = diaBrasilia(agora)
+    let recs = []
+    try {
+      recs = $app.findRecordsByFilter('precos_canal_automacao', "marketplace != ''", '', 200, 0)
+    } catch (_) {
+      recs = []
+    }
+    for (let i = 0; i < recs.length && !tempoAcabou(); i++) {
+      const rec = recs[i]
+      const marketplace = rec.getString('marketplace')
+      if (marketplace !== 'mercadolivre' && marketplace !== 'amazon') continue
+      let status = rec.getString('status')
+
+      // Rodada travada (mais de 6 horas) vira erro.
+      if (status === 'Executando') {
+        const ini = new Date(rec.getString('iniciado_em') || 0).getTime()
+        if (!ini || agora - ini > 6 * 60 * 60 * 1000) {
+          rec.set('status', 'Erro')
+          rec.set('mensagem', 'A atualização não terminou em 6 horas.')
+          rec.set('estado', {})
+          rec.set('terminado_em', new Date().toISOString())
+          $app.save(rec)
+          continue
+        }
+      } else {
+        const agendada =
+          rec.getBool('ativo') && horaBrasilia(agora) >= 6 && rec.getString('ultimo_dia') !== hoje
+        if (!rec.getBool('executar_agora') && !agendada) continue
+        rec.set('status', 'Executando')
+        rec.set('executar_agora', false)
+        if (agendada) rec.set('ultimo_dia', hoje)
+        rec.set('iniciado_em', new Date().toISOString())
+        rec.set('terminado_em', '')
+        rec.set('mensagem', '')
+        rec.set('estado', { fase: 'listar', ids: [], pos: 0, sitPos: 0, melhores: {} })
+        $app.save(rec)
+        status = 'Executando'
+      }
+
+      const est = lerEstado(rec)
+      try {
+        const terminou = marketplace === 'amazon' ? avancarAmazon(rec, est) : avancarML(rec, est)
+        if (terminou) {
+          const sem = Object.keys(est.semProduto || {})
+          rec.set('status', 'Concluída')
+          const resumo = {
+            anuncios_lidos: est.lidos || 0,
+            pedidos_lidos: est.pedidosLidos || 0,
+            pedidos_usados: est.pedidosUsados || 0,
+            skus_com_venda: est.skusComVenda || 0,
+            produtos_gravados: est.gravados || 0,
+            novos: est.novos || 0,
+            alterados: est.alterados || 0,
+            sem_produto: est.semProdutoTotal || 0,
+            skus_sem_produto: sem.slice(0, 60).map((s) => ({ sku: s, anuncio: est.semProduto[s] })),
+            diferencas: diferencasParaResumo(est),
+            erros: est.erros || 0,
+          }
+          // Amazon: o que a API devolveu (para conferir a regra na primeira rodada).
+          if (marketplace === 'amazon') {
+            resumo.listas = est.listas || {}
+            resumo.tipos_tarifa = est.tiposTarifa || {}
+          }
+          let txt = JSON.stringify(resumo)
+          if (txt.length > 19000) {
+            resumo.skus_sem_produto = resumo.skus_sem_produto.slice(0, 10)
+            resumo.diferencas = resumo.diferencas.slice(0, 10)
+            txt = JSON.stringify(resumo)
+          }
+          rec.set('resumo', txt.length > 19000 ? '{}' : txt)
+          rec.set('estado', {})
+          rec.set('terminado_em', new Date().toISOString())
+        } else {
+          rec.set('estado', est)
+        }
+        $app.save(rec)
+      } catch (errRodada) {
+        rec.set('status', 'Erro')
+        rec.set(
+          'mensagem',
+          String(errRodada && errRodada.message ? errRodada.message : errRodada).slice(0, 1000),
+        )
+        rec.set('estado', {})
+        rec.set('terminado_em', new Date().toISOString())
+        $app.save(rec)
+      }
+    }
+  } catch (err) {
+    console.log('[precos_canal_auto] Erro: ' + (err && err.message ? err.message : String(err)))
+  }
+})

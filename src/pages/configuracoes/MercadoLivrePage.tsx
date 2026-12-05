@@ -29,6 +29,7 @@ import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
 import AuditoriaAnuncios from '@/components/mercadolivre/AuditoriaAnuncios'
 import SaudeAnuncios from '@/components/mercadolivre/SaudeAnuncios'
 import PreencherPrecosML from '@/components/mercadolivre/PreencherPrecosML'
+import AtualizacaoPrecosCanal from '@/components/canais/AtualizacaoPrecosCanal'
 import {
   StatusMercadoLivre,
   desconectarMercadoLivre,
@@ -319,6 +320,14 @@ export const MercadoLivrePage: React.FC = () => {
           )}
 
           {situacao === 'Conectada' && <AuditoriaAnuncios key={empresaId} empresaId={empresaId} />}
+
+          {situacao === 'Conectada' && podeGerenciar && (
+            <AtualizacaoPrecosCanal
+              key={`auto-precos-${empresaId}`}
+              empresaId={empresaId}
+              marketplace="mercadolivre"
+            />
+          )}
 
           {situacao === 'Conectada' && podeGerenciar && (
             <PreencherPrecosML key={`precos-${empresaId}`} empresaId={empresaId} />

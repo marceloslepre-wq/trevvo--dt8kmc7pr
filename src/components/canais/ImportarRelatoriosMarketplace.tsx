@@ -210,6 +210,7 @@ const QuadroMarketplace: React.FC<{ marketplace: Marketplace; canal: CanalMargem
               assinanteId,
               // Unidades só quando veio o arquivo de vendas (sem ele não se sabe quanto vendeu)
               arq2 ? v.unidades : undefined,
+              'relatorio',
             )
             linhasRes.push([
               String(v.produto.codigo),

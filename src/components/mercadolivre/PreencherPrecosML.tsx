@@ -282,7 +282,15 @@ async function processarProduto(
   }
   if (modo === 'simular') return { ...linha, situacao: 'Seria gravado' }
   try {
-    await salvarPrecoCanal(item.id, canalId, escolhido.preco, escolhido.valor_recebido, assinanteId)
+    await salvarPrecoCanal(
+      item.id,
+      canalId,
+      escolhido.preco,
+      escolhido.valor_recebido,
+      assinanteId,
+      undefined,
+      'api_mercadolivre',
+    )
     return { ...linha, situacao: 'Gravado' }
   } catch (e) {
     return {
