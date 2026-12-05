@@ -1,6 +1,6 @@
 /// <reference path="../types.d.ts" />
 
-// [recarga v0.0.778 — rodada de conferência shopee_anuncios + anuncios_saude]
+// [recarga 2026-12-05 — aceita marketplace amazon (amazon_anuncios.js)] [recarga v0.0.778 — rodada de conferência shopee_anuncios + anuncios_saude]
 /**
  * anuncios_saude.js — Saúde dos anúncios (monitor diário dos marketplaces)
  *
@@ -147,7 +147,7 @@ routerAdd(
       const ctx = contextoDoUsuario(auth)
       const empresa = exigirEmpresa(ctx, String(q['empresa_id'] || '').trim())
       const marketplace = String(q['marketplace'] || 'mercadolivre').trim()
-      if (marketplace !== 'mercadolivre' && marketplace !== 'shopee') {
+      if (marketplace !== 'mercadolivre' && marketplace !== 'shopee' && marketplace !== 'amazon') {
         return c.json(400, { sucesso: false, mensagem: 'Canal ainda não suportado.' })
       }
 
