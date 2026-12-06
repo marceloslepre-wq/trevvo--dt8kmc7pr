@@ -40,6 +40,7 @@ const SECOES_PT: Secao[] = [
     titulo: '4. Compartilhamento',
     paragrafos: [
       'Os dados não são compartilhados com terceiros, exceto: (a) com a infraestrutura de hospedagem em nuvem contratada pela Mill, que guarda os dados em nome da Mill; (b) com os marketplaces e plataformas que a própria empresa cliente conectou, apenas nas operações que ela autorizou; (c) com órgãos públicos quando a lei exigir, como a SEFAZ na emissão de notas fiscais.',
+      'Os dados ficam armazenados em servidores da hospedagem em nuvem (Skip Cloud, sobre a Amazon Web Services) na região do Norte da Virgínia, nos Estados Unidos. Essa transferência internacional é feita para prestar o serviço contratado, com criptografia em trânsito e em repouso, isolamento entre projetos e as demais garantias desta política, conforme os artigos 33 a 36 da LGPD.',
     ],
   },
   {
@@ -102,6 +103,7 @@ const SECOES_EN: Secao[] = [
     titulo: '4. Sharing',
     paragrafos: [
       'Data is not shared with third parties, except: (a) the cloud hosting provider contracted by Mill, which stores data on Mill’s behalf; (b) the marketplaces and platforms the customer company itself connected, only for the operations it authorized; (c) public authorities when required by law, such as the state tax authority when issuing invoices.',
+      'Data is stored on our cloud hosting provider’s servers (Skip Cloud, running on Amazon Web Services) in the Northern Virginia region, United States. This international transfer is made to provide the contracted service, with encryption in transit and at rest, isolation between projects and the other safeguards in this policy, under articles 33 to 36 of the LGPD.',
     ],
   },
   {
