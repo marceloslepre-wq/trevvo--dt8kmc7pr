@@ -1107,6 +1107,15 @@ export const ROTAS: ItemRota[] = [
     icone: ShoppingBag,
   },
   {
+    rota: '/configuracoes/tiktok',
+    rotulo: 'Integração TikTok Shop',
+    grupo: 'Configurações',
+    modulo: 'configuracoes',
+    acaoMinima: 'ver',
+    ordem: 22,
+    icone: ShoppingBag,
+  },
+  {
     rota: '/configuracoes/auditoria',
     rotulo: 'Log de Auditoria',
     grupo: 'Configurações',
