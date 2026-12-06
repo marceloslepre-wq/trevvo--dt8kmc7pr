@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { REGRA_SENHA, erroSenhaFraca } from '@/lib/senhaForte'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -28,8 +29,8 @@ export default function ResetPasswordScreen() {
     const errs: { password?: string; passwordConfirm?: string } = {}
     if (!password) {
       errs.password = 'Nova senha é obrigatória.'
-    } else if (password.length < 8) {
-      errs.password = 'A senha deve conter no mínimo 8 caracteres.'
+    } else if (erroSenhaFraca(password)) {
+      errs.password = erroSenhaFraca(password)
     }
 
     if (!passwordConfirm) {
@@ -132,7 +133,7 @@ export default function ResetPasswordScreen() {
                       id="new-password"
                       type={showPassword ? 'text' : 'password'}
                       autoComplete="new-password"
-                      placeholder="Mínimo 8 caracteres"
+                      placeholder={REGRA_SENHA}
                       value={password}
                       onChange={(e) => {
                         setPassword(e.target.value)

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { REGRA_SENHA, erroSenhaFraca } from '@/lib/senhaForte'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Users, ArrowLeft, Save, KeyRound, Shield, AlertCircle, Percent } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -167,11 +168,11 @@ export const UsuarioForm: React.FC = () => {
 
   const handleRedefinirSenhaSubmit = async () => {
     if (!id) return
-    if (!novaSenha || novaSenha.length < 8) {
+    if (erroSenhaFraca(novaSenha)) {
       toast({
         variant: 'destructive',
         title: 'Senha inválida',
-        description: 'A nova senha deve possuir no mínimo 8 caracteres.',
+        description: erroSenhaFraca(novaSenha),
       })
       return
     }
@@ -232,12 +233,11 @@ export const UsuarioForm: React.FC = () => {
     }
 
     if (!ehEdicao) {
-      if (!senhaProvisoria || senhaProvisoria.length < 8) {
+      if (erroSenhaFraca(senhaProvisoria)) {
         toast({
           variant: 'destructive',
-          title: 'Senha provisória obrigatória',
-          description:
-            'Defina uma senha provisória de no mínimo 8 caracteres para o login do usuário.',
+          title: 'Senha provisória inválida',
+          description: `${erroSenhaFraca(senhaProvisoria)} ${REGRA_SENHA}`,
         })
         setAbaAtiva('dados')
         return
@@ -563,7 +563,7 @@ export const UsuarioForm: React.FC = () => {
                       setSenhaProvisoria(e.target.value)
                       marcarAlteracao()
                     }}
-                    placeholder="Mínimo 8 caracteres (ex: Skip@Pass2026)"
+                    placeholder={REGRA_SENHA}
                     className="text-xs h-9 bg-white"
                     required
                   />
@@ -896,7 +896,7 @@ export const UsuarioForm: React.FC = () => {
                 <Input
                   id="modal_nova_senha"
                   type="password"
-                  placeholder="Mínimo de 8 caracteres"
+                  placeholder={REGRA_SENHA}
                   value={novaSenha}
                   onChange={(e) => setNovaSenha(e.target.value)}
                   className="text-xs h-9"
@@ -919,7 +919,7 @@ export const UsuarioForm: React.FC = () => {
                 type="button"
                 size="sm"
                 onClick={handleRedefinirSenhaSubmit}
-                disabled={redefinindoSenha || !novaSenha || novaSenha.length < 8}
+                disabled={redefinindoSenha || !!erroSenhaFraca(novaSenha)}
                 className="text-xs bg-blue-600 hover:bg-blue-700 text-white"
               >
                 {redefinindoSenha ? 'Salvando...' : 'Salvar Senha'}
