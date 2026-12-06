@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T12:28:21.634Z",
+  "generatedAt": "2026-12-06T12:52:51.492Z",
   "collections": [
     {
       "name": "users",
@@ -14545,6 +14545,227 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_precos_canal_autom ON precos_canal_automacao (empresa_id, marketplace)"
       ]
+    },
+    {
+      "name": "tiktok_contas",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "assinante_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "assinantes"
+        },
+        {
+          "name": "empresa_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "empresas"
+        },
+        {
+          "name": "open_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "vendedor_nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "loja_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "loja_nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "loja_codigo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "loja_cipher",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "loja_regiao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "escopos",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "access_token",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "refresh_token",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "token_expira_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "refresh_expira_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["Conectada", "Reconectar", "Desconectada"]
+        },
+        {
+          "name": "ultimo_erro",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultima_renovacao_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conectada_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conectada_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_tiktok_contas_empresa ON tiktok_contas (empresa_id)"]
+    },
+    {
+      "name": "tiktok_oauth_estados",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "estado",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "assinante_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "empresa_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "usuario_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "retorno_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "expira_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "usado",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_tiktok_estados_estado ON tiktok_oauth_estados (estado)"]
     }
   ]
 }

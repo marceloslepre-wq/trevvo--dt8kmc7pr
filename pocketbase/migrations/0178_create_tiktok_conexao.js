@@ -10,6 +10,7 @@
  * - tiktok_oauth_estados: valores de uso único (state) do fluxo de autorização.
  *
  * Só cria o que ainda não existe. Idempotente.
+ * [recarga 2026-12-06 v0.0.789 — rodada de conferência TikTok]
  */
 migrate(
   (app) => {

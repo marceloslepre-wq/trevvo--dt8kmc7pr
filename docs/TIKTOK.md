@@ -7,11 +7,11 @@ Brasil, vendedores locais.
 
 ## Configuração
 
-| Segredo (Skip Cloud) | Conteúdo |
-| --- | --- |
-| `TIKTOK_APP_KEY` | Chave do aplicativo (Partner Center > app > Credenciais) |
-| `TIKTOK_APP_SECRET` | Segredo do aplicativo |
-| `TIKTOK_SERVICE_ID` | Opcional. Id do serviço; padrão = id do Trevvo ERP |
+| Segredo (Skip Cloud) | Conteúdo                                                 |
+| -------------------- | -------------------------------------------------------- |
+| `TIKTOK_APP_KEY`     | Chave do aplicativo (Partner Center > app > Credenciais) |
+| `TIKTOK_APP_SECRET`  | Segredo do aplicativo                                    |
+| `TIKTOK_SERVICE_ID`  | Opcional. Id do serviço; padrão = id do Trevvo ERP       |
 
 URL de redirecionamento cadastrada no app (host do backend, não o do site):
 

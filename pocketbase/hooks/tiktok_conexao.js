@@ -26,6 +26,8 @@
  * API: https://open-api.tiktokglobalshop.com, cabeçalho x-tts-access-token, parâmetros app_key,
  * timestamp e sign = HMAC-SHA256(segredo, segredo + caminho + parâmetros ordenados (chave+valor,
  * sem sign e access_token) + corpo + segredo), em hexadecimal.
+ *
+ * [recarga 2026-12-06 v0.0.789 — rodada de conferência TikTok]
  */
 
 routerAdd(
