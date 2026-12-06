@@ -21,6 +21,7 @@ import ResetPasswordScreen from '@/pages/auth/ResetPasswordScreen'
 import VerifyEmailScreen from '@/pages/auth/VerifyEmailScreen'
 import ConfirmEmailChangeScreen from '@/pages/auth/ConfirmEmailChangeScreen'
 import CadastroPublicoPage from '@/pages/auth/CadastroPublicoPage'
+import PrivacidadePage from '@/pages/auth/PrivacidadePage'
 
 // Páginas do Sistema
 import Index from '@/pages/Index'
@@ -211,6 +212,9 @@ const App = () => (
                     path="/reset-password"
                     element={<Navigate to="/redefinir-senha" replace />}
                   />
+                  {/* Política de privacidade pública (sem login), exigida pelos marketplaces */}
+                  <Route path="/privacidade" element={<PrivacidadePage />} />
+                  <Route path="/privacy" element={<PrivacidadePage />} />
                   <Route path="/verify-email" element={<VerifyEmailScreen />} />
                   <Route path="/confirm-email-change" element={<ConfirmEmailChangeScreen />} />
 
