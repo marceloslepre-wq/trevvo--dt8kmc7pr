@@ -1161,7 +1161,20 @@ export const PedidoCompraFormPage: React.FC = () => {
                 </Label>
                 <SelectCondicaoPagamento
                   value={condicaoPagamentoId}
-                  onChange={setCondicaoPagamentoId}
+                  onChange={(novaCondicao) => {
+                    if (novaCondicao === condicaoPagamentoId) return
+                    // Trocar a condição refaz as duplicatas previstas pela nova condição,
+                    // mesmo que tenham sido ajustadas à mão antes.
+                    if (parcelasEditadas) {
+                      toast({
+                        title: 'Duplicatas recalculadas',
+                        description:
+                          'As parcelas foram refeitas pela nova condição de pagamento. Os ajustes manuais anteriores foram descartados.',
+                      })
+                    }
+                    setParcelasEditadas(false)
+                    setCondicaoPagamentoId(novaCondicao)
+                  }}
                   uso="Compras"
                   disabled={somenteLeitura}
                 />
