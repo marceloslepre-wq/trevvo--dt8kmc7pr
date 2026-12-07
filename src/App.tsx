@@ -48,6 +48,7 @@ import NotaEntradaConferenciaPage from '@/pages/compras/NotaEntradaConferenciaPa
 import NotaEntradaDigitacaoPage from '@/pages/compras/NotaEntradaDigitacaoPage'
 import ItensCompradosPage from '@/pages/compras/ItensCompradosPage'
 import LivroEntradasPage from '@/pages/compras/LivroEntradasPage'
+import SuficienciaEstoquePage from '@/pages/compras/SuficienciaEstoquePage'
 import GruposCategoriasPage from '@/pages/cadastros/GruposCategoriasPage'
 import ConfiguracoesGeralPage from '@/pages/configuracoes/ConfiguracoesGeralPage'
 import CanaisMargemPage from '@/pages/configuracoes/CanaisMargemPage'
@@ -365,6 +366,10 @@ const App = () => (
                     />
                     <Route path="/compras/itens-comprados" element={<ItensCompradosPage />} />
                     <Route path="/compras/livro-entradas" element={<LivroEntradasPage />} />
+                    <Route
+                      path="/compras/suficiencia-estoque"
+                      element={<SuficienciaEstoquePage />}
+                    />
                     <Route path="/estoque/sugestao-compra" element={<SugestaoCompraPage />} />
                     <Route path="/estoque/inventarios" element={<InventariosListaPage />} />
                     <Route path="/estoque/inventarios/novo" element={<InventarioNovoPage />} />
