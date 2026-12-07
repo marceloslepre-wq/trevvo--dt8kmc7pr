@@ -1,5 +1,6 @@
 // @ts-check
 /// <reference path="../types.d.ts" />
+// [recarga 2026-12-06 v0.0.791 — rodada de conferência + commit após v0.0.789 não publicado]
 
 /**
  * Compras > Suficiência de Estoque
