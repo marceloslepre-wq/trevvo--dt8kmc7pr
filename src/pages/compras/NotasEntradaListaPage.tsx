@@ -30,6 +30,7 @@ import { NotaEntrada, listarNotasEntrada, ListarNotasEntradaParams } from '@/ser
 import { TIPOS_ENTRADA } from '@/services/cfopConversao'
 import { SelectFornecedor } from '@/components/SelectFornecedor'
 import { ImportarXmlModal } from '@/pages/compras/ImportarXmlModal'
+import { NfesRecebidasPainel } from '@/pages/compras/NfesRecebidasPainel'
 
 export const NotasEntradaListaPage: React.FC = () => {
   const navigate = useNavigate()
@@ -147,6 +148,9 @@ export const NotasEntradaListaPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* NF-e emitidas contra a empresa (Focus NFe): viram notas Em conferência sozinhas */}
+      <NfesRecebidasPainel onNotasCriadas={carregarNotas} />
 
       {/* Barra de Filtros */}
       <Card className="border-slate-200 shadow-xs">

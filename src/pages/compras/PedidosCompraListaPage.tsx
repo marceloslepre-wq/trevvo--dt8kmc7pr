@@ -58,6 +58,7 @@ import {
 } from '@/services/pedidosCompra'
 import { listarTodosFornecedoresAtivos, Fornecedor } from '@/services/fornecedores'
 import { listarUsuarios, Usuario } from '@/services/usuarios'
+import { buscarFaturamentosDosPedidos, NfeRecebida } from '@/services/nfesRecebidas'
 
 export const PedidosCompraListaPage: React.FC = () => {
   const { empresaAtiva } = useEmpresaAtiva()
@@ -66,6 +67,8 @@ export const PedidosCompraListaPage: React.FC = () => {
   const navigate = useNavigate()
 
   const [pedidos, setPedidos] = useState<PedidoCompra[]>([])
+  // NF-e recebidas da SEFAZ que indicam que o fornecedor já faturou o pedido
+  const [faturamentos, setFaturamentos] = useState<Record<string, NfeRecebida[]>>({})
   const [carregando, setCarregando] = useState(true)
   const [pagina, setPagina] = useState(1)
   const [totalPaginas, setTotalPaginas] = useState(1)
@@ -137,6 +140,18 @@ export const PedidosCompraListaPage: React.FC = () => {
         itensPorPagina: 15,
       })
       setPedidos(res.items)
+      buscarFaturamentosDosPedidos(
+        res.items
+          .filter((p) => !['Recebido', 'Cancelado', 'Rascunho'].includes(p.status))
+          .map((p) => ({
+            id: p.id,
+            empresa_id: p.empresa_id,
+            data_emissao: p.data_emissao,
+            fornecedor_documento: p.expand?.fornecedor_id?.cpf_cnpj,
+          })),
+      )
+        .then(setFaturamentos)
+        .catch(() => setFaturamentos({}))
       setTotalPaginas(res.totalPages || 1)
       setTotalItens(res.totalItems || 0)
     } catch (err: unknown) {
@@ -718,7 +733,27 @@ export const PedidosCompraListaPage: React.FC = () => {
                       <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
                         {formatarMoeda(pedido.valor_total)}
                       </td>
-                      <td className="py-3 px-4 text-center">{renderBadgeStatus(pedido.status)}</td>
+                      <td className="py-3 px-4 text-center">
+                        {renderBadgeStatus(pedido.status)}
+                        {faturamentos[pedido.id] && (
+                          <div
+                            className="mt-1"
+                            title={faturamentos[pedido.id]
+                              .map(
+                                (n) =>
+                                  `NF ${n.numero} de ${(n.data_emissao || '').slice(0, 10).split('-').reverse().join('/')}: ${formatarMoeda(n.valor_total || 0)}`,
+                              )
+                              .join('\n')}
+                          >
+                            <Badge
+                              variant="outline"
+                              className="bg-violet-50 text-violet-700 border-violet-300 text-[10px]"
+                            >
+                              Faturado
+                            </Badge>
+                          </div>
+                        )}
+                      </td>
                       <td className="py-3 px-4 text-center font-mono text-slate-600">
                         {percRecebido}
                       </td>
