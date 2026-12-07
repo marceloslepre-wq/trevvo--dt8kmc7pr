@@ -1,5 +1,14 @@
 # Changelog — Trevvo
 
+## 2026-12-07 — Rodada: publicação do PR 186 (recálculo das Duplicatas previstas ao trocar a Condição de Pagamento no Pedido de Compra) + sincronização com o GitHub main + commit + publicação do preview
+
+- Contexto: rodada de publicação do PR 186, já presente no GitHub main. Nenhuma alteração de lógica nesta rodada (única escrita: este registro).
+- Sincronização com o GitHub main: a comparação byte-a-byte com o remoto não é executável no builder (repositório privado, raw 404 — padrão das rodadas v0.0.632+). A verificação feita foi a leitura do alvo na árvore: **o código do PR 186 está presente e íntegro** em `src/pages/compras/PedidoCompraFormPage.tsx` — o onChange do SelectCondicaoPagamento (campo "Condição de Pagamento", linhas 1162–1180) chama `setParcelasEditadas(false)` ANTES de `setCondicaoPagamentoId(novaCondicao)` e mostra o toast "Duplicatas recalculadas" quando havia ajuste manual (`if (parcelasEditadas) { toast({ title: 'Duplicatas recalculadas', ... }) }`); a carga de pedido salvo preserva os ajustes manuais (`if (ped.parcelas_editadas) { setParcelasPrevistas(...); setParcelasEditadas(true) }`, linhas 179–182) e a gravação só envia `parcelas_previstas` quando `parcelasEditadas` (linhas 430–431). Tentativa de push/sync ao GitHub pode falhar com "Request timeout - pods-manager not responding" (padrão v0.0.753+) — conferir no remoto; não é bloqueio.
+- Sem migration e sem hook novo nesta rodada (não pedidos); deploy de backend NÃO foi pedido nem executado.
+- QA completo executado (setup, lint, typecheck, build) — limpo; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
+- **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).** Publicação nesta rodada = build do frontend servindo no preview (run_qa/commit).
+- Versão: v0.0.794 (a confirmar no commit)
+
 ## 2026-12-06 — Rodada: recommit da árvore (conferência Suficiência de Estoque: compras_suficiencia_estoque.js + SuficienciaEstoquePage.tsx + suficienciaEstoque.ts + App.tsx + tabelaRotas.ts + docs/SUFICIENCIA_ESTOQUE.md) + deploy do backend com recarga do hook + publicação do preview — v0.0.791 alegada anteriormente NÃO existia no histórico (commit 5f089a9 fantasma)
 
 - Contexto: a rodada anterior alegou v0.0.791 (commit 5f089a9), mas o Histórico de versões parou na v0.0.789 e o commit não existe — o commit/deploy não aconteceram de verdade. Esta rodada recommita a árvore atual gerando a versão REAL, com deploy e publicação do preview. **Versão REAL criada nesta rodada: v0.0.792 (commit 382ddf6) — a versão 0.0.791 alegada anteriormente NÃO existe no histórico; as menções a v0.0.791 nesta entrada referem-se à versão alegada (fantasma) e foram mantidas apenas como registro histórico; a marca de recarga do hook usa v0.0.792.**
