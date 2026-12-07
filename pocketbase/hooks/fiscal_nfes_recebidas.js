@@ -25,6 +25,8 @@
  * Cron: a cada 15 minutos para as empresas com a busca automática ligada.
  *
  * JSVM: helpers ficam DENTRO de cada callback (sem require e sem spread).
+ *
+ * [recarga 2026-12-07 — rodada de publicação do PR 187 (Notas recebidas da SEFAZ via Focus NFe)]
  */
 
 /**
