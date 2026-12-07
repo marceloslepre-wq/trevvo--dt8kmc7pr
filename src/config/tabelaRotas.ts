@@ -19,6 +19,7 @@ import {
   Percent,
   CreditCard,
   ClipboardCheck,
+  PackageCheck,
   ShoppingBag,
   ShoppingCart,
   PackageSearch,
@@ -472,6 +473,15 @@ export const ROTAS: ItemRota[] = [
     acaoMinima: 'ver',
     ordem: 10,
     icone: FileSpreadsheet,
+  },
+  {
+    rota: '/compras/suficiencia-estoque',
+    rotulo: 'Suficiência de Estoque',
+    grupo: 'Compras',
+    modulo: 'compras',
+    acaoMinima: 'ver',
+    ordem: 11,
+    icone: PackageCheck,
   },
 
   // ---------- Financeiro (rotas conferidas no App.tsx) ----------
