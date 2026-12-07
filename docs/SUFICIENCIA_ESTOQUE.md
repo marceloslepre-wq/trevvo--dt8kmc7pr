@@ -3,6 +3,7 @@
 Tela: `/compras/suficiencia-estoque` (módulo Compras). Hook: `pocketbase/hooks/compras_suficiencia_estoque.js`.
 
 ## Cálculo (backend, sem IA)
+
 - Vendido = saídas `VENDA` do período menos `DEVOLUCAO_VENDA` (empresas selecionadas).
 - Média/dia = vendido / dias do período. Suficiência = estoque atual / média.
 - Dias sem estoque (saldo zerado o dia todo e sem venda) não entram na média ajustada.
@@ -14,6 +15,7 @@ Tela: `/compras/suficiencia-estoque` (módulo Compras). Hook: `pocketbase/hooks/
   `sugestao_sistema` usa a média ajustada (sem atípicas, sem dias sem estoque, média recente se houve queda).
 
 ## Agente
+
 Rota `POST /backend/v1/compras/suficiencia-estoque/agente` (até 30 produtos por chamada; a tela manda só os
 produtos com alguma situação detectada, até 90). Usa o agente nativo `analista-de-compras`, criado em
 Skip Cloud > Agentes:
