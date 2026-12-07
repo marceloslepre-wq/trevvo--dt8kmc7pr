@@ -2,6 +2,7 @@
 
 /**
  * Migration 0179: caixa de entrada das NF-e emitidas CONTRA as empresas (Focus NFe "NFe Recebidas").
+ * (Reempacotada em v0.0.798 para aplicação no banco vivo — sem alteração de lógica.)
  *
  * - nfes_recebidas: uma linha por chave e empresa, com o resumo da Focus, a manifestação e o
  *   XML completo. status: Aguardando XML -> Pronta -> Importando -> Importada (ou Ignorada,

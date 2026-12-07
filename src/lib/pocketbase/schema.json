@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T20:06:33.148Z",
+  "generatedAt": "2026-12-07T20:45:50.896Z",
   "collections": [
     {
       "name": "users",
@@ -14766,6 +14766,263 @@
         }
       ],
       "indexes": ["CREATE INDEX idx_tiktok_estados_estado ON tiktok_oauth_estados (estado)"]
+    },
+    {
+      "name": "nfes_recebidas",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "view": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "assinante_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "empresa_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "chave",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "numero",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "serie",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "emitente_documento",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "emitente_nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "valor_total",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "data_emissao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "situacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "manifestacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nfe_completa",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipo_nfe",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "versao",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "Aguardando XML",
+            "Pronta",
+            "Importando",
+            "Importada",
+            "Ignorada",
+            "Cancelada",
+            "Erro"
+          ]
+        },
+        {
+          "name": "motivo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultimo_erro",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cancelada_emitente",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ciencia_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reservada_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "importada_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nota_entrada_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "xml",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_nfes_receb_empresa_chave ON nfes_recebidas (empresa_id, chave)",
+        "CREATE INDEX idx_nfes_receb_empresa_status ON nfes_recebidas (empresa_id, status)",
+        "CREATE INDEX idx_nfes_receb_assinante ON nfes_recebidas (assinante_id)"
+      ]
+    },
+    {
+      "name": "nfes_recebidas_controle",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "view": "@request.auth.id != '' && assinante_id = @request.auth.assinante_id",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "assinante_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "empresa_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "data_corte",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultima_versao",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultima_sincronizacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultimo_sucesso",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultimo_resultado",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_nfes_receb_ctrl_empresa ON nfes_recebidas_controle (empresa_id)"
+      ]
     }
   ]
 }
