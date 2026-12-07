@@ -7,7 +7,7 @@
 - Sem migration e sem hook novo nesta rodada (não pedidos); deploy de backend NÃO foi pedido nem executado.
 - QA completo executado (setup, lint, typecheck, build) — limpo; testes não rodam nesta plataforma (o projeto não tem suíte executada pelo QA).
 - **Publish de produção NÃO disparado pelo builder**: **Ação manual do usuário: clicar em Publish no Painel do Skip Cloud para publicar em produção (trevvo.sholver.com.br).** Publicação nesta rodada = build do frontend servindo no preview (run_qa/commit).
-- Versão: v0.0.794 (a confirmar no commit)
+- Versão: v0.0.795 (commit 7cff9b4)
 
 ## 2026-12-06 — Rodada: recommit da árvore (conferência Suficiência de Estoque: compras_suficiencia_estoque.js + SuficienciaEstoquePage.tsx + suficienciaEstoque.ts + App.tsx + tabelaRotas.ts + docs/SUFICIENCIA_ESTOQUE.md) + deploy do backend com recarga do hook + publicação do preview — v0.0.791 alegada anteriormente NÃO existia no histórico (commit 5f089a9 fantasma)
 
