@@ -251,3 +251,101 @@ export async function processarNfesRecebidasProntas(
   }
   return resultado
 }
+
+/**
+ * Consulta paginada da caixa de entrada (fornecedor por nome ou CNPJ, período de emissão).
+ */
+export async function consultarNfesRecebidas(params: {
+  empresaId: string
+  busca?: string
+  dataInicio?: string
+  dataFim?: string
+  page?: number
+  perPage?: number
+}): Promise<{ items: NfeRecebida[]; totalItems: number; totalPages: number }> {
+  const filtros = [`empresa_id = '${params.empresaId}'`]
+  const busca = (params.busca || '').trim().replace(/'/g, '')
+  if (busca) {
+    const digitos = busca.replace(/\D/g, '')
+    const partes = [`emitente_nome ~ '${busca}'`]
+    if (digitos.length >= 3) {
+      partes.push(`emitente_documento ~ '${digitos}'`)
+      partes.push(`chave ~ '${digitos}'`)
+    }
+    filtros.push(`(${partes.join(' || ')})`)
+  }
+  if (params.dataInicio) filtros.push(`data_emissao >= '${params.dataInicio}'`)
+  if (params.dataFim) filtros.push(`data_emissao <= '${params.dataFim}T23:59:59~'`)
+  const res = await pb
+    .collection('nfes_recebidas')
+    .getList<NfeRecebida>(params.page || 1, params.perPage || 20, {
+      filter: filtros.join(' && '),
+      sort: '-data_emissao',
+      fields: CAMPOS_LISTA,
+    })
+  return { items: res.items, totalItems: res.totalItems, totalPages: res.totalPages }
+}
+
+export async function obterXmlNfeRecebida(id: string): Promise<string> {
+  const rec = await pb.collection('nfes_recebidas').getOne<{ xml?: string }>(id, {
+    fields: 'id,xml',
+  })
+  return rec.xml || ''
+}
+
+export interface PedidoParaFaturamento {
+  id: string
+  empresa_id: string
+  data_emissao?: string
+  fornecedor_documento?: string
+}
+
+/**
+ * Para cada pedido, as NF-e que o fornecedor emitiu contra a empresa a partir da data do
+ * pedido (indica que o fornecedor já faturou). Uma consulta por empresa.
+ */
+export async function buscarFaturamentosDosPedidos(
+  pedidos: PedidoParaFaturamento[],
+): Promise<Record<string, NfeRecebida[]>> {
+  const resultado: Record<string, NfeRecebida[]> = {}
+  const validos = pedidos
+    .map((p) => ({ ...p, doc: (p.fornecedor_documento || '').replace(/\D/g, '') }))
+    .filter((p) => p.doc.length >= 11 && p.empresa_id)
+  const porEmpresa: Record<string, typeof validos> = {}
+  for (const p of validos) {
+    if (!porEmpresa[p.empresa_id]) porEmpresa[p.empresa_id] = []
+    porEmpresa[p.empresa_id].push(p)
+  }
+  for (const empresaId of Object.keys(porEmpresa)) {
+    const lista = porEmpresa[empresaId]
+    const docs = Array.from(new Set(lista.map((p) => p.doc)))
+    const menorData = lista
+      .map((p) => (p.data_emissao || '').slice(0, 10))
+      .filter(Boolean)
+      .sort()[0]
+    let filtro = `empresa_id = '${empresaId}' && status != 'Cancelada' && (${docs
+      .map((d) => `emitente_documento = '${d}'`)
+      .join(' || ')})`
+    if (menorData) filtro += ` && data_emissao >= '${menorData}'`
+    let notas: NfeRecebida[] = []
+    try {
+      notas = await pb.collection('nfes_recebidas').getFullList<NfeRecebida>({
+        filter: filtro,
+        sort: 'data_emissao',
+        fields: CAMPOS_LISTA,
+      })
+    } catch {
+      notas = []
+    }
+    for (const p of lista) {
+      const desde = (p.data_emissao || '').slice(0, 10)
+      const daNota = notas.filter(
+        (n) =>
+          n.emitente_documento === p.doc &&
+          (!desde || (n.data_emissao || '').slice(0, 10) >= desde),
+      )
+      if (daNota.length > 0) resultado[p.id] = daNota
+    }
+  }
+  return resultado
+}

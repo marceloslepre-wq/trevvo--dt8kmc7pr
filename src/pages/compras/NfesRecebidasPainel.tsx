@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronUp, CloudDownload, RefreshCw } from 'lucide-react'
+import { ChevronDown, ChevronUp, CloudDownload, FileText, RefreshCw, Search } from 'lucide-react'
+import { abrirJanela, mostrarDanfe } from '@/lib/danfe'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
@@ -14,7 +15,9 @@ import {
   NfeRecebida,
   StatusNfeRecebida,
   configurarNfesRecebidas,
+  consultarNfesRecebidas,
   listarNfesRecebidas,
+  obterXmlNfeRecebida,
   marcarNfeRecebida,
   obterControleNfesRecebidas,
   processarNfesRecebidasProntas,
@@ -61,24 +64,46 @@ export const NfesRecebidasPainel: React.FC<{ onNotasCriadas?: () => void }> = ({
   const [aberto, setAberto] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [dataCorte, setDataCorte] = useState('')
+  const [pendentes, setPendentes] = useState(0)
+  const [busca, setBusca] = useState('')
+  const [dataInicio, setDataInicio] = useState('')
+  const [dataFim, setDataFim] = useState('')
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
+  const [totalItems, setTotalItems] = useState(0)
+  const [abrindoDanfe, setAbrindoDanfe] = useState<string | null>(null)
   const processandoRef = useRef(false)
 
   const carregar = useCallback(async () => {
     if (!empresaAtiva) return
     try {
-      const [ctrl, lista] = await Promise.all([
+      const [ctrl, res, pend] = await Promise.all([
         obterControleNfesRecebidas(empresaAtiva.id),
-        listarNfesRecebidas(empresaAtiva.id, { limite: 30 }),
+        consultarNfesRecebidas({
+          empresaId: empresaAtiva.id,
+          busca,
+          dataInicio: dataInicio || undefined,
+          dataFim: dataFim || undefined,
+          page,
+          perPage: 20,
+        }),
+        listarNfesRecebidas(empresaAtiva.id, {
+          status: ['Aguardando XML', 'Pronta', 'Importando', 'Erro'],
+          limite: 100,
+        }),
       ])
       setControle(ctrl)
-      setNotas(lista)
+      setNotas(res.items)
+      setTotalItems(res.totalItems)
+      setTotalPages(Math.max(1, res.totalPages))
+      setPendentes(pend.length)
       setDataCorte(ctrl?.data_corte || new Date().toISOString().slice(0, 10))
     } catch {
       // coleção ainda não existe (migration não aplicada): painel fica vazio
       setControle(null)
       setNotas([])
     }
-  }, [empresaAtiva])
+  }, [empresaAtiva, busca, dataInicio, dataFim, page])
 
   const processarProntas = useCallback(async () => {
     if (!empresaAtiva || !podeImportar || processandoRef.current) return
@@ -111,6 +136,47 @@ export const NfesRecebidasPainel: React.FC<{ onNotasCriadas?: () => void }> = ({
     carregar().then(() => processarProntas())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empresaAtiva?.id])
+
+  // Paginação: recarrega só a lista
+  useEffect(() => {
+    if (aberto) carregar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page])
+
+  const filtrar = () => {
+    if (page !== 1) setPage(1)
+    else carregar()
+  }
+
+  const verDanfe = async (n: NfeRecebida) => {
+    const janela = abrirJanela()
+    if (!janela) {
+      toast({
+        title: 'Pop-up bloqueado',
+        description: 'Permita pop-ups para este site e clique de novo.',
+        variant: 'destructive',
+      })
+      return
+    }
+    setAbrindoDanfe(n.id)
+    try {
+      const xml = await obterXmlNfeRecebida(n.id)
+      if (!xml) throw new Error('O XML desta nota ainda não chegou.')
+      await mostrarDanfe(janela, xml, {
+        cancelada: n.status === 'Cancelada' || !!n.cancelada_emitente,
+        rodape: 'Gerada pelo Trevvo a partir do XML recebido da SEFAZ (Focus NFe)',
+      })
+    } catch (err: unknown) {
+      janela.close()
+      toast({
+        title: 'Não foi possível abrir a DANFE',
+        description: err instanceof Error ? err.message : '',
+        variant: 'destructive',
+      })
+    } finally {
+      setAbrindoDanfe(null)
+    }
+  }
 
   const buscarAgora = async () => {
     if (!empresaAtiva) return
@@ -181,9 +247,6 @@ export const NfesRecebidasPainel: React.FC<{ onNotasCriadas?: () => void }> = ({
 
   if (!empresaAtiva) return null
 
-  const pendentes = notas.filter((n) =>
-    ['Aguardando XML', 'Pronta', 'Importando', 'Erro'].includes(n.status),
-  ).length
   const ativo = !!controle?.ativo
 
   return (
@@ -266,10 +329,43 @@ export const NfesRecebidasPainel: React.FC<{ onNotasCriadas?: () => void }> = ({
             </Button>
           </div>
 
+          <div className="flex flex-col md:flex-row gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="Fornecedor (nome ou CNPJ) ou chave..."
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && filtrar()}
+                className="pl-9 h-8 text-xs"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-slate-500">Emissão de</span>
+              <Input
+                type="date"
+                value={dataInicio}
+                onChange={(e) => setDataInicio(e.target.value)}
+                className="h-8 w-36 text-xs"
+              />
+              <span className="text-slate-500">até</span>
+              <Input
+                type="date"
+                value={dataFim}
+                onChange={(e) => setDataFim(e.target.value)}
+                className="h-8 w-36 text-xs"
+              />
+              <Button size="sm" variant="secondary" onClick={filtrar}>
+                Filtrar
+              </Button>
+            </div>
+          </div>
+
           {notas.length === 0 ? (
             <p className="text-slate-500 py-4 text-center">
-              Nenhuma nota recebida ainda. Para funcionar, ligue "Recebimento de NFes" no cadastro
-              desta empresa no painel da Focus NFe.
+              {busca || dataInicio || dataFim
+                ? 'Nenhuma nota recebida com esses filtros.'
+                : 'Nenhuma nota recebida ainda. Para funcionar, ligue "Recebimento de NFes" no cadastro desta empresa no painel da Focus NFe.'}
             </p>
           ) : (
             <div className="overflow-x-auto border border-slate-200 rounded-lg">
@@ -317,6 +413,22 @@ export const NfesRecebidasPainel: React.FC<{ onNotasCriadas?: () => void }> = ({
                         )}
                       </td>
                       <td className="py-2 px-3 text-right whitespace-nowrap">
+                        {n.nfe_completa && n.status !== 'Aguardando XML' ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="gap-1"
+                            disabled={abrindoDanfe === n.id}
+                            onClick={() => verDanfe(n)}
+                          >
+                            <FileText size={14} />
+                            DANFE
+                          </Button>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 mr-2">
+                            DANFE quando o XML chegar
+                          </span>
+                        )}
                         {n.status === 'Importada' && n.nota_entrada_id && (
                           <Button
                             size="sm"
@@ -349,6 +461,30 @@ export const NfesRecebidasPainel: React.FC<{ onNotasCriadas?: () => void }> = ({
                   ))}
                 </tbody>
               </table>
+              <div className="flex items-center justify-between px-3 py-2 bg-slate-50 text-slate-500">
+                <span>{totalItems} nota(s)</span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => p - 1)}
+                  >
+                    Anterior
+                  </Button>
+                  <span>
+                    {page} / {totalPages}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Próxima
+                  </Button>
+                </div>
+              </div>
             </div>
           )}
         </CardContent>
