@@ -55,6 +55,7 @@ import { listarUsuarios, Usuario } from '@/services/usuarios'
 import { Produto } from '@/services/produtos'
 import { obterSaldoAtual } from '@/services/estoque'
 import { CardImpactoFinanceiro } from '@/pages/compras/CardImpactoFinanceiro'
+import { buscarFaturamentosDosPedidos, NfeRecebida } from '@/services/nfesRecebidas'
 import { ParcelaPrevista, dataBaseParcelas, normalizarParcelas } from '@/services/impactoCompra'
 import {
   PedidoCompraCompleto,
@@ -102,6 +103,8 @@ export const PedidoCompraFormPage: React.FC = () => {
   // Cabeçalho
   const [fornecedorId, setFornecedorId] = useState<string>('')
   const [fornecedorSelecionado, setFornecedorSelecionado] = useState<Fornecedor | null>(null)
+  // NF-e recebidas da SEFAZ que o fornecedor emitiu desde a data do pedido
+  const [notasFaturadas, setNotasFaturadas] = useState<NfeRecebida[]>([])
   const [compradorId, setCompradorId] = useState<string>('')
   const [dataEmissao, setDataEmissao] = useState<string>(new Date().toISOString().slice(0, 10))
   const [dataPrevisaoEntrega, setDataPrevisaoEntrega] = useState<string>('')
@@ -136,6 +139,27 @@ export const PedidoCompraFormPage: React.FC = () => {
 
   // Status atual
   const statusAtual: StatusPedidoCompra = pedidoOriginal ? pedidoOriginal.status : 'Rascunho'
+  useEffect(() => {
+    if (
+      !pedidoOriginal ||
+      !fornecedorSelecionado?.cpf_cnpj ||
+      ['Rascunho', 'Recebido', 'Cancelado'].includes(pedidoOriginal.status)
+    ) {
+      setNotasFaturadas([])
+      return
+    }
+    buscarFaturamentosDosPedidos([
+      {
+        id: pedidoOriginal.id,
+        empresa_id: pedidoOriginal.empresa_id,
+        data_emissao: pedidoOriginal.data_emissao,
+        fornecedor_documento: fornecedorSelecionado.cpf_cnpj,
+      },
+    ])
+      .then((r) => setNotasFaturadas(r[pedidoOriginal.id] || []))
+      .catch(() => setNotasFaturadas([]))
+  }, [pedidoOriginal, fornecedorSelecionado])
+
   const isRascunho = statusAtual === 'Rascunho'
   const isImutavel =
     statusAtual === 'Parcialmente recebido' ||
@@ -1031,6 +1055,23 @@ export const PedidoCompraFormPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Fornecedor já faturou (NF-e recebida da SEFAZ desde a data do pedido) */}
+      {notasFaturadas.length > 0 && (
+        <div className="print:hidden p-3 bg-violet-50 border border-violet-200 rounded-lg text-xs text-violet-800 flex items-start gap-2">
+          <AlertCircle className="h-4 w-4 text-violet-600 shrink-0 mt-0.5" />
+          <div>
+            <strong>Fornecedor já faturou:</strong>{' '}
+            {notasFaturadas
+              .map(
+                (n) =>
+                  `NF nº ${n.numero} em ${(n.data_emissao || '').slice(0, 10).split('-').reverse().join('/')}, ${formatarMoeda(n.valor_total || 0)}`,
+              )
+              .join('; ')}
+            . Veja em Compras &gt; Notas de Entrada &gt; Notas recebidas da SEFAZ.
+          </div>
+        </div>
+      )}
 
       {/* Alertas de status imutáveis */}
       {isImutavel && (
