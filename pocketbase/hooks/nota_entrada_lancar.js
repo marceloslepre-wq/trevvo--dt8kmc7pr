@@ -363,6 +363,105 @@ routerAdd('POST', '/notas-entrada/lancar', (c) => {
         throw new Error('A nota não possui itens.')
       }
 
+      // 2b. Bonificação dentro da nota (itens CFOP x910, em nota que não é toda de bonificação).
+      // Valor a pagar = total - valor bruto dos bonificados. O custo total da nota fica o valor
+      // pago menos os créditos: a bonificação baixa o custo de todos os itens (caixa "ratear")
+      // ou só dos escolhidos (recebe_bonificacao; sem nenhum, dos próprios bonificados, que
+      // ficam com custo zero, e a sobra vai para os demais).
+      // Mesma conta de src/services/bonificacaoEntrada.ts: mantenha as duas iguais.
+      const bonifPorItem = {}
+      let valorBonificacao = 0
+      {
+        const ehBonif = function (it) {
+          const c1 = String(it.getString('cfop_fornecedor') || '').replace(/[^0-9]/g, '')
+          const c2 = String(it.getString('cfop_entrada') || '').replace(/[^0-9]/g, '')
+          return /^[1-7]910$/.test(c1) || /^[1-7]910$/.test(c2)
+        }
+        const liq = {}
+        let totalLiq = 0
+        for (let i = 0; i < itens.length; i++) {
+          const it = itens[i]
+          const q = it.getFloat('quantidade_estoque') || 0
+          const tot =
+            it.getFloat('custo_total_item') || (it.getFloat('custo_unitario_estoque') || 0) * q
+          liq[it.id] = Math.max(0, tot)
+          totalLiq += liq[it.id]
+          if (tipoEntrada !== 'Bonificação' && ehBonif(it)) {
+            valorBonificacao +=
+              (it.getFloat('valor_produto') || 0) -
+              (it.getFloat('valor_desconto') || 0) +
+              (it.getFloat('valor_frete') || 0) +
+              (it.getFloat('valor_seguro') || 0) +
+              (it.getFloat('valor_outras') || 0) +
+              (it.getFloat('valor_ipi') || 0) +
+              (it.getFloat('valor_icms_st') || 0) +
+              (it.getFloat('valor_fcp_st') || 0)
+          }
+        }
+        valorBonificacao = Math.round(valorBonificacao * 100) / 100
+        if (valorBonificacao > 0 && totalLiq > 0) {
+          const ratear = nota.getBool('ratear_bonificacao')
+          let algumEscolhido = false
+          for (let i = 0; i < itens.length; i++) {
+            if (itens[i].getBool('recebe_bonificacao')) algumEscolhido = true
+          }
+          const recebe = function (it) {
+            if (ratear) return true
+            return algumEscolhido ? it.getBool('recebe_bonificacao') : ehBonif(it)
+          }
+          const red = {}
+          for (let i = 0; i < itens.length; i++) red[itens[i].id] = 0
+          if (ratear) {
+            const fator = Math.min(1, valorBonificacao / totalLiq)
+            for (let i = 0; i < itens.length; i++) red[itens[i].id] = liq[itens[i].id] * fator
+          } else {
+            let somaR = 0
+            for (let i = 0; i < itens.length; i++) if (recebe(itens[i])) somaR += liq[itens[i].id]
+            let usado = 0
+            if (somaR > 0) {
+              for (let i = 0; i < itens.length; i++) {
+                const it = itens[i]
+                if (!recebe(it)) continue
+                red[it.id] = Math.min(liq[it.id], (valorBonificacao * liq[it.id]) / somaR)
+                usado += red[it.id]
+              }
+            }
+            const sobra = valorBonificacao - usado
+            if (sobra > 0.005) {
+              let somaO = 0
+              for (let i = 0; i < itens.length; i++) {
+                if (!recebe(itens[i]) && liq[itens[i].id] > 0) somaO += liq[itens[i].id]
+              }
+              if (somaO > 0) {
+                for (let i = 0; i < itens.length; i++) {
+                  const it = itens[i]
+                  if (recebe(it) || liq[it.id] <= 0) continue
+                  red[it.id] = Math.min(liq[it.id], (sobra * liq[it.id]) / somaO)
+                }
+              }
+            }
+          }
+          for (let i = 0; i < itens.length; i++) {
+            const it = itens[i]
+            const q = it.getFloat('quantidade_estoque') || 0
+            const novoTotal = Math.max(0, liq[it.id] - red[it.id])
+            const unit = q > 0 ? Math.round((novoTotal / q) * 10000) / 10000 : 0
+            bonifPorItem[it.id] = {
+              bonificado: ehBonif(it),
+              reducao: Math.round(red[it.id] * 100) / 100,
+              custoUnit: unit,
+            }
+            it.set('ajuste_bonificacao', Math.round(red[it.id] * 100) / 100)
+            it.set('custo_unitario_estoque', unit)
+            txApp.save(it)
+          }
+        }
+      }
+      const valorAPagarNota = Math.max(
+        0,
+        Math.round((valorTotalNota - valorBonificacao) * 100) / 100,
+      )
+
       let somaItens = 0
       for (let i = 0; i < itens.length; i++) {
         const item = itens[i]
@@ -419,10 +518,12 @@ routerAdd('POST', '/notas-entrada/lancar', (c) => {
           for (let p = 0; p < parcelas.length; p++) {
             somaParcelas += parcelas[p].getFloat('valor') || 0
           }
-          const difParcelas = Math.abs(somaParcelas - valorTotalNota)
+          const difParcelas = Math.abs(somaParcelas - valorAPagarNota)
           if (difParcelas > 0.05) {
             throw new Error(
-              `Soma das parcelas (R$ ${somaParcelas.toFixed(2)}) difere do total da nota (R$ ${valorTotalNota.toFixed(2)}) em mais de R$ 0,05.`,
+              valorBonificacao > 0
+                ? `Soma das parcelas (R$ ${somaParcelas.toFixed(2)}) difere do valor a pagar (R$ ${valorAPagarNota.toFixed(2)} = total menos bonificação de R$ ${valorBonificacao.toFixed(2)}) em mais de R$ 0,05.`
+                : `Soma das parcelas (R$ ${somaParcelas.toFixed(2)}) difere do total da nota (R$ ${valorTotalNota.toFixed(2)}) em mais de R$ 0,05.`,
             )
           }
         }
@@ -467,6 +568,7 @@ routerAdd('POST', '/notas-entrada/lancar', (c) => {
         const controlaEstoqueProd = prod.getBool('controla_estoque')
         const qtdEstoque = item.getFloat('quantidade_estoque') || 0
         const custoUnitarioEstoque = item.getFloat('custo_unitario_estoque') || 0
+        const bonifItem = bonifPorItem[item.id] || null
 
         // Se movimenta estoque
         if (controlaEstoqueProd && movimentaEstoqueCfop && qtdEstoque > 0) {
@@ -647,6 +749,7 @@ routerAdd('POST', '/notas-entrada/lancar', (c) => {
           const dataPc = String(dataEmissao || dataEntrada || '').slice(0, 10)
           const dataAnteriorPc = String(prod.getString('data_ultima_compra') || '').slice(0, 10)
           if (
+            !(bonifItem && bonifItem.bonificado) &&
             qtdPc > 0 &&
             brutoPc > 0 &&
             (!dataAnteriorPc || !dataPc || dataPc >= dataAnteriorPc)
@@ -687,7 +790,11 @@ routerAdd('POST', '/notas-entrada/lancar', (c) => {
         let margemNova = prod.getFloat('margem_percentual') || 0
         const precoVendaAtual = prod.getFloat('preco_venda') || 0
 
-        if (atualizarCustoProdutos && custoUnitarioEstoque > 0) {
+        // Item que recebeu a bonificação pode ficar com custo zero (bonificado sem custo)
+        if (
+          atualizarCustoProdutos &&
+          (custoUnitarioEstoque > 0 || (bonifItem && bonifItem.reducao > 0))
+        ) {
           precoCustoNovo = custoUnitarioEstoque
           const despesasPct = prod.getFloat('outras_despesas_percentual') || 0
           // Rebaixa (bonificação do fornecedor) reduz o custo final gerencial
@@ -910,7 +1017,8 @@ routerAdd('POST', '/notas-entrada/lancar', (c) => {
         // Se a nota tiver condição de pagamento a prazo e nenhuma parcela,
         // gerar as parcelas pela condição antes de criar o contas a pagar
         const condicaoPagamentoId = nota.getString('condicao_pagamento_id') || ''
-        const valorTotalNota = nota.getFloat('valor_total') || 0
+        // Com bonificação na nota, as parcelas e o título são do valor a pagar
+        const valorTotalNota = valorAPagarNota
 
         if (parcelasNota.length === 0 && condicaoPagamentoId && valorTotalNota > 0) {
           try {
@@ -1075,7 +1183,7 @@ routerAdd('POST', '/notas-entrada/lancar', (c) => {
           }
         } else {
           // Nota sem parcelas (à vista / parcela única)
-          const valorTotalNota = nota.getFloat('valor_total') || 0
+          const valorTotalNota = valorAPagarNota
           const tituloRec = new Record(pagarCol)
           tituloRec.set('empresa_id', empresaId)
           tituloRec.set('fornecedor_id', fornecedorId)
