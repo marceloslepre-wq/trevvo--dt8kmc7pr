@@ -198,7 +198,8 @@ export default function ImportarContasPagarDialog({ aberto, onFechar, onConcluid
       const empresaPorCnpj = new Map<string, { id: string; nome: string }>()
       for (const emp of empresas) {
         const c = normalizarCpfCnpj(emp.cnpj)
-        if (c) empresaPorCnpj.set(c, { id: emp.id, nome: emp.nome_fantasia || emp.razao_social || c })
+        if (c)
+          empresaPorCnpj.set(c, { id: emp.id, nome: emp.nome_fantasia || emp.razao_social || c })
       }
 
       // Fornecedores do assinante, pelo CNPJ (a regra da coleção limita ao assinante do usuário)
@@ -215,11 +216,13 @@ export default function ImportarContasPagarDialog({ aberto, onFechar, onConcluid
 
       // Plano de contas analítico, pelo código
       const planos = await comRepeticao(() =>
-        pb.collection('plano_contas').getFullList<{ id: string; codigo: string; natureza: string }>({
-          fields: 'id,codigo,natureza',
-          filter: assinanteId ? `assinante_id = '${assinanteId}'` : '',
-          batch: 500,
-        }),
+        pb
+          .collection('plano_contas')
+          .getFullList<{ id: string; codigo: string; natureza: string }>({
+            fields: 'id,codigo,natureza',
+            filter: assinanteId ? `assinante_id = '${assinanteId}'` : '',
+            batch: 500,
+          }),
       )
       const planoPorCodigo = new Map<string, { id: string; natureza: string }>()
       planos.forEach((p) => planoPorCodigo.set((p.codigo || '').trim(), p))
@@ -280,14 +283,16 @@ export default function ImportarContasPagarDialog({ aberto, onFechar, onConcluid
 
         const erro = (motivo: string): Linha => ({ ...base, situacao: 'erro', motivo })
         if (!emp) return erro('Empresa do CNPJ não encontrada entre as suas empresas')
-        if (!fornecedorCnpj || !validarCNPJ(fornecedorCnpj)) return erro('CNPJ do fornecedor inválido')
+        if (!fornecedorCnpj || !validarCNPJ(fornecedorCnpj))
+          return erro('CNPJ do fornecedor inválido')
         if (!fornecedorId && !base.fornecedor_nome) return erro('Fornecedor novo sem nome')
         if (!base.numero_documento) return erro('Documento vazio')
         if (!dataValida(base.data_emissao)) return erro('Data de emissão inválida')
         if (!dataValida(base.data_vencimento)) return erro('Data de vencimento inválida')
         if (!Number.isFinite(valor) || valor <= 0) return erro('Valor inválido')
         if (!plano) return erro(`Plano de contas ${base.plano_codigo} não encontrado`)
-        if (plano.natureza !== 'Analítica') return erro(`Plano ${base.plano_codigo} não é analítico`)
+        if (plano.natureza !== 'Analítica')
+          return erro(`Plano ${base.plano_codigo} não é analítico`)
 
         const chaveArquivo = `${emp.id}|${fornecedorCnpj}|${chaveDocumento(base.numero_documento)}|${numeroParcela(base.parcela)}`
         if (vistosNoArquivo.has(chaveArquivo)) return erro('Título repetido no arquivo')
@@ -426,8 +431,8 @@ export default function ImportarContasPagarDialog({ aberto, onFechar, onConcluid
         <DialogHeader>
           <DialogTitle>Importar contas a pagar (Uniplus)</DialogTitle>
           <DialogDescription>
-            CSV separado por ponto e vírgula. A empresa e o fornecedor são achados pelo CNPJ, títulos
-            que já existem são pulados e nada é gravado antes de você conferir a prévia.
+            CSV separado por ponto e vírgula. A empresa e o fornecedor são achados pelo CNPJ,
+            títulos que já existem são pulados e nada é gravado antes de você conferir a prévia.
           </DialogDescription>
         </DialogHeader>
 

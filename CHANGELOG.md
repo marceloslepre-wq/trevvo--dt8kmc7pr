@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [recarga 2026-12-08 — PR 192 (custo médio refeito em todas as lojas)]
+
+- Rodada curta de publicação do PR 192, já sincronizado do GitHub. Nenhuma lógica de código alterada — únicas escritas: entrada no CHANGELOG e marca de recarga no hook.
+- `.env`/`set_env`: `VITE_POCKETBASE_URL` corrigida de shrd03 de volta para shrd00 (https://erp-de-gestao-comercial-24560.shrd00.internal.goskip.dev) — regressão da sincronização GitHub→Skip (mesma lição das v0.0.694/v0.0.800); set_env reafirmado (fonte efetiva em runtime).
+- Hook `notas_entrada_corrigir_credito_icms.js` reimplantado com marca de recarga no cabeçalho (`[recarga 2026-12-08 PR 192]`, padrão v0.0.641); deploy_backend ok. Rota POST /backend/v1/notas-entrada/corrigir-credito-icms confirmada na listagem de hooks do backend vivo (modos: previa/executar/custo_medio_previa/custo_medio_executar). Nenhuma chamada feita à rota (regra da rodada); 401 garantido por código (authRecord na 1ª linha). Sem migration nova no PR.
+- QA (typecheck + build) passou sem erros; versão publicada no Histórico pelo commit desta rodada.
+
 ## [recarga 2026-12-08 — PR 189 (crédito de ICMS na entrada de notas)]
 
 - `.env` (arquivo) e `set_env`: `VITE_POCKETBASE_URL` já apontava para shrd00 (https://erp-de-gestao-comercial-24560.shrd00.internal.goskip.dev) — confirmado, não regravado no arquivo; set_env reafirmado (fonte efetiva em runtime, lições v0.0.694/v0.0.800).

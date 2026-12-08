@@ -1,5 +1,5 @@
 /// <reference path="../types.d.ts" />
-// [recarga 2026-12-08 PR 190] recarga do arquivo para o empacotamento pegar o hook alterado (lição v0.0.641)
+// [recarga 2026-12-08 PR 190] [recarga 2026-12-08 PR 192 — custo médio refeito em todas as lojas] recarga do arquivo para o empacotamento pegar o hook alterado (lição v0.0.641)
 
 /**
  * Correção do crédito de ICMS em notas de entrada (08/12/2026)
