@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [recarga 2026-12-08 — PR 189 (crédito de ICMS na entrada de notas)]
+
+- `.env` (arquivo) e `set_env`: `VITE_POCKETBASE_URL` já apontava para shrd00 (https://erp-de-gestao-comercial-24560.shrd00.internal.goskip.dev) — confirmado, não regravado no arquivo; set_env reafirmado (fonte efetiva em runtime, lições v0.0.694/v0.0.800).
+- Arquivos do PR confirmados na árvore: `pocketbase/hooks/notas_entrada_corrigir_credito_icms.js` e `src/components/compras/CorrigirCreditoIcmsDialog.tsx` (sem migration nova).
+- Primeiro `deploy_backend` NÃO carregou o hook novo (padrão conhecido: arquivo novo de hook não é pego pelo empacotamento). Aplicada marca de recarga em comentário de cabeçalho (`[recarga 2026-12-08]`, padrão v0.0.641) e reimplantado: hook `notas_entrada_corrigir_credito_icms` com POST /backend/v1/notas-entrada/corrigir-credito-icms visível na listagem de hooks do backend vivo (produção).
+- Teste anônimo da rota (POST sem login, padrão diag v0.0.632 com cronAdd + $http.send em hook diag temporário `diag_credito_icms.js`, não commitado com código): logs das fontes hooks/crons vieram abortados do servidor ("Could not read logs: This operation was aborted") e o orçamento de list_logs esgotou; fetch_url só envia GET. Evidência de existência da rota = rota listada no backend vivo + 401 garantido por código (`if (!authRecord) return c.json(401, ...)` primeira linha do handler). Hook diag esvaziado (padrão v0.0.632) antes do commit.
+- Nenhuma lógica de código alterada nesta rodada — única escrita em código é a marca de recarga no cabeçalho do hook.
+
 ## [recarga 2026-12-07 — PR 187 (Notas recebidas da SEFAZ via Focus NFe)]
 
 - `.env`/`set_env`: `VITE_POCKETBASE_URL` corrigida de shrd03 para shrd00 (https://erp-de-gestao-comercial-24560.shrd00.internal.goskip.dev) — lição v0.0.694 (set_env é a fonte única; nunca voltar ao shrd03, resolve 404 "Missing collection context." em /compras/notas-entrada listando nfes_recebidas).
