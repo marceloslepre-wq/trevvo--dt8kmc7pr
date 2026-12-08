@@ -6,12 +6,17 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import pb from '@/lib/pocketbase/client'
 import { toast } from '@/hooks/use-toast'
+import { useAuth } from '@/contexts/AuthContext'
+import { Separacao, salvarSeparacao, separacoesDasVendas } from '@/services/separacaoEnvio'
 
 /**
- * Lista de separação dos pedidos da Tray (somente leitura).
- * Soma os produtos dos pedidos já faturados no Trevvo (NF-e autorizada) para ir separando
- * enquanto o marketplace não libera a etiqueta. Opcionalmente inclui os pedidos em aberto.
- * "Separado" é só uma marcação neste navegador (não grava nada no Trevvo nem na Tray).
+ * Lista de separação dos pedidos de marketplace / site (Vendas > Separação de pedidos).
+ * Soma os produtos dos pedidos vindos de fora (qualquer origem_externa: Tray hoje, e os
+ * marketplaces diretos quando importarem pedidos) para separar enquanto o marketplace não
+ * libera a etiqueta. Opcionalmente inclui os pedidos em aberto.
+ * "Separado" é gravado em vendas_separacao, o mesmo controle do Trevvo Móvel (Separação e
+ * envio): todos os itens com a quantidade cheia em itens_separados. Não altera venda,
+ * estoque nem nota.
  */
 
 interface Props {
@@ -29,6 +34,7 @@ interface Pedido {
 }
 
 interface Item {
+  id: string
   venda_id: string
   produto_id: string
   descricao: string
@@ -39,21 +45,6 @@ interface Item {
   localizacao: string
 }
 
-const CHAVE_SEPARADOS = 'trevvo-separacao-tray'
-const lerSeparados = (): Record<string, boolean> => {
-  try {
-    return JSON.parse(localStorage.getItem(CHAVE_SEPARADOS) || '{}') || {}
-  } catch {
-    return {}
-  }
-}
-const gravarSeparados = (v: Record<string, boolean>) => {
-  try {
-    localStorage.setItem(CHAVE_SEPARADOS, JSON.stringify(v))
-  } catch {
-    /* sem armazenamento: só não lembra */
-  }
-}
 const dataBr = (d: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '')
   return m ? `${m[3]}/${m[2]}` : '-'
@@ -63,8 +54,20 @@ const esc = (v: string) =>
     c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;',
   )
 const qtd = (n: number) => n.toLocaleString('pt-BR')
+const msgErro = (err: unknown) => (err instanceof Error ? err.message : 'Tente novamente.')
 
-const ListaSeparacaoTray: React.FC<Props> = ({ empresaId }) => {
+/** Pedido separado = embalado, ou todos os itens com a quantidade cheia separada. */
+const estaSeparado = (sep: Separacao | undefined, itensDoPedido: Item[]) => {
+  if (!sep) return false
+  if (sep.status === 'Embalado') return true
+  if (itensDoPedido.length === 0) return false
+  const feitos = sep.itens_separados || {}
+  return itensDoPedido.every((it) => (Number(feitos[it.id]) || 0) >= it.quantidade)
+}
+
+const ListaSeparacao: React.FC<Props> = ({ empresaId }) => {
+  const { user } = useAuth()
+  const nomeUsuario = user?.name || 'Usuário'
   const [dias, setDias] = useState(7)
   const [incluirAbertos, setIncluirAbertos] = useState(false)
   const [canal, setCanal] = useState('')
@@ -72,7 +75,8 @@ const ListaSeparacaoTray: React.FC<Props> = ({ empresaId }) => {
   const [carregando, setCarregando] = useState(false)
   const [pedidos, setPedidos] = useState<Pedido[]>([])
   const [itens, setItens] = useState<Item[]>([])
-  const [separados, setSeparados] = useState<Record<string, boolean>>(lerSeparados)
+  const [separacoes, setSeparacoes] = useState<Record<string, Separacao>>({})
+  const [salvando, setSalvando] = useState<Record<string, boolean>>({})
   const [mostrarSeparados, setMostrarSeparados] = useState(false)
   const [carregado, setCarregado] = useState(false)
 
@@ -89,14 +93,15 @@ const ListaSeparacaoTray: React.FC<Props> = ({ empresaId }) => {
         id: string
         numero: number
         status: string
+        origem_externa: string
         canal_externo: string
         pedido_marketplace: string
         enviar_ate: string
         expand?: { cliente_id?: { nome_razao_social?: string } }
       }>({
-        filter: `empresa_id = '${empresaId}' && origem_externa = 'tray' && ativo = true && data_emissao >= '${desde}' && ${statusFiltro}`,
+        filter: `empresa_id = '${empresaId}' && origem_externa != '' && ativo = true && data_emissao >= '${desde}' && ${statusFiltro}`,
         fields:
-          'id,numero,status,canal_externo,pedido_marketplace,enviar_ate,expand.cliente_id.nome_razao_social',
+          'id,numero,status,origem_externa,canal_externo,pedido_marketplace,enviar_ate,expand.cliente_id.nome_razao_social',
         expand: 'cliente_id',
         sort: 'enviar_ate,numero',
         batch: 500,
@@ -106,7 +111,7 @@ const ListaSeparacaoTray: React.FC<Props> = ({ empresaId }) => {
         id: r.id,
         numero: r.numero,
         status: r.status,
-        canal: r.canal_externo || 'LOJA',
+        canal: (r.canal_externo || '').trim() || (r.origem_externa || '').toUpperCase() || 'LOJA',
         pedido_marketplace: r.pedido_marketplace || '',
         enviar_ate: r.enviar_ate || '',
         cliente: r.expand?.cliente_id?.nome_razao_social || '-',
@@ -116,46 +121,69 @@ const ListaSeparacaoTray: React.FC<Props> = ({ empresaId }) => {
         const lote = peds.slice(i, i + 40)
         const filtro = lote.map((p) => `venda_id = '${p.id}'`).join(' || ')
         const rs = await pb.collection('vendas_itens').getFullList<{
+          id: string
           venda_id: string
           produto_id: string
           descricao: string
           unidade: string
           quantidade: number
+          quantidade_devolvida?: number
           expand?: { produto_id?: { codigo?: number; gtin?: string; localizacao?: string } }
         }>({
-          filter: `(${filtro})`,
+          filter: `ativo = true && (${filtro})`,
           fields:
-            'venda_id,produto_id,descricao,unidade,quantidade,expand.produto_id.codigo,expand.produto_id.gtin,expand.produto_id.localizacao',
+            'id,venda_id,produto_id,descricao,unidade,quantidade,quantidade_devolvida,expand.produto_id.codigo,expand.produto_id.gtin,expand.produto_id.localizacao',
           expand: 'produto_id',
+          sort: 'item',
           batch: 500,
           requestKey: null,
         })
         for (const r of rs) {
+          const q = Math.max(0, (Number(r.quantidade) || 0) - (Number(r.quantidade_devolvida) || 0))
+          if (q <= 0) continue
           its.push({
+            id: r.id,
             venda_id: r.venda_id,
             produto_id: r.produto_id,
             descricao: r.descricao,
             unidade: r.unidade || '',
-            quantidade: Number(r.quantidade) || 0,
+            quantidade: q,
             codigo: String(r.expand?.produto_id?.codigo ?? ''),
             ean: r.expand?.produto_id?.gtin || '',
             localizacao: r.expand?.produto_id?.localizacao || '',
           })
         }
       }
+      const seps = await separacoesDasVendas(peds.map((p) => p.id))
       setPedidos(peds)
       setItens(its)
+      setSeparacoes(seps)
       setCarregado(true)
     } catch (err) {
       toast({
         title: 'Não foi possível montar a lista de separação',
-        description: err instanceof Error ? err.message : 'Tente novamente.',
+        description: msgErro(err),
         variant: 'destructive',
       })
     } finally {
       setCarregando(false)
     }
   }
+
+  const itensPorPedido = useMemo(() => {
+    const m: Record<string, Item[]> = {}
+    for (const it of itens) {
+      if (!m[it.venda_id]) m[it.venda_id] = []
+      m[it.venda_id].push(it)
+    }
+    return m
+  }, [itens])
+
+  const separados = useMemo(() => {
+    const m: Record<string, boolean> = {}
+    for (const p of pedidos) m[p.id] = estaSeparado(separacoes[p.id], itensPorPedido[p.id] || [])
+    return m
+  }, [pedidos, separacoes, itensPorPedido])
 
   const canais = useMemo(() => Array.from(new Set(pedidos.map((p) => p.canal))).sort(), [pedidos])
 
@@ -166,15 +194,6 @@ const ListaSeparacaoTray: React.FC<Props> = ({ empresaId }) => {
       ),
     [pedidos, canal, separados, mostrarSeparados],
   )
-
-  const itensPorPedido = useMemo(() => {
-    const m: Record<string, Item[]> = {}
-    for (const it of itens) {
-      if (!m[it.venda_id]) m[it.venda_id] = []
-      m[it.venda_id].push(it)
-    }
-    return m
-  }, [itens])
 
   const porProduto = useMemo(() => {
     const ids = new Set(pedidosVisiveis.map((p) => p.id))
@@ -220,12 +239,39 @@ const ListaSeparacaoTray: React.FC<Props> = ({ empresaId }) => {
 
   const totalUnidades = porProduto.reduce((s, p) => s + p.quantidade, 0)
 
-  const marcarSeparado = (id: string, v: boolean) => {
-    const novo = { ...separados }
-    if (v) novo[id] = true
-    else delete novo[id]
-    setSeparados(novo)
-    gravarSeparados(novo)
+  const marcarSeparado = async (id: string, v: boolean) => {
+    const atual = separacoes[id] || null
+    if (!v && atual?.status === 'Embalado') {
+      toast({
+        title: 'Pedido já embalado',
+        description: 'Para voltar, desfaça o "Embalado" em Separação e envio (celular).',
+        variant: 'destructive',
+      })
+      return
+    }
+    const cheio: Record<string, number> = {}
+    if (v) for (const it of itensPorPedido[id] || []) cheio[it.id] = it.quantidade
+    setSalvando((s) => ({ ...s, [id]: true }))
+    try {
+      const salvo = await salvarSeparacao(empresaId, id, atual, {
+        itens_separados: cheio,
+        separado_por: v ? nomeUsuario : '',
+        ...(atual?.status ? {} : { status: 'Em separação' as const }),
+      })
+      setSeparacoes((s) => ({ ...s, [id]: salvo }))
+    } catch (err) {
+      toast({
+        title: 'Não foi possível salvar a separação',
+        description: msgErro(err),
+        variant: 'destructive',
+      })
+    } finally {
+      setSalvando((s) => {
+        const n = { ...s }
+        delete n[id]
+        return n
+      })
+    }
   }
 
   const imprimir = () => {
@@ -290,12 +336,13 @@ const ListaSeparacaoTray: React.FC<Props> = ({ empresaId }) => {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <ClipboardList className="h-4 w-4 text-blue-600" />
-          Lista de separação (pedidos da Tray)
+          Lista de separação
         </CardTitle>
         <CardDescription className="text-xs">
-          Soma os produtos dos pedidos faturados no Trevvo para separar e embalar enquanto o
-          marketplace não libera a etiqueta. Marque "separado" para tirar o pedido da lista (fica
-          lembrado só neste navegador). Nada é gravado no Trevvo nem na Tray.
+          Soma os produtos dos pedidos dos marketplaces e do site faturados no Trevvo, para separar
+          e embalar enquanto o marketplace não libera a etiqueta. Em "Por pedido", marque "separado"
+          para tirar o pedido da lista. A marcação fica salva no Trevvo e aparece também no celular
+          (Separação e envio). Não altera a venda, o estoque nem a nota.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-xs">
@@ -415,10 +462,16 @@ const ListaSeparacaoTray: React.FC<Props> = ({ empresaId }) => {
                         <input
                           type="checkbox"
                           checked={!!separados[p.id]}
-                          onChange={(e) => marcarSeparado(p.id, e.target.checked)}
+                          disabled={!!salvando[p.id]}
+                          onChange={(e) => void marcarSeparado(p.id, e.target.checked)}
                         />
                         separado
                       </label>
+                      {separacoes[p.id]?.status === 'Embalado' && (
+                        <Badge variant="outline" className="border-emerald-300 text-emerald-700">
+                          embalado
+                        </Badge>
+                      )}
                       <span className="font-mono font-bold">nº {p.numero}</span>
                       <span>{p.cliente}</span>
                       <span className="text-slate-500">
@@ -454,4 +507,4 @@ const ListaSeparacaoTray: React.FC<Props> = ({ empresaId }) => {
   )
 }
 
-export default ListaSeparacaoTray
+export default ListaSeparacao

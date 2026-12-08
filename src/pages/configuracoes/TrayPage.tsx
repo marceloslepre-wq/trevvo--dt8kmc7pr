@@ -1,6 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, Link2, Loader2, RefreshCw, Store, Unplug } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardList,
+  Link2,
+  Loader2,
+  RefreshCw,
+  Store,
+  Unplug,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -30,7 +39,6 @@ import FaturarPedidosTray from '@/components/tray/FaturarPedidosTray'
 import { CardPendenciasTray } from '@/components/PendenciasIntegracao'
 import AutomacaoTray from '@/components/tray/AutomacaoTray'
 import NotasFiscaisTray from '@/components/tray/NotasFiscaisTray'
-import ListaSeparacaoTray from '@/components/tray/ListaSeparacaoTray'
 import {
   StatusTray,
   desconectarTray,
@@ -50,6 +58,7 @@ function formatarDataHora(iso: string): string {
 export const TrayPage: React.FC = () => {
   const { empresaAtiva } = useEmpresaAtiva()
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
 
   const [status, setStatus] = useState<StatusTray | null>(null)
   const [carregando, setCarregando] = useState(true)
@@ -363,7 +372,17 @@ export const TrayPage: React.FC = () => {
               <FilaEnvioTray key={`fila-envio-${empresaId}`} empresaId={empresaId} />
               <FaturarPedidosTray key={`faturar-${empresaId}`} empresaId={empresaId} />
               <NotasFiscaisTray key={`notas-${empresaId}`} empresaId={empresaId} />
-              <ListaSeparacaoTray key={`separacao-${empresaId}`} empresaId={empresaId} />
+              <Card>
+                <CardContent className="flex flex-wrap items-center justify-between gap-2 py-4 text-xs">
+                  <span className="flex items-center gap-2 text-slate-600">
+                    <ClipboardList className="h-4 w-4 text-blue-600" />
+                    A lista de separação agora fica em Vendas e PDV &gt; Separação de pedidos.
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => navigate('/vendas/separacao')}>
+                    Abrir lista de separação
+                  </Button>
+                </CardContent>
+              </Card>
             </>
           )}
 
