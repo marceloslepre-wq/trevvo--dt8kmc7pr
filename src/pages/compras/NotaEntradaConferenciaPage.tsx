@@ -25,6 +25,8 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { BonificacaoNotaCard } from '@/components/compras/BonificacaoNotaCard'
+import { valorBonificacaoNota } from '@/services/bonificacaoEntrada'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   Dialog,
@@ -121,6 +123,13 @@ export const NotaEntradaConferenciaPage: React.FC = () => {
 
   const [nota, setNota] = useState<NotaEntrada | null>(null)
   const [itens, setItens] = useState<NotaEntradaItem[]>([])
+
+  // Bonificação dentro da nota (itens CFOP x910): o valor a pagar é o total menos ela
+  const valorBonifNota = valorBonificacaoNota(itens, nota?.tipo_entrada)
+  const valorAPagarNota = Math.max(
+    0,
+    Number(((nota?.valor_total || 0) - valorBonifNota).toFixed(2)),
+  )
   const [parcelas, setParcelas] = useState<NotaEntradaParcela[]>([])
   const [carregando, setCarregando] = useState(true)
   const [conteudoXmlTexto, setConteudoXmlTexto] = useState<string>('')
@@ -1030,11 +1039,14 @@ export const NotaEntradaConferenciaPage: React.FC = () => {
     if (nota.tipo_entrada !== 'Bonificação') {
       const somaParcelas = parcelas.reduce((acc, p) => acc + (p.valor || 0), 0)
       if (parcelas.length > 0) {
-        const diffParcelas = Math.abs(somaParcelas - (nota.valor_total || 0))
+        const diffParcelas = Math.abs(somaParcelas - valorAPagarNota)
         if (diffParcelas > 0.05) {
           toast({
             title: 'Divergência nas parcelas',
-            description: `A soma das parcelas (R$ ${somaParcelas.toFixed(2)}) difere do total da nota (R$ ${nota.valor_total.toFixed(2)}) em mais de R$ 0,05. A soma das parcelas deve bater com o total da nota para poder lançar.`,
+            description:
+              valorBonifNota > 0
+                ? `A soma das parcelas (R$ ${somaParcelas.toFixed(2)}) difere do valor a pagar (R$ ${valorAPagarNota.toFixed(2)} = total R$ ${nota.valor_total.toFixed(2)} menos bonificação R$ ${valorBonifNota.toFixed(2)}) em mais de R$ 0,05.`
+                : `A soma das parcelas (R$ ${somaParcelas.toFixed(2)}) difere do total da nota (R$ ${nota.valor_total.toFixed(2)}) em mais de R$ 0,05. A soma das parcelas deve bater com o total da nota para poder lançar.`,
             variant: 'destructive',
           })
           return
@@ -1098,7 +1110,7 @@ export const NotaEntradaConferenciaPage: React.FC = () => {
   const handleAbrirNovaParcela = () => {
     const proximoNum = String(parcelas.length + 1).padStart(3, '0')
     const somaAtual = parcelas.reduce((acc, p) => acc + (p.valor || 0), 0)
-    const saldoRestante = Math.max(0, Number(((nota?.valor_total || 0) - somaAtual).toFixed(2)))
+    const saldoRestante = Math.max(0, Number((valorAPagarNota - somaAtual).toFixed(2)))
     setParcelaEditando(null)
     setParcelaFormNumero(proximoNum)
     setParcelaFormDataVencimento(nota?.data_emissao || new Date().toISOString().split('T')[0])
@@ -1195,7 +1207,7 @@ export const NotaEntradaConferenciaPage: React.FC = () => {
       return
     }
 
-    const totalNota = nota.valor_total || 0
+    const totalNota = valorAPagarNota
     if (totalNota <= 0) {
       toast({
         title: 'Total da nota zerado',
@@ -1818,6 +1830,15 @@ export const NotaEntradaConferenciaPage: React.FC = () => {
 
         {/* ================= ABA ITENS ================= */}
         <TabsContent value="itens" className="mt-4 space-y-4">
+          <BonificacaoNotaCard
+            nota={nota}
+            itens={itens}
+            editavel={nota.status === 'Em conferência' && podeEditar}
+            onAlterado={(parcial, novosItens) => {
+              setNota((prev) => (prev ? { ...prev, ...parcial } : prev))
+              setItens(novosItens)
+            }}
+          />
           <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs">
             <div className="flex items-center gap-2 text-slate-700">
               <Sparkles className="h-4 w-4 text-blue-600" />
@@ -3043,21 +3064,28 @@ export const NotaEntradaConferenciaPage: React.FC = () => {
                 <strong className="font-mono text-slate-900">
                   R$ {(nota.valor_total || 0).toFixed(2)}
                 </strong>
+                {valorBonifNota > 0 && (
+                  <>
+                    {' | '}
+                    Valor a pagar (sem bonificação):{' '}
+                    <strong className="font-mono text-slate-900">
+                      R$ {valorAPagarNota.toFixed(2)}
+                    </strong>
+                  </>
+                )}
                 {' | '}
                 Soma das Parcelas:{' '}
                 <strong
-                  className={`font-mono ${Math.abs(parcelas.reduce((acc, p) => acc + (p.valor || 0), 0) - (nota.valor_total || 0)) <= 0.05 ? 'text-emerald-700' : 'text-rose-600'}`}
+                  className={`font-mono ${Math.abs(parcelas.reduce((acc, p) => acc + (p.valor || 0), 0) - valorAPagarNota) <= 0.05 ? 'text-emerald-700' : 'text-rose-600'}`}
                 >
                   R$ {parcelas.reduce((acc, p) => acc + (p.valor || 0), 0).toFixed(2)}
                 </strong>
-                {Math.abs(
-                  parcelas.reduce((acc, p) => acc + (p.valor || 0), 0) - (nota.valor_total || 0),
-                ) > 0.05 && (
+                {Math.abs(parcelas.reduce((acc, p) => acc + (p.valor || 0), 0) - valorAPagarNota) >
+                  0.05 && (
                   <span className="text-rose-600 font-semibold ml-2">
                     (Divergência: R${' '}
                     {Math.abs(
-                      parcelas.reduce((acc, p) => acc + (p.valor || 0), 0) -
-                        (nota.valor_total || 0),
+                      parcelas.reduce((acc, p) => acc + (p.valor || 0), 0) - valorAPagarNota,
                     ).toFixed(2)}
                     )
                   </span>
