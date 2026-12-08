@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [recarga 2026-12-08 — PRs 193, 194 e 195 (CEST fora da tabela; aviso do fator de conversão tributável; margem por canal: Amazon, Mercado Livre e Shopee)]
+
+- Rodada curta de publicação dos PRs 193/194/195, já sincronizados do GitHub main. Nenhuma lógica de código alterada — únicas escritas: entrada no CHANGELOG (e set_env, que não é arquivo de código).
+- `.env`/`set_env`: `VITE_POCKETBASE_URL` corrigida de shrd03 de volta para shrd00 (https://erp-de-gestao-comercial-24560.shrd00.internal.goskip.dev) — regressão da sincronização GitHub→Skip (mesma lição das v0.0.694/v0.0.800/PR 192); set_env reafirmado (fonte efetiva em runtime).
+- Hook `pocketbase/hooks/precos_canal_auto.js` (rota POST /backend/v1/precos-canal/automacao, cron 'precos_canal_auto') reimplantado com deploy_backend; cabeçalho já continha marca de recarga ([recarga 2026-12-05], padrão v0.0.641). Rota e cron 'precos_canal_auto' (\*/2, RUNNING) confirmados na listagem do backend vivo após o deploy. Nenhuma chamada à rota, nenhum disparo do cron, nenhum dado alterado (regra da rodada). Sem migration nova no PR.
+- QA (lint + typecheck + build) e commit desta rodada publicam a versão no Histórico.
+
 ## [recarga 2026-12-08 — PR 192 (custo médio refeito em todas as lojas)]
 
 - Rodada curta de publicação do PR 192, já sincronizado do GitHub. Nenhuma lógica de código alterada — únicas escritas: entrada no CHANGELOG e marca de recarga no hook.

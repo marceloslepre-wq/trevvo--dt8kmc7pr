@@ -371,7 +371,14 @@ export async function lerRelatoriosShopee(
     const tipo = (l[cVer] || '').trim().toLowerCase()
     let p = pedidos.get(id)
     if (!p) {
-      const dt = cData >= 0 ? Date.parse(String(l[cData] || '').trim().slice(0, 10)) : NaN
+      const dt =
+        cData >= 0
+          ? Date.parse(
+              String(l[cData] || '')
+                .trim()
+                .slice(0, 10),
+            )
+          : NaN
       p = { ids: [], quantia: 0, preco: 0, reemb: false, data: Number.isNaN(dt) ? -pos : dt }
       pedidos.set(id, p)
     }
