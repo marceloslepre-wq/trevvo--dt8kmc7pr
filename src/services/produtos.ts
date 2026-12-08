@@ -848,16 +848,26 @@ export async function validarDadosProduto(
     // 2. CEST existente se preenchido
     const cestLimpo = (dados.cest || '').replace(/\D/g, '')
     if (cestLimpo) {
-      try {
-        const cestExiste = await pb.collection('cest').getList(1, 1, {
-          filter: `codigo = '${cestLimpo}'`,
-        })
-        if (cestExiste.totalItems === 0) {
-          erros.cest = `O código CEST ${cestLimpo} não foi localizado na tabela de CESTs cadastrados.`
-          temErroFiscal = true
+      // Só bloqueia código mal digitado (o CEST tem sempre 7 dígitos). Um CEST válido que ainda
+      // não está na tabela de CESTs do sistema (tabela incompleta) NÃO impede salvar o produto:
+      // muitos produtos vieram do Uniplus com CEST aprovado pela contabilidade e a tabela pode
+      // não ter sido carregada inteira. A tela de CEST (Tabelas fiscais) mostra o que falta.
+      if (cestLimpo.length !== 7) {
+        erros.cest = `O CEST deve ter 7 dígitos (informado: ${cestLimpo}).`
+        temErroFiscal = true
+      } else {
+        try {
+          const cestExiste = await pb.collection('cest').getList(1, 1, {
+            filter: `codigo = '${cestLimpo}'`,
+          })
+          if (cestExiste.totalItems === 0) {
+            console.warn(
+              `CEST ${cestLimpo} não está na tabela de CESTs do sistema; produto salvo mesmo assim.`,
+            )
+          }
+        } catch (err) {
+          console.warn('Verificação de existência de CEST falhou:', err)
         }
-      } catch (err) {
-        console.warn('Verificação de existência de CEST falhou:', err)
       }
 
       // Indicador "N" (escala não relevante) só vale com o CNPJ do fabricante. Sem CNPJ, o

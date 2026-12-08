@@ -262,16 +262,12 @@ export async function processarCadastroAutomaticoProdutos(params: {
       }
 
       // Unidade tributável
-      let unidTribIdFinal = unidIdFinal
-      const uTribXml = itemNota.dados_adicionais_xml?.uTrib
-      if (uTribXml) {
-        const uTrib = await obterOuCriarUnidadeMedida(uTribXml)
-        unidTribIdFinal = uTrib.id
-      }
-
-      const qCom = itemNota.quantidade_fornecedor || itemNota.quantidade_xml || 1
-      const qTrib = itemNota.dados_adicionais_xml?.qTrib || qCom
-      const fatorConversaoTributavel = qCom > 0 ? Number((qTrib / qCom).toFixed(4)) : 1
+      // A unidade tributável do produto é a da NOSSA venda, não a do fornecedor.
+      // O uTrib/qTrib do XML de compra se refere à unidade do fornecedor (ex.: CX),
+      // e o fator de compra fica no vínculo produto x fornecedor. Por isso o
+      // cadastro automático sempre grava uTrib = uCom e fator 1.
+      const unidTribIdFinal = unidIdFinal
+      const fatorConversaoTributavel = 1
 
       // 3. Preços e Custos
       const custoFinalItem =

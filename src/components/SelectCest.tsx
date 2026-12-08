@@ -10,6 +10,7 @@ import {
   formatarCodigoCest,
   normalizarCodigoCest,
   sugerirCestPorNcm,
+  obterCestPorCodigo,
 } from '@/services/cest'
 
 export interface SelectCestProps {
@@ -73,15 +74,10 @@ export const SelectCest: React.FC<SelectCestProps> = ({
           if (enc) {
             if (ativo) setItemSelecionado(enc)
           } else {
-            const buscaEsp = await listarCest({
-              busca: norm,
-              page: 1,
-              perPage: 1,
-              situacao: 'todos',
-            })
-            if (ativo && buscaEsp.items.length > 0) {
-              setItemSelecionado(buscaEsp.items[0])
-            }
+            // Busca exata pelo código. A busca genérica tratava os 7 dígitos como NCM e
+            // mostrava outro CEST (ex.: 28.062.00 no lugar de 13.014.00).
+            const exato = await obterCestPorCodigo(norm)
+            if (ativo) setItemSelecionado(exato)
           }
         } else {
           if (ativo) setItemSelecionado(null)
