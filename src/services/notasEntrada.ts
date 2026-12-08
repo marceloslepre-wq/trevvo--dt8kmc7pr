@@ -62,6 +62,10 @@ export interface NotaEntrada {
   protocolo_autorizacao?: string
   status_sefaz_xml?: string
 
+  // Bonificação dentro da nota (itens CFOP x910): marcada espalha o desconto por todos os
+  // itens; desmarcada, só nos itens com recebe_bonificacao (padrão: os próprios bonificados)
+  ratear_bonificacao?: boolean
+
   status: StatusNotaEntrada
   data_lancamento?: string
   usuario_lancamento_id?: string
@@ -191,6 +195,10 @@ export interface NotaEntradaItem {
   // Custo
   custo_total_item?: number
   custo_unitario_estoque?: number
+  // Bonificação: item escolhido para receber o desconto da bonificação (caixa "Ratear em
+  // todos" desmarcada) e quanto da bonificação ficou nele no lançamento
+  recebe_bonificacao?: boolean
+  ajuste_bonificacao?: number
 
   ativo: boolean
   created?: string
