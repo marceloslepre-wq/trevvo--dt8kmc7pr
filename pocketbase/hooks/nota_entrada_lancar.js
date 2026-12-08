@@ -1,3 +1,5 @@
+// [recarga 2026-12-08] recarga do arquivo para o empacotamento pegar o hook alterado (lição v0.0.641)
+
 /**
  * Hook de lançamento transacional de nota de entrada
  * Endpoint: POST /notas-entrada/lancar
