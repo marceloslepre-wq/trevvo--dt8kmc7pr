@@ -11,6 +11,7 @@ import {
   Receipt,
   RefreshCw,
   Plus,
+  Wrench,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,12 +32,14 @@ import { TIPOS_ENTRADA } from '@/services/cfopConversao'
 import { SelectFornecedor } from '@/components/SelectFornecedor'
 import { ImportarXmlModal } from '@/pages/compras/ImportarXmlModal'
 import { NfesRecebidasPainel } from '@/pages/compras/NfesRecebidasPainel'
+import { CorrigirCreditoIcmsDialog } from '@/components/compras/CorrigirCreditoIcmsDialog'
 
 export const NotasEntradaListaPage: React.FC = () => {
   const navigate = useNavigate()
   const { toast } = useToast()
   const { empresaAtiva } = useEmpresaAtiva()
-  const { pode } = usePermissoes()
+  const { pode, administrador } = usePermissoes()
+  const [correcaoIcmsAberta, setCorrecaoIcmsAberta] = useState(false)
 
   const podeCriar = pode('notas_entrada', 'criar')
 
@@ -127,6 +130,17 @@ export const NotasEntradaListaPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          {administrador && (
+            <Button
+              variant="outline"
+              onClick={() => setCorrecaoIcmsAberta(true)}
+              className="border-amber-300 text-amber-800 hover:bg-amber-50 gap-2"
+              title="Correção única do crédito de ICMS das notas importadas antes de 08/12/2026"
+            >
+              <Wrench size={16} />
+              Corrigir crédito ICMS
+            </Button>
+          )}
           {podeCriar && (
             <>
               <Button
@@ -379,6 +393,12 @@ export const NotasEntradaListaPage: React.FC = () => {
           </div>
         </CardContent>
       </Card>
+
+      <CorrigirCreditoIcmsDialog
+        aberto={correcaoIcmsAberta}
+        onClose={() => setCorrecaoIcmsAberta(false)}
+        onConcluido={carregarNotas}
+      />
 
       {/* Modal Importar XML */}
       <ImportarXmlModal

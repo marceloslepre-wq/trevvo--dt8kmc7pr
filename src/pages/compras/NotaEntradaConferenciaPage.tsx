@@ -427,8 +427,10 @@ export const NotaEntradaConferenciaPage: React.FC = () => {
             outras: outrasEfetivo,
             cstPisEntrada: it.cst_pis_entrada,
             cstCofinsEntrada: it.cst_cofins_entrada,
-            aproveitaCreditoIcms: it.aproveita_credito_icms,
-            aproveitaCreditoIpi: it.aproveita_credito_ipi,
+            // Trocar o tipo de entrada reavalia o crédito pelas regras; recálculo de frete
+            // mantém o que o usuário marcou ou desmarcou em cada item.
+            aproveitaCreditoIcms: tipoEntradaParam ? true : it.aproveita_credito_icms !== false,
+            aproveitaCreditoIpi: tipoEntradaParam ? true : it.aproveita_credito_ipi !== false,
           })
 
           const qtdEstoque =
@@ -452,6 +454,8 @@ export const NotaEntradaConferenciaPage: React.FC = () => {
           })
 
           await pb.collection('notas_entrada_itens').update(it.id, {
+            aproveita_credito_icms: creditos.aproveitaCreditoIcms,
+            aproveita_credito_ipi: creditos.aproveitaCreditoIpi,
             valor_credito_icms: creditos.valorCreditoIcms,
             valor_credito_ipi: creditos.valorCreditoIpi,
             valor_credito_pis: creditos.valorCreditoPis,

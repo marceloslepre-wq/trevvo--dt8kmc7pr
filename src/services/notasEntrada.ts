@@ -882,8 +882,10 @@ export async function vincularProdutoAoItemNota(
     outras: item.valor_outras || 0,
     cstPisEntrada: cstPis,
     cstCofinsEntrada: cstCofins,
-    aproveitaCreditoIcms: item.aproveita_credito_icms,
-    aproveitaCreditoIpi: item.aproveita_credito_ipi,
+    // Vincular (ou trocar o produto) reavalia o crédito pelas regras: regime da empresa,
+    // tipo de entrada e CST. Desmarcar um item continua possível depois, na conferência.
+    aproveitaCreditoIcms: true,
+    aproveitaCreditoIpi: true,
   })
 
   // Recalcula custo
@@ -1890,7 +1892,9 @@ export async function importarXmlNotaEntrada(params: {
       // Escrituração
       cfop_entrada: cfopEntrada,
       cst_icms_entrada: cstEntrada,
-      aproveita_credito_icms: false,
+      // Começa permitido: o crédito de ICMS é calculado quando o item é vinculado ao produto
+      // (regime da empresa, tipo de entrada e CST decidem). O usuário pode desmarcar por item.
+      aproveita_credito_icms: true,
       valor_credito_icms: 0,
       cst_pis_entrada: it.cstPis || '50',
       cst_cofins_entrada: it.cstCofins || '50',
