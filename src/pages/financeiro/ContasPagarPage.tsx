@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Sparkles,
   FileText,
+  Upload,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -42,6 +43,7 @@ import {
   NotaSemTituloRetroativo,
 } from '@/services/notasEntrada'
 import { ModalNovoTitulo } from './ModalNovoTitulo'
+import ImportarContasPagarDialog from '@/components/financeiro/ImportarContasPagarDialog'
 import { ModalPagarTitulos } from './ModalPagarTitulos'
 import { ModalDetalheTitulo } from './ModalDetalheTitulo'
 import {
@@ -111,6 +113,7 @@ export const ContasPagarPage: React.FC = () => {
 
   // Modais
   const [modalNovoAberto, setModalNovoAberto] = useState(false)
+  const [modalImportarAberto, setModalImportarAberto] = useState(false)
   const [modalPagarAberto, setModalPagarAberto] = useState(false)
   const [titulosParaPagar, setTitulosParaPagar] = useState<ContaPagar[]>([])
   const [tituloDetalheId, setTituloDetalheId] = useState<string | null>(null)
@@ -438,6 +441,19 @@ export const ContasPagarPage: React.FC = () => {
             <Download className="h-3.5 w-3.5 mr-1.5" />
             Exportar CSV
           </Button>
+
+          {podeCriar && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setModalImportarAberto(true)}
+              className="text-xs"
+            >
+              <Upload className="h-3.5 w-3.5 mr-1.5" />
+              Importar do Uniplus
+            </Button>
+          )}
 
           {podeCriar && (
             <Button
@@ -898,6 +914,13 @@ export const ContasPagarPage: React.FC = () => {
         open={modalNovoAberto}
         onOpenChange={setModalNovoAberto}
         onSucesso={() => carregarTitulos()}
+      />
+
+      {/* MODAL 1b: IMPORTAR CONTAS A PAGAR DO UNIPLUS (CSV com prévia) */}
+      <ImportarContasPagarDialog
+        aberto={modalImportarAberto}
+        onFechar={() => setModalImportarAberto(false)}
+        onConcluido={() => carregarTitulos()}
       />
 
       {/* MODAL 2: PAGAR TÍTULOS (INDIVIDUAL OU LOTE) */}
