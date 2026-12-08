@@ -314,7 +314,7 @@ export async function lerRelatoriosAmazon(
  * Shopee: "Editar em Massa > Informações de vendas" (.xlsx) + "Minha Renda" (.xlsx, aba Renda).
  * Na Minha Renda a coluna SKU traz o ID do anúncio; o SKU do vendedor vem do Editar em Massa.
  * Valor recebido por pedido = "Quantia total lançada"; unidades = preço do produto ÷ preço do
- * anúncio. Só pedidos com um único anúncio e sem reembolso; anúncios com variações de
+ * anúncio. Preço e recebido das mesmas vendas, no preço mais recente (escolherPrecoRecebido). Só pedidos com um único anúncio e sem reembolso; anúncios com variações de
  * produtos diferentes ficam só com o preço.
  */
 export async function lerRelatoriosShopee(
@@ -360,17 +360,19 @@ export async function lerRelatoriosShopee(
   const cQuantia = col(cab, 'Quantia total lançada (R$)')
   const cPrecoProd = col(cab, 'Preço do produto')
   const cValReemb = col(cab, 'Valor do Reembolso')
+  const cData = col(cab, 'Data de criação do pedido')
   const pedidos = new Map<
     string,
-    { ids: string[]; quantia: number; preco: number; reemb: boolean }
+    { ids: string[]; quantia: number; preco: number; reemb: boolean; data: number }
   >()
-  for (const l of lr.slice(ir + 1)) {
+  lr.slice(ir + 1).forEach((l, pos) => {
     const id = (l[cPed] || '').trim()
-    if (!id) continue
+    if (!id) return
     const tipo = (l[cVer] || '').trim().toLowerCase()
     let p = pedidos.get(id)
     if (!p) {
-      p = { ids: [], quantia: 0, preco: 0, reemb: false }
+      const dt = cData >= 0 ? Date.parse(String(l[cData] || '').trim().slice(0, 10)) : NaN
+      p = { ids: [], quantia: 0, preco: 0, reemb: false, data: Number.isNaN(dt) ? -pos : dt }
       pedidos.set(id, p)
     }
     const reembId = (l[cReemb] || '').trim()
@@ -381,27 +383,34 @@ export async function lerRelatoriosShopee(
       p.ids.push((l[cSku] || '').trim())
       p.preco += numeroBR(l[cPrecoProd])
     }
-  }
-  const porSku = new Map<string, number[]>()
+  })
+  const vendasSku = new Map<string, VendaUnitaria[]>()
   const qtdSku = new Map<string, number>()
   for (const p of Array.from(pedidos.values())) {
-    if (p.reemb || p.ids.length !== 1 || p.quantia <= 0) continue
+    if (p.reemb || p.ids.length !== 1 || p.quantia <= 0 || p.preco <= 0) continue
     const skus = skusDoProduto.get(p.ids[0]) || []
     if (skus.length !== 1) continue // anúncio com variações: não dá para saber qual saiu
     const a = anuncios.get(skus[0])
     if (!a || a.preco <= 0) continue
     const qtd = Math.max(1, Math.round(p.preco / a.preco))
-    const lista = porSku.get(a.sku) || []
-    lista.push(p.quantia / qtd)
-    porSku.set(a.sku, lista)
+    const lista = vendasSku.get(a.sku) || []
+    lista.push({ d: p.data, pu: p.preco / qtd, ru: p.quantia / qtd })
+    vendasSku.set(a.sku, lista)
     qtdSku.set(a.sku, (qtdSku.get(a.sku) || 0) + qtd)
   }
-  for (const [sku, vs] of Array.from(porSku.entries())) {
+  // Preço e recebido das mesmas vendas, no preço mais recente (como na Amazon): o recebido de
+  // vendas a outro preço não se mistura com o preço atual.
+  for (const [sku, vs] of Array.from(vendasSku.entries())) {
     const a = anuncios.get(sku)
-    if (a) {
-      a.recebido = mediana(vs)
+    const esc = escolherPrecoRecebido(vs)
+    if (a && esc) {
+      a.recebido = esc.recebido
       a.unidades = qtdSku.get(sku) || 0
-      a.pedidos = vs.length
+      a.pedidos = esc.pedidos
+      if (Math.abs(esc.preco - a.preco) >= 0.01) {
+        a.precoAnuncio = a.preco
+        a.preco = esc.preco
+      }
     }
   }
   return Array.from(anuncios.values())

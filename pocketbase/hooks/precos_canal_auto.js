@@ -15,6 +15,9 @@
  *   4. por produto vale o anúncio ativo de menor valor recebido (margem mais conservadora);
  *   5. grava preco, valor_recebido, origem 'api_mercadolivre' e precos_atualizados_em.
  *
+ * A rodada sempre grava o valor lido (também por cima do que foi digitado à mão), para o preço
+ * do canal ficar sempre atualizado.
+ *
  * Amazon (vínculo obrigatório, porque os SKUs da Amazon misturam códigos):
  *   1. lê as transações dos últimos 30 dias (Finances API v2024-06-19 listTransactions), que
  *      inclui as vendas DIFERIDAS (a v0 listFinancialEvents só mostrava depois de liberadas, e
@@ -26,9 +29,7 @@
  *      reembolso e, se tiverem menos de 5 dias, com a tarifa de envio já lançada;
  *   4. grava no canal Amazon o produto do vínculo (anuncio_id = SKU), com as unidades vendidas.
  *   SKU sem venda no período fica como está (a data antiga aparece no relatório).
- *
- * Valor digitado à mão (origem 'manual') não é sobrescrito enquanto o preço do canal continuar o
- * mesmo (±1%); se o preço mudar no marketplace, a rodada grava os valores novos.
+
  *
  * Rodada: todo dia a partir das 6h (Brasília) quando ligada, ou "Executar agora". O cron roda a
  * cada 2 minutos e processa a rodada aos poucos (até ~45 s por vez), guardando o andamento em
@@ -427,9 +428,51 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         a: assinanteId,
         s: sku,
       })
-      for (let i = 0; i < recs.length; i++) ids.push(recs[i].id)
+      for (let i = 0; i < recs.length; i++) {
+        ids.push({ id: recs[i].id, d: recs[i].getString('descricao') })
+      }
     } catch (_) {}
     cache[sku] = ids
+    return ids
+  }
+
+  // Palavras (4 primeiras letras, sem acento) de um texto, para comparar título e descrição.
+  function radicais(txt) {
+    const mapa = {}
+    const limpo = String(txt || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+    const partes = limpo.split(' ')
+    for (let i = 0; i < partes.length; i++) {
+      const w = partes[i]
+      if (w.length >= 3 && !/^\d+$/.test(w)) mapa[w.slice(0, 4)] = 1
+    }
+    return mapa
+  }
+
+  // Mesmo SKU em mais de um produto (SKU = Referência de um e Código de outro): fica com o(s)
+  // produto(s) cuja descrição mais combina com o título do anúncio. Sem combinação clara
+  // (menos de 2 palavras em comum), não grava em nenhum e avisa no resumo.
+  function escolherPorTitulo(candidatos, titulo) {
+    if (candidatos.length <= 1) return candidatos.map((c) => c.id)
+    const t = radicais(titulo)
+    let melhor = 0
+    const pontos = []
+    for (let i = 0; i < candidatos.length; i++) {
+      const d = radicais(candidatos[i].d)
+      let n = 0
+      const ks = Object.keys(d)
+      for (let k = 0; k < ks.length; k++) if (t[ks[k]]) n++
+      pontos.push(n)
+      if (n > melhor) melhor = n
+    }
+    if (melhor < 2) return []
+    const ids = []
+    for (let i = 0; i < candidatos.length; i++) {
+      if (pontos[i] === melhor) ids.push(candidatos[i].id)
+    }
     return ids
   }
 
@@ -453,6 +496,12 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
       }
     } catch (_) {}
     return mapa
+  }
+
+  function contarErro(est, tipo, n) {
+    est.erros = (est.erros || 0) + n
+    if (!est.errosTipo) est.errosTipo = {}
+    est.errosTipo[tipo] = (est.errosTipo[tipo] || 0) + n
   }
 
   function processarItemML(item, ctx, est, caches) {
@@ -490,7 +539,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
       if (fr.status === 200 && cov && cov.list_cost !== undefined && cov.list_cost !== null) {
         envio = Number(cov.list_cost) || 0
       } else {
-        est.erros = (est.erros || 0) + 1
+        contarErro(est, 'envio', 1)
         return
       }
     }
@@ -504,6 +553,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         vid: '',
         sku: skuItem,
         preco: precoAtual > 0 ? precoAtual : Number(item.price),
+        vendidos: Number(item.sold_quantity) || 0,
       })
     } else {
       for (let v = 0; v < variacoes.length; v++) {
@@ -513,6 +563,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
           vid: String(va.id || ''),
           sku: skuVa || skuItem,
           preco: Number(va.price || item.price) || 0,
+          vendidos: Number(va.sold_quantity) || 0,
         })
       }
     }
@@ -521,7 +572,24 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
       const alvo = alvos[a]
       if (!(alvo.preco > 0)) continue
       let produtos = vinc[alvo.vid] || vinc[''] || []
-      if (produtos.length === 0) produtos = produtosDoSku(ctx.assinanteId, alvo.sku, caches.sku)
+      if (produtos.length === 0) {
+        const candidatos = produtosDoSku(ctx.assinanteId, alvo.sku, caches.sku)
+        produtos = escolherPorTitulo(candidatos, item.title)
+        // Os que tinham o mesmo SKU mas não são deste anúncio (ex.: tornozeleira com a
+        // Referência igual ao código da loção): valor antigo do Mercado Livre sai no fim.
+        for (let c = 0; c < candidatos.length; c++) {
+          if (produtos.indexOf(candidatos[c].id) < 0) {
+            if (!est.excluidos) est.excluidos = {}
+            est.excluidos[candidatos[c].id] = 1
+          }
+        }
+        if (candidatos.length > 1 && produtos.length === 0) {
+          if (!est.ambiguos) est.ambiguos = {}
+          if (Object.keys(est.ambiguos).length < 100) est.ambiguos[alvo.sku] = itemId
+          est.ambiguosTotal = (est.ambiguosTotal || 0) + 1
+          continue
+        }
+      }
       if (produtos.length === 0) {
         const chave = alvo.sku || '(sem SKU) ' + itemId
         if (!est.semProduto) est.semProduto = {}
@@ -551,7 +619,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         caches.tarifa[chaveTarifa] = tarifa
       }
       if (tarifa === null) {
-        est.erros = (est.erros || 0) + 1
+        contarErro(est, 'tarifa', 1)
         continue
       }
       const recebido = Number((alvo.preco - tarifa - envio).toFixed(2))
@@ -560,12 +628,20 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         p: Number(alvo.preco.toFixed(2)),
         r: recebido,
         at: status === 'active' ? 1 : 0,
+        v: alvo.vendidos || 0,
         an: itemId + (alvo.vid ? '/' + alvo.vid : ''),
       }
+      // Vários anúncios do mesmo produto: vale o ativo que mais vende (é por ele que o dinheiro
+      // entra); empate, o de menor valor recebido.
       if (!est.melhores) est.melhores = {}
       for (let k = 0; k < produtos.length; k++) {
         const atual = est.melhores[produtos[k]]
-        if (!atual || cand.at > atual.at || (cand.at === atual.at && cand.r < atual.r)) {
+        if (
+          !atual ||
+          cand.at > atual.at ||
+          (cand.at === atual.at && cand.v > (atual.v || 0)) ||
+          (cand.at === atual.at && cand.v === (atual.v || 0) && cand.r < atual.r)
+        ) {
           est.melhores[produtos[k]] = cand
         }
       }
@@ -604,19 +680,6 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         } else {
           const pAnt = Number(reg.get('preco')) || 0
           const rAnt = Number(reg.get('valor_recebido')) || 0
-          // Digitado à mão e o preço não mudou: mantém o valor do usuário (só atualiza unidades).
-          if (
-            reg.getString('origem') === 'manual' &&
-            Math.abs(pAnt - m.p) <= Math.max(0.01, m.p * 0.01)
-          ) {
-            if (m.u !== undefined) {
-              reg.set('unidades_vendidas', m.u)
-              reg.set('vendas_atualizadas_em', agoraIso)
-              $app.save(reg)
-            }
-            est.manuais = (est.manuais || 0) + 1
-            continue
-          }
           if (Math.abs(pAnt - m.p) > 0.009 || Math.abs(rAnt - m.r) > 0.009) {
             est.alterados = (est.alterados || 0) + 1
             est.diferencas.push({
@@ -1085,18 +1148,18 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
       }
       const r = chamarML('/items?ids=' + lote.join(',') + '&include_attributes=all', ctx.token)
       if (r.status !== 200 || !r.dados || r.dados.length === undefined) {
-        est.erros = (est.erros || 0) + lote.length
+        contarErro(est, 'lote', lote.length)
       } else {
         for (let i = 0; i < r.dados.length; i++) {
           const ent = r.dados[i] || {}
           if (ent.code !== 200 || !ent.body) {
-            est.erros = (est.erros || 0) + 1
+            contarErro(est, 'anuncio', 1)
             continue
           }
           try {
             processarItemML(ent.body, ctx, est, caches)
           } catch (eItem) {
-            est.erros = (est.erros || 0) + 1
+            contarErro(est, 'processar', 1)
           }
         }
       }
@@ -1104,8 +1167,40 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
     }
 
     // 3. Grava no canal do Mercado Livre.
-    if (est.fase === 'gravar') return gravarCanal(assinanteId, est, 'api_mercadolivre')
+    if (est.fase === 'gravar') {
+      if (!gravarCanal(assinanteId, est, 'api_mercadolivre')) return false
+      est.fase = 'limpar'
+    }
+    // 4. Produto que recebia valor de anúncio de outro produto (SKU repetido): o valor sai.
+    if (est.fase === 'limpar') return limparAntigos(est, 'api_mercadolivre')
     return false
+  }
+
+  // Zera o valor do Mercado Livre dos produtos que só recebiam por SKU repetido e não são de
+  // nenhum anúncio (a margem volta para a regra do canal). Devolve true quando terminou.
+  function limparAntigos(est, origem) {
+    const ids = Object.keys(est.excluidos || {})
+    if (!est.limparPos) est.limparPos = 0
+    while (est.limparPos < ids.length) {
+      if (tempoAcabou()) return false
+      const produtoId = ids[est.limparPos]
+      est.limparPos++
+      if (est.melhores && est.melhores[produtoId]) continue
+      try {
+        const reg = $app.findFirstRecordByFilter(
+          'produtos_precos_canal',
+          'produto_id = {:p} && canal_id = {:c} && origem = {:o}',
+          { p: produtoId, c: est.canalId, o: origem },
+        )
+        reg.set('preco', 0)
+        reg.set('valor_recebido', 0)
+        reg.set('origem', 'sem_anuncio')
+        reg.set('precos_atualizados_em', new Date().toISOString())
+        $app.save(reg)
+        est.limpos = (est.limpos || 0) + 1
+      } catch (_) {}
+    }
+    return true
   }
 
   try {
@@ -1180,7 +1275,14 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
             resumo.pedidos_incompletos = est.incompletos || 0
             resumo.diagnostico = est.diag || {}
           }
-          resumo.mantidos_manual = est.manuais || 0
+          if (marketplace === 'mercadolivre') {
+            resumo.sku_ambiguo = est.ambiguosTotal || 0
+            resumo.skus_ambiguos = Object.keys(est.ambiguos || {})
+              .slice(0, 40)
+              .map((s) => ({ sku: s, anuncio: est.ambiguos[s] }))
+            resumo.limpos_sem_anuncio = est.limpos || 0
+            resumo.erros_por_tipo = est.errosTipo || {}
+          }
           let txt = JSON.stringify(resumo)
           if (txt.length > 19000) {
             resumo.skus_sem_produto = resumo.skus_sem_produto.slice(0, 10)

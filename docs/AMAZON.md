@@ -27,5 +27,5 @@ No app, cadastre em OAuth Login URI / Redirect URI: `https://trevvo.sholver.com.
 ## Próximas partes
 
 - Saúde dos anúncios e vínculos pelo SKU (Listings Items / Reports).
-- Taxas e valor recebido reais por pedido (Finances API v2024-06-19 `listTransactions`, que inclui vendas diferidas). Preço e recebido vêm das mesmas vendas, no preço mais recente; valor digitado à mão fica enquanto o preço não mudar (`pocketbase/hooks/precos_canal_auto.js`).
+- Taxas e valor recebido reais por pedido (Finances API v2024-06-19 `listTransactions`, que inclui vendas diferidas). Preço e recebido vêm das mesmas vendas, no preço mais recente (`pocketbase/hooks/precos_canal_auto.js`).
 - Pedidos, NF-e e estoque direto, depois das funções restritas (PII).
