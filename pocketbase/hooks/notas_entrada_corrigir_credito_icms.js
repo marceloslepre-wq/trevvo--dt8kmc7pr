@@ -134,15 +134,26 @@ routerAdd('POST', '/backend/v1/notas-entrada/corrigir-credito-icms', (c) => {
     0,
   )
 
-  // ---------- Modo custo médio: refaz as entradas que vieram depois da nota ----------
-  // Para os produtos em que a correção não pôde mexer no custo médio (houve outra entrada
-  // depois da nota), parte do custo médio que a nota deixou e refaz, em ordem, cada
-  // movimento posterior do produto na empresa: entrada faz a média ponderada com o custo
-  // do movimento (estorno volta pelo custo médio do momento); saída mantém o custo médio e
-  // a venda passa a registrar esse custo (CMV). No fim, grava o custo médio do saldo.
+  // ---------- Modo custo médio: refaz o histórico do produto em todas as empresas ----------
+  // Os produtos das notas lançadas tiveram o custo da compra corrigido no passo 1, mas o
+  // custo médio já tinha seguido adiante: vendas, transferências para outra loja (que levam
+  // o custo médio da origem) e entradas de volta. Aqui o histórico de cada produto é refeito
+  // em ordem de criação, em todas as empresas do assinante, com um custo médio por empresa:
+  //  - entrada: média ponderada com o custo do movimento (saldo anterior <= 0: vira o custo
+  //    do movimento); estorno volta pelo custo médio do momento; transferência de entrada
+  //    usa o custo recalculado da saída correspondente (mesmo documento_id);
+  //  - saída: mantém o custo médio; venda e transferência de saída passam a levar esse custo.
+  // No fim grava o custo médio de cada saldo. Refazer de novo dá o mesmo resultado.
   if (body.modo === 'custo_medio_previa' || body.modo === 'custo_medio_executar') {
     const gravarCm = body.modo === 'custo_medio_executar'
-    const inicios = {}
+    const nomesEmpresas = {}
+    for (let e = 0; e < empresas.length; e++) {
+      nomesEmpresas[empresas[e].id] =
+        empresas[e].getString('nome_fantasia') || empresas[e].getString('razao_social')
+    }
+
+    // Produtos das notas lançadas (empresas do regime normal)
+    const produtos = {}
     for (let n = 0; n < notas.length; n++) {
       const nt = notas[n]
       if (nt.getString('status') !== 'Lançada') continue
@@ -152,167 +163,135 @@ routerAdd('POST', '/backend/v1/notas-entrada/corrigir-credito-icms', (c) => {
         'numero_item',
       )
       for (let i = 0; i < itensNt.length; i++) {
-        const it = itensNt[i]
-        const prodId = it.getString('produto_id')
-        const qtd = it.getFloat('quantidade_estoque') || 0
-        if (!prodId || qtd <= 0) continue
-        const movs = $app.findRecordsByFilter(
-          'estoque_movimentos',
-          "documento_id = '" +
-            nt.id +
-            "' && produto_id = '" +
-            prodId +
-            "' && tipo = 'Entrada' && estornado = false",
-          'created',
-        )
-        let mov = null
-        for (let m = 0; m < movs.length; m++) {
-          if (Math.abs((movs[m].getFloat('quantidade') || 0) - qtd) < 0.0001) {
-            mov = movs[m]
-            break
-          }
-        }
-        if (!mov) continue
-        const empId = nt.getString('empresa_id')
-        const posteriores = $app.findRecordsByFilter(
-          'estoque_movimentos',
-          "empresa_id = '" +
-            empId +
-            "' && produto_id = '" +
-            prodId +
-            "' && tipo = 'Entrada' && estornado = false && created > '" +
-            mov.getString('created') +
-            "' && id != '" +
-            mov.id +
-            "'",
-          '',
-          1,
-          0,
-        )
-        if (posteriores.length === 0) continue
-        const chave = empId + '|' + prodId
-        const atual = inicios[chave]
-        if (!atual || mov.getString('created') < atual.created) {
-          inicios[chave] = {
-            created: mov.getString('created'),
-            movId: mov.id,
-            empId: empId,
-            prodId: prodId,
+        const prodId = itensNt[i].getString('produto_id')
+        if (prodId && !produtos[prodId]) {
+          produtos[prodId] = {
             nota: nt.getInt('numero'),
-            descricao: it.getString('descricao_fornecedor'),
-            custoItem: it.getFloat('custo_unitario_estoque') || 0,
+            descricao: itensNt[i].getString('descricao_fornecedor'),
           }
         }
       }
     }
 
-    const linhasCm = []
-    const errosCm = []
-    const chaves = Object.keys(inicios)
-    for (let k = 0; k < chaves.length; k++) {
-      const ini = inicios[chaves[k]]
-      const refazer = function (app, gravar) {
-        const mov = app.findRecordById('estoque_movimentos', ini.movId)
-        const q = mov.getFloat('quantidade') || 0
-        const sAnt = mov.getFloat('saldo_anterior') || 0
-        const sPost = mov.getFloat('saldo_posterior') || sAnt + q
-        const cmAnt = mov.getFloat('custo_medio_anterior') || 0
-        let running =
-          sAnt > 0 && sPost > 0 ? (sAnt * cmAnt + q * ini.custoItem) / sPost : ini.custoItem
-        if (gravar) {
-          mov.set('custo_unitario', r4(ini.custoItem))
-          mov.set('valor_total', r2(q * ini.custoItem))
-          mov.set('custo_medio_posterior', r4(running))
-          app.save(mov)
-        }
-        const seguintes = app.findRecordsByFilter(
-          'estoque_movimentos',
-          "empresa_id = '" +
-            ini.empId +
-            "' && produto_id = '" +
-            ini.prodId +
-            "' && created > '" +
-            ini.created +
-            "' && id != '" +
-            mov.id +
-            "'",
-          'created',
-        )
-        for (let s2 = 0; s2 < seguintes.length; s2++) {
-          const m2 = seguintes[s2]
-          const tipo = m2.getString('tipo')
-          const origem = m2.getString('origem')
-          const q2 = m2.getFloat('quantidade') || 0
-          const antes = running
-          if (tipo === 'Entrada') {
-            const sa = m2.getFloat('saldo_anterior') || 0
-            const sp = m2.getFloat('saldo_posterior') || sa + q2
-            const unit = origem === 'ESTORNO' ? running : m2.getFloat('custo_unitario') || 0
-            running = sa > 0 && sp > 0 ? (sa * running + q2 * unit) / sp : unit
-            if (gravar && origem === 'ESTORNO') {
-              m2.set('custo_unitario', r4(unit))
-              m2.set('valor_total', r2(q2 * unit))
+    const refazerProduto = function (app, prodId, gravar) {
+      const movs = app.findRecordsByFilter(
+        'estoque_movimentos',
+        "produto_id = '" + prodId + "'",
+        'created',
+      )
+      const cm = {}
+      const custoTransf = {}
+      let alterados = 0
+      for (let m = 0; m < movs.length; m++) {
+        const mv = movs[m]
+        const emp = mv.getString('empresa_id')
+        if (!nomesEmpresas[emp]) continue
+        if (cm[emp] === undefined) cm[emp] = mv.getFloat('custo_medio_anterior') || 0
+        const tipo = mv.getString('tipo')
+        const origem = mv.getString('origem')
+        const q = mv.getFloat('quantidade') || 0
+        const antes = cm[emp]
+        let unit = mv.getFloat('custo_unitario') || 0
+        let novoUnit = null
+        if (tipo === 'Entrada') {
+          if (origem === 'ESTORNO') {
+            unit = antes
+            novoUnit = unit
+          } else if (origem === 'TRANSFERENCIA_ENTRADA') {
+            const chaveT = mv.getString('documento_id')
+            if (chaveT && custoTransf[chaveT] !== undefined) {
+              unit = custoTransf[chaveT]
+              novoUnit = unit
             }
-          } else if (gravar && origem === 'VENDA') {
-            m2.set('custo_unitario', r4(running))
-            m2.set('valor_total', r2(q2 * running))
           }
-          if (gravar) {
-            m2.set('custo_medio_anterior', r4(antes))
-            m2.set('custo_medio_posterior', r4(running))
-            app.save(m2)
+          const sa = mv.getFloat('saldo_anterior') || 0
+          const sp = mv.getFloat('saldo_posterior') || sa + q
+          cm[emp] = sa > 0 && sp > 0 ? (sa * antes + q * unit) / sp : unit
+        } else {
+          if (origem === 'VENDA' || origem === 'TRANSFERENCIA_SAIDA') novoUnit = antes
+          if (origem === 'TRANSFERENCIA_SAIDA') {
+            const chaveS = mv.getString('documento_id')
+            if (chaveS) custoTransf[chaveS] = antes
           }
         }
+        const mudou =
+          Math.abs((mv.getFloat('custo_medio_anterior') || 0) - antes) > 0.00005 ||
+          Math.abs((mv.getFloat('custo_medio_posterior') || 0) - cm[emp]) > 0.00005 ||
+          (novoUnit !== null && Math.abs((mv.getFloat('custo_unitario') || 0) - novoUnit) > 0.00005)
+        if (mudou) {
+          alterados++
+          if (gravar) {
+            if (novoUnit !== null) {
+              mv.set('custo_unitario', r4(novoUnit))
+              mv.set('valor_total', r2(q * novoUnit))
+            }
+            mv.set('custo_medio_anterior', r4(antes))
+            mv.set('custo_medio_posterior', r4(cm[emp]))
+            app.save(mv)
+          }
+        }
+      }
+      let codigo = null
+      try {
+        codigo = app.findRecordById('produtos', prodId).getInt('codigo')
+      } catch (_) {}
+      const linhasProd = []
+      const emps = Object.keys(cm)
+      for (let k = 0; k < emps.length; k++) {
+        const emp = emps[k]
         const saldos = app.findRecordsByFilter(
           'estoque_saldos',
-          "empresa_id = '" + ini.empId + "' && produto_id = '" + ini.prodId + "'",
+          "empresa_id = '" + emp + "' && produto_id = '" + prodId + "'",
           '',
           1,
           0,
         )
-        let cmAtual = 0
-        if (saldos.length > 0) {
-          cmAtual = saldos[0].getFloat('custo_medio') || 0
-          if (gravar) {
-            const qS = saldos[0].getFloat('quantidade') || 0
-            saldos[0].set('custo_medio', r4(running))
-            saldos[0].set('valor_total', Math.max(0, r2(qS * running)))
-            app.save(saldos[0])
-          }
+        if (saldos.length === 0) continue
+        const atual = saldos[0].getFloat('custo_medio') || 0
+        const novo = r4(cm[emp])
+        if (Math.abs(atual - novo) <= 0.00005 && alterados === 0) continue
+        if (gravar && Math.abs(atual - novo) > 0.00005) {
+          const qS = saldos[0].getFloat('quantidade') || 0
+          saldos[0].set('custo_medio', novo)
+          saldos[0].set('valor_total', Math.max(0, r2(qS * novo)))
+          app.save(saldos[0])
         }
-        let codigo = null
-        try {
-          codigo = app.findRecordById('produtos', ini.prodId).getInt('codigo')
-        } catch (_) {}
-        return {
-          nota: ini.nota,
-          empresa: empresasNormais[ini.empId] || '',
+        linhasProd.push({
+          nota: produtos[prodId].nota,
+          empresa: nomesEmpresas[emp] || '',
           produto_codigo: codigo,
-          descricao: ini.descricao,
-          custo_medio_atual: r4(cmAtual),
-          custo_medio_novo: r4(running),
-          movimentos_refeitos: seguintes.length,
-        }
+          descricao: produtos[prodId].descricao,
+          custo_medio_atual: r4(atual),
+          custo_medio_novo: novo,
+          movimentos_refeitos: alterados,
+        })
       }
+      return linhasProd
+    }
+
+    const linhasCm = []
+    const errosCm = []
+    const ids = Object.keys(produtos)
+    for (let k = 0; k < ids.length; k++) {
       try {
-        let linha = null
+        let res = []
         if (gravarCm) {
           $app.runInTransaction(function (txApp) {
-            linha = refazer(txApp, true)
+            res = refazerProduto(txApp, ids[k], true)
           })
         } else {
-          linha = refazer($app, false)
+          res = refazerProduto($app, ids[k], false)
         }
-        linhasCm.push(linha)
+        for (let l = 0; l < res.length; l++) linhasCm.push(res[l])
       } catch (errCm) {
-        errosCm.push(ini.descricao + ': ' + String(errCm))
+        errosCm.push(produtos[ids[k]].descricao + ': ' + String(errCm))
       }
     }
     return c.json(200, {
       sucesso: errosCm.length === 0,
       executado: gravarCm,
       modo: 'custo_medio',
-      versao_hook: '2026-12-08b',
+      versao_hook: '2026-12-08c',
       itens: linhasCm,
       erros: errosCm,
       resumo: { itens: linhasCm.length },
@@ -553,7 +532,7 @@ routerAdd('POST', '/backend/v1/notas-entrada/corrigir-credito-icms', (c) => {
   return c.json(200, {
     sucesso: erros.length === 0,
     executado: executar,
-    versao_hook: '2026-12-08b',
+    versao_hook: '2026-12-08c',
     itens: linhas,
     erros: erros,
     resumo: {

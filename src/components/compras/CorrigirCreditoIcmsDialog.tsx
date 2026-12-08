@@ -168,16 +168,17 @@ export function CorrigirCreditoIcmsDialog({
             variant={aba === 'custo_medio' ? 'default' : 'outline'}
             onClick={() => setAba('custo_medio')}
           >
-            2. Custo médio (entradas depois da nota)
+            2. Custo médio (todas as lojas)
           </Button>
         </div>
 
         {aba === 'custo_medio' && (
           <div className="space-y-3">
             <p className="text-sm text-slate-600">
-              Para os produtos em que o custo médio ficou para conferir, refaz em ordem as entradas
-              e saídas que vieram depois da nota, partindo do custo já corrigido. As vendas desse
-              período passam a registrar o custo médio recalculado. Rode depois de gravar o passo 1.
+              Refaz o histórico de estoque dos produtos das notas lançadas, em todas as lojas, com o
+              custo de compra já corrigido no passo 1. As transferências levam o custo recalculado
+              para a loja de destino e as vendas passam a registrar o custo médio novo. Rode depois
+              de gravar o passo 1; rodar de novo não muda nada.
             </p>
             {respCm && (
               <>
