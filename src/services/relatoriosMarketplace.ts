@@ -122,11 +122,73 @@ function col(cab: string[], ...nomes: string[]): number {
 
 // ---------------- Amazon ----------------
 
+const MESES_PT: Record<string, number> = {
+  jan: 0,
+  fev: 1,
+  mar: 2,
+  abr: 3,
+  mai: 4,
+  jun: 5,
+  jul: 6,
+  ago: 7,
+  set: 8,
+  out: 9,
+  nov: 10,
+  dez: 11,
+}
+
+/** "17 de nov. de 2026 10:05:01 GMT-7" -> milissegundos (0 se não reconhecer). */
+export function dataTransacaoAmazon(txt: string | undefined | null): number {
+  const m = String(txt || '').match(
+    /(\d{1,2}) de ([a-zç]{3})\.? de (\d{4})(?: (\d{1,2}):(\d{2}):(\d{2}))?/i,
+  )
+  if (!m) return 0
+  const mes = MESES_PT[m[2].toLowerCase()]
+  if (mes === undefined) return 0
+  return Date.UTC(
+    Number(m[3]),
+    mes,
+    Number(m[1]),
+    Number(m[4] || 0),
+    Number(m[5] || 0),
+    Number(m[6] || 0),
+  )
+}
+
+export interface VendaUnitaria {
+  /** Data da venda (ms) ou a ordem no arquivo, para saber qual é a mais recente. */
+  d: number
+  /** Preço pago por unidade. */
+  pu: number
+  /** Valor recebido por unidade. */
+  ru: number
+}
+
+/**
+ * Preço e recebido das MESMAS vendas (mesma regra da atualização automática): preço atual =
+ * mediana das 3 vendas mais recentes; recebido = mediana das vendas (até 15, mais recentes)
+ * nesse mesmo preço (±1%). Uma mudança de preço não mistura recebido antigo com preço novo.
+ */
+export function escolherPrecoRecebido(
+  vendas: VendaUnitaria[],
+): { preco: number; recebido: number; pedidos: number } | null {
+  if (!vendas.length) return null
+  const ord = vendas.slice().sort((a, b) => b.d - a.d)
+  const atual = mediana(ord.slice(0, 3).map((v) => v.pu))
+  if (!atual || atual <= 0) return null
+  const tol = Math.max(0.5, atual * 0.01)
+  const mesmos = ord.filter((v) => Math.abs(v.pu - atual) <= tol).slice(0, 15)
+  const recebido = mediana(mesmos.map((v) => v.ru))
+  if (!recebido) return null
+  return { preco: atual, recebido, pedidos: mesmos.length }
+}
+
 /**
  * Amazon: "Relatório de ofertas ativas" (.txt, tabulado) + "Relatório de transações por
  * intervalo de datas" (.csv). Valor recebido por pedido = soma do "total" de todas as linhas
  * do pedido (venda, tarifas, frete DBA). Só pedidos com um único SKU, com tarifa de envio/
- * tarifa já lançada e sem reembolso.
+ * tarifa já lançada e sem reembolso. Preço e recebido vêm das mesmas vendas, no preço mais
+ * recente (escolherPrecoRecebido).
  */
 export async function lerRelatoriosAmazon(
   ofertas: File,
@@ -166,6 +228,7 @@ export async function lerRelatoriosAmazon(
   const cDesc = col(cab, 'descrição', 'descricao')
   const cVendas = col(cab, 'vendas do produto')
   const cDescontos = col(cab, 'descontos promocionais')
+  const cData = col(cab, 'data/hora')
   const pedidos = new Map<
     string,
     {
@@ -177,13 +240,15 @@ export async function lerRelatoriosAmazon(
       temTarifa: boolean
       reembolso: boolean
       titulo: string
+      /** Data da venda (ou a posição no arquivo, se a data não for reconhecida). */
+      data: number
     }
   >()
   /** Unidades vendidas por SKU em todos os pedidos (também os com vários SKUs). */
   const vendidasSku = new Map<string, number>()
-  for (const l of lt.slice(it + 1)) {
+  lt.slice(it + 1).forEach((l, pos) => {
     const id = (l[cPedido] || '').trim()
-    if (!id) continue
+    if (!id) return
     const tipo = (l[cTipo] || '').trim().toLowerCase()
     let p = pedidos.get(id)
     if (!p) {
@@ -195,6 +260,7 @@ export async function lerRelatoriosAmazon(
         temTarifa: false,
         reembolso: false,
         titulo: '',
+        data: 0,
       }
       pedidos.set(id, p)
     }
@@ -207,39 +273,32 @@ export async function lerRelatoriosAmazon(
         p.venda += numeroBR(l[cVendas]) + (cDescontos >= 0 ? numeroBR(l[cDescontos]) : 0)
       if (sku) vendidasSku.set(sku, (vendidasSku.get(sku) || 0) + (Number(l[cQtd]) || 0))
       p.titulo = (l[cDesc] || '').trim()
+      p.data = Math.max(p.data, dataTransacaoAmazon(cData >= 0 ? l[cData] : '') || pos)
     } else if (tipo.startsWith('reembolso')) p.reembolso = true
     else if (tipo.includes('envio') || tipo.includes('tarifa')) p.temTarifa = true
-  }
-  const porSku = new Map<string, number[]>()
-  const precoSku = new Map<string, number[]>()
+  })
+  const vendasSku = new Map<string, VendaUnitaria[]>()
   const tituloSku = new Map<string, string>()
   for (const p of Array.from(pedidos.values())) {
-    if (p.skus.size !== 1 || p.qtd <= 0 || p.reembolso || !p.temTarifa) continue
+    if (p.skus.size !== 1 || p.qtd <= 0 || p.reembolso || !p.temTarifa || p.venda <= 0) continue
     const sku = Array.from(p.skus)[0]
-    const lista = porSku.get(sku) || []
-    lista.push(p.total / p.qtd)
-    porSku.set(sku, lista)
-    if (p.venda > 0) {
-      const lp = precoSku.get(sku) || []
-      lp.push(p.venda / p.qtd)
-      precoSku.set(sku, lp)
-    }
+    const lista = vendasSku.get(sku) || []
+    lista.push({ d: p.data, pu: p.venda / p.qtd, ru: p.total / p.qtd })
+    vendasSku.set(sku, lista)
     tituloSku.set(sku, p.titulo)
   }
-  for (const [sku, vs] of Array.from(porSku.entries())) {
+  for (const [sku, vs] of Array.from(vendasSku.entries())) {
     const a = anuncios.get(sku)
-    if (a) {
-      a.recebido = mediana(vs)
-      a.pedidos = vs.length
+    const esc = escolherPrecoRecebido(vs)
+    if (a && esc) {
+      a.recebido = esc.recebido
+      a.pedidos = esc.pedidos
       // Preço e recebido dos MESMOS pedidos: o preço do relatório de ofertas é o preço de
       // tabela do anúncio, e a Amazon pode vender mais barato (promoção, preço Business,
       // cupom). Ex.: Curatec Gel 150 ml anunciado a 138,60 e vendido a 90,78; com o preço de
       // tabela, a diferença para o recebido virava "comissão/taxa" de 53%.
-      const pv = mediana(precoSku.get(sku) || [])
-      if (pv && pv > 0) {
-        a.precoAnuncio = a.preco
-        a.preco = pv
-      }
+      a.precoAnuncio = a.preco
+      a.preco = esc.preco
     }
   }
   for (const [sku, qtd] of Array.from(vendidasSku.entries())) {
@@ -275,7 +334,14 @@ export async function lerRelatoriosShopee(
     const preco = Number(String(l[6] || '').replace(',', '.')) || 0
     const titulo = [(l[1] || '').trim(), (l[3] || '').trim()].filter(Boolean).join(' - ')
     if (!anuncios.has(sku)) {
-      anuncios.set(sku, { sku, titulo, preco, recebido: null, unidades: 0, pedidos: 0 })
+      anuncios.set(sku, {
+        sku,
+        titulo,
+        preco,
+        recebido: null,
+        unidades: 0,
+        pedidos: 0,
+      })
     }
     const lista = skusDoProduto.get(pid) || []
     if (!lista.includes(sku)) lista.push(sku)
@@ -360,7 +426,10 @@ export async function carregarVinculos(
     produto_id: string
     anuncio_id: string
   }>({
-    filter: pb.filter('empresa_id = {:e} && marketplace = {:m}', { e: empresaId, m: marketplace }),
+    filter: pb.filter('empresa_id = {:e} && marketplace = {:m}', {
+      e: empresaId,
+      m: marketplace,
+    }),
     fields: 'produto_id,anuncio_id',
     requestKey: null,
   })
@@ -413,7 +482,13 @@ export function casarAnuncios(
     const pCodigo = /^\d+$/.test(a.sku) ? porCodigo.get(a.sku) : undefined
     if (marketplace === 'shopee') {
       if (pCodigo)
-        return { ...base, produto: pCodigo, origem: 'codigo', situacao: '', observacao: '' }
+        return {
+          ...base,
+          produto: pCodigo,
+          origem: 'codigo',
+          situacao: '',
+          observacao: '',
+        }
       return {
         ...base,
         produto: null,

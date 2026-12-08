@@ -16,12 +16,19 @@
  *   5. grava preco, valor_recebido, origem 'api_mercadolivre' e precos_atualizados_em.
  *
  * Amazon (vínculo obrigatório, porque os SKUs da Amazon misturam códigos):
- *   1. lê os eventos financeiros dos últimos 30 dias (Finances API listFinancialEvents);
- *   2. junta por pedido como o "Relatório de transações": total = soma de todas as linhas;
- *   3. por SKU, a mediana do valor recebido e do preço vendido por unidade, só de pedidos com
- *      um SKU, sem reembolso e com a tarifa de envio já lançada (mesma regra da importação);
+ *   1. lê as transações dos últimos 30 dias (Finances API v2024-06-19 listTransactions), que
+ *      inclui as vendas DIFERIDAS (a v0 listFinancialEvents só mostrava depois de liberadas, e
+ *      as vendas mais recentes ficavam de fora);
+ *   2. junta por pedido como o "Visualizar transações": total = soma de tudo do pedido (venda,
+ *      comissão, tarifa Delivery by Amazon lançada à parte);
+ *   3. por SKU, preço e recebido das MESMAS vendas: preço atual = mediana das 3 vendas mais
+ *      recentes; recebido = mediana das vendas nesse preço (±1%). Só pedidos com um SKU, sem
+ *      reembolso e, se tiverem menos de 5 dias, com a tarifa de envio já lançada;
  *   4. grava no canal Amazon o produto do vínculo (anuncio_id = SKU), com as unidades vendidas.
  *   SKU sem venda no período fica como está (a data antiga aparece no relatório).
+ *
+ * Valor digitado à mão (origem 'manual') não é sobrescrito enquanto o preço do canal continuar o
+ * mesmo (±1%); se o preço mudar no marketplace, a rodada grava os valores novos.
  *
  * Rodada: todo dia a partir das 6h (Brasília) quando ligada, ou "Executar agora". O cron roda a
  * cada 2 minutos e processa a rodada aos poucos (até ~45 s por vez), guardando o andamento em
@@ -42,7 +49,11 @@ routerAdd(
   '/backend/v1/precos-canal/automacao',
   (c) => {
     const auth = c.auth || c.get('authRecord')
-    if (!auth) return c.json(401, { sucesso: false, mensagem: 'Autenticação obrigatória.' })
+    if (!auth)
+      return c.json(401, {
+        sucesso: false,
+        mensagem: 'Autenticação obrigatória.',
+      })
 
     const MARKETPLACES = ['mercadolivre', 'amazon']
 
@@ -150,7 +161,13 @@ routerAdd(
 
     function paraResposta(rec) {
       if (!rec) {
-        return { ativo: false, status: '', ultimo_dia: '', iniciado_em: '', terminado_em: '' }
+        return {
+          ativo: false,
+          status: '',
+          ultimo_dia: '',
+          iniciado_em: '',
+          terminado_em: '',
+        }
       }
       let resumo = null
       try {
@@ -354,7 +371,10 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         res = $http.send({
           method: 'GET',
           url: 'https://api.mercadolibre.com' + caminho,
-          headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+          headers: {
+            Authorization: 'Bearer ' + token,
+            Accept: 'application/json',
+          },
           timeout: 15,
         })
       } catch (_) {
@@ -480,7 +500,11 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
     const vinc = vinculosDoAnuncio(ctx.empresaId, itemId)
     const alvos = []
     if (variacoes.length === 0) {
-      alvos.push({ vid: '', sku: skuItem, preco: precoAtual > 0 ? precoAtual : Number(item.price) })
+      alvos.push({
+        vid: '',
+        sku: skuItem,
+        preco: precoAtual > 0 ? precoAtual : Number(item.price),
+      })
     } else {
       for (let v = 0; v < variacoes.length; v++) {
         const va = variacoes[v] || {}
@@ -580,6 +604,19 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         } else {
           const pAnt = Number(reg.get('preco')) || 0
           const rAnt = Number(reg.get('valor_recebido')) || 0
+          // Digitado à mão e o preço não mudou: mantém o valor do usuário (só atualiza unidades).
+          if (
+            reg.getString('origem') === 'manual' &&
+            Math.abs(pAnt - m.p) <= Math.max(0.01, m.p * 0.01)
+          ) {
+            if (m.u !== undefined) {
+              reg.set('unidades_vendidas', m.u)
+              reg.set('vendas_atualizadas_em', agoraIso)
+              $app.save(reg)
+            }
+            est.manuais = (est.manuais || 0) + 1
+            continue
+          }
           if (Math.abs(pAnt - m.p) > 0.009 || Math.abs(rAnt - m.r) > 0.009) {
             est.alterados = (est.alterados || 0) + 1
             est.diferencas.push({
@@ -631,7 +668,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
       try {
         const pr = $app.findRecordById('produtos', d.produto)
         codigo = String(pr.get('codigo') || '')
-        nome = pr.getString('nome').slice(0, 60)
+        nome = (pr.getString('descricao') || pr.getString('nome')).slice(0, 60)
       } catch (_) {}
       saida.push({
         codigo: codigo,
@@ -723,20 +760,12 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
     return { status: res ? res.statusCode : 0, dados: res ? lerJson(res) : {} }
   }
 
+  // Valor de um Currency da Amazon (v2024-06-19 usa currencyAmount; v0 usava CurrencyAmount).
   function valor(m) {
-    return m && m.CurrencyAmount !== undefined ? Number(m.CurrencyAmount) || 0 : 0
-  }
-
-  // Soma todos os valores em dinheiro (CurrencyAmount) dentro de um evento.
-  function somaValores(obj) {
-    if (!obj || typeof obj !== 'object') return 0
-    if (obj.CurrencyAmount !== undefined && obj.CurrencyCode !== undefined) {
-      return Number(obj.CurrencyAmount) || 0
-    }
-    let total = 0
-    const chaves = Object.keys(obj)
-    for (let i = 0; i < chaves.length; i++) total += somaValores(obj[chaves[i]])
-    return total
+    if (!m) return 0
+    if (m.currencyAmount !== undefined) return Number(m.currencyAmount) || 0
+    if (m.CurrencyAmount !== undefined) return Number(m.CurrencyAmount) || 0
+    return 0
   }
 
   function mediana(lista) {
@@ -746,59 +775,115 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
     return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2
   }
 
-  // Junta os eventos financeiros por pedido, como o "Relatório de transações": total = soma
-  // de todas as linhas do pedido (venda, tarifas, envio, promoções).
-  function juntarEventos(fe, est) {
+  function dataMs(txt) {
+    const t = new Date(String(txt || '')).getTime()
+    return isNaN(t) ? 0 : t
+  }
+
+  // Junta as transações por pedido (Finances API v2024-06-19, que traz também as vendas
+  // DIFERIDAS, como no "Visualizar transações" do Seller Central): total = soma de tudo do
+  // pedido (venda, comissão, tarifa Delivery by Amazon, promoções).
+  function juntarTransacoes(lista, est) {
     if (!est.pedidos) est.pedidos = {}
-    if (!est.listas) est.listas = {}
-    if (!est.tiposTarifa) est.tiposTarifa = {}
-    const nomes = Object.keys(fe || {})
-    for (let n = 0; n < nomes.length; n++) {
-      const lista = fe[nomes[n]]
-      if (!lista || !lista.length) continue
-      est.listas[nomes[n]] = (est.listas[nomes[n]] || 0) + lista.length
-      for (let i = 0; i < lista.length; i++) {
-        const ev = lista[i] || {}
-        const pedidoId = String(ev.AmazonOrderId || '')
-        if (!pedidoId) continue
-        let p = est.pedidos[pedidoId]
-        if (!p) {
-          p = { s: {}, q: 0, t: 0, v: 0, f: 0, r: 0 }
-          est.pedidos[pedidoId] = p
+    if (!est.vistos) est.vistos = {}
+    if (!est.diag) est.diag = { tipos: {}, quebras: {}, liberacoes: 0, repetidas: 0 }
+    for (let i = 0; i < (lista || []).length; i++) {
+      const tx = lista[i] || {}
+      const tipo = String(tx.transactionType || '')
+      const status = String(tx.transactionStatus || '')
+      const chaveDiag = tipo + '|' + status
+      est.diag.tipos[chaveDiag] = (est.diag.tipos[chaveDiag] || 0) + 1
+      const txId = String(tx.transactionId || '')
+      if (txId) {
+        if (est.vistos[txId]) {
+          est.diag.repetidas++
+          continue
         }
-        p.t += somaValores(ev)
-        if (nomes[n] === 'ShipmentEventList') {
-          if ((ev.ShipmentFeeList || []).length > 0) p.f = 1
-          const itens = ev.ShipmentItemList || []
-          for (let k = 0; k < itens.length; k++) {
-            const it = itens[k] || {}
-            const sku = String(it.SellerSKU || '').trim()
-            const qtd = Number(it.QuantityShipped) || 0
-            if (sku) p.s[sku] = (p.s[sku] || 0) + qtd
-            p.q += qtd
-            const cobr = it.ItemChargeList || []
-            for (let c = 0; c < cobr.length; c++) {
-              if (String(cobr[c].ChargeType || '') === 'Principal')
-                p.v += valor(cobr[c].ChargeAmount)
-            }
-            const promos = it.PromotionList || []
-            for (let c = 0; c < promos.length; c++) p.v += valor(promos[c].PromotionAmount)
-            const tarifas = it.ItemFeeList || []
-            for (let c = 0; c < tarifas.length; c++) {
-              const tipo = String(tarifas[c].FeeType || '')
-              if (tipo) est.tiposTarifa[tipo] = (est.tiposTarifa[tipo] || 0) + 1
-              // Tarifa de envio dentro do próprio evento de envio: o pedido já está completo.
-              if (/ship|envio|frete/i.test(tipo)) p.f = 1
-            }
+        est.vistos[txId] = 1
+      }
+      let pedidoId = ''
+      let ehLiberacao = false
+      const ids = tx.relatedIdentifiers || []
+      for (let k = 0; k < ids.length; k++) {
+        const nome = String(ids[k].relatedIdentifierName || '')
+        if (nome === 'ORDER_ID') pedidoId = String(ids[k].relatedIdentifierValue || '')
+        if (nome === 'DEFERRED_TRANSACTION_ID') ehLiberacao = true
+      }
+      if (!pedidoId) continue
+      // A liberação de uma venda diferida repete os valores da original: não soma de novo.
+      if (ehLiberacao) {
+        est.diag.liberacoes++
+        continue
+      }
+      let p = est.pedidos[pedidoId]
+      if (!p) {
+        p = { s: {}, q: 0, t: 0, v: 0, f: 0, r: 0, d: 0 }
+        est.pedidos[pedidoId] = p
+      }
+      const total = valor(tx.totalAmount)
+      p.t += total
+      // Só pelo tipo: a descrição da tarifa Delivery by Amazon também fala em "estorno".
+      if (/refund|chargeback|reembolso/i.test(tipo)) {
+        p.r = 1
+        continue
+      }
+      const itens = tx.items || []
+      let temProduto = false
+      for (let k = 0; k < itens.length; k++) {
+        const it = itens[k] || {}
+        const ctxs = it.contexts || []
+        let sku = ''
+        let qtd = 0
+        for (let c = 0; c < ctxs.length; c++) {
+          if (ctxs[c] && ctxs[c].sku !== undefined) {
+            sku = String(ctxs[c].sku || '').trim()
+            qtd = Number(ctxs[c].quantityShipped) || 0
           }
-        } else if (nomes[n].indexOf('Refund') >= 0 || nomes[n].indexOf('Chargeback') >= 0) {
-          p.r = 1
-        } else {
-          // Tarifa de envio (Envios pela Amazon) e demais cobranças lançadas à parte.
-          p.f = 1
         }
+        if (!sku || qtd <= 0) continue
+        temProduto = true
+        p.s[sku] = (p.s[sku] || 0) + qtd
+        p.q += qtd
+        // Preço pago pelo cliente: quebra "Sales" do item (senão, a soma das quebras positivas).
+        const quebras = it.breakdowns || []
+        let venda = null
+        let positivas = 0
+        for (let c = 0; c < quebras.length; c++) {
+          const nomeQ = String(quebras[c].breakdownType || '')
+          const vq = valor(quebras[c].breakdownAmount)
+          est.diag.quebras[nomeQ] = (est.diag.quebras[nomeQ] || 0) + 1
+          if (/^sales$/i.test(nomeQ)) venda = vq
+          if (vq > 0) positivas += vq
+        }
+        p.v += venda !== null ? venda : positivas
+      }
+      if (temProduto) {
+        const dt = dataMs(tx.postedDate)
+        if (dt > p.d) p.d = dt
+      } else if (total < 0) {
+        // Tarifa lançada à parte (Delivery by Amazon / envio): o pedido já está completo.
+        p.f = 1
       }
     }
+  }
+
+  // Escolhe preço e recebido das MESMAS vendas: preço atual = mediana das 3 vendas mais
+  // recentes; recebido = mediana das vendas (até 15, mais recentes) nesse mesmo preço.
+  // Assim uma mudança de preço não mistura recebido antigo com preço novo.
+  function escolherPrecoRecebido(vendas) {
+    if (!vendas || vendas.length === 0) return null
+    const ord = vendas.slice().sort((a, b) => b.d - a.d)
+    const recentes = []
+    for (let i = 0; i < ord.length && recentes.length < 3; i++) recentes.push(ord[i].pu)
+    const atual = mediana(recentes)
+    if (!(atual > 0)) return null
+    const tol = Math.max(0.5, atual * 0.01)
+    const ru = []
+    for (let i = 0; i < ord.length && ru.length < 15; i++) {
+      if (Math.abs(ord[i].pu - atual) <= tol) ru.push(ord[i].ru)
+    }
+    if (ru.length === 0) return null
+    return { p: atual, r: mediana(ru), n: ru.length, d: ord[0].d }
   }
 
   // Avança a rodada da Amazon (vendas dos últimos 30 dias). Devolve true quando terminou.
@@ -818,34 +903,51 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
       if (!est.desde) {
         est.desde = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
       }
+      if (!est.marketplaceId) {
+        let mkt = ''
+        try {
+          const contas = $app.findRecordsByFilter(
+            'amazon_contas',
+            'empresa_id = {:e}',
+            '-created',
+            1,
+            0,
+            { e: empresaId },
+          )
+          if (contas && contas.length > 0) mkt = contas[0].getString('marketplace_id')
+        } catch (_) {}
+        est.marketplaceId = mkt || 'A2Q3Y263D00KWC'
+      }
       while (est.fase === 'listar' && !tempoAcabou()) {
-        const caminho = est.proximo
-          ? '/finances/v0/financialEvents?NextToken=' + encodeURIComponent(est.proximo)
-          : '/finances/v0/financialEvents?MaxResultsPerPage=100&PostedAfter=' +
-            encodeURIComponent(est.desde)
+        const caminho =
+          '/finances/2024-06-19/transactions?postedAfter=' +
+          encodeURIComponent(est.desde) +
+          '&marketplaceId=' +
+          encodeURIComponent(est.marketplaceId) +
+          (est.proximo ? '&nextToken=' + encodeURIComponent(est.proximo) : '')
         const r = chamarAmazon(token, caminho)
         if (r.status !== 200 || !r.dados || !r.dados.payload) {
           const erros = (r.dados && r.dados.errors) || []
           throw new Error(
-            'Falha ao ler as finanças da Amazon (HTTP ' +
+            'Falha ao ler as transações da Amazon (HTTP ' +
               r.status +
               (erros.length ? ': ' + String(erros[0].message || erros[0].code || '') : '') +
               ').',
           )
         }
-        juntarEventos(r.dados.payload.FinancialEvents || {}, est)
+        juntarTransacoes(r.dados.payload.transactions || [], est)
         est.paginas = (est.paginas || 0) + 1
-        est.proximo = String(r.dados.payload.NextToken || '')
+        est.proximo = String(r.dados.payload.nextToken || '')
         if (!est.proximo) est.fase = 'calcular'
         else sleep(2100)
       }
     }
 
     if (est.fase === 'calcular') {
-      // Por SKU: valor recebido e preço por unidade, só de pedidos de um SKU, sem reembolso e
-      // com a tarifa de envio já lançada (mesma regra da importação do relatório).
-      const recebidos = {}
-      const precos = {}
+      // Por SKU: só pedidos de um SKU, sem reembolso. A tarifa Delivery by Amazon é lançada à
+      // parte; pedido com menos de 5 dias sem ela ainda está incompleto e fica de fora.
+      const agoraMs = Date.now()
+      const vendasSku = {}
       const vendidas = {}
       const ids = Object.keys(est.pedidos || {})
       let usados = 0
@@ -854,26 +956,28 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         const skus = Object.keys(p.s)
         for (let k = 0; k < skus.length; k++)
           vendidas[skus[k]] = (vendidas[skus[k]] || 0) + p.s[skus[k]]
-        if (skus.length !== 1 || p.q <= 0 || p.r || !p.f) continue
+        if (skus.length !== 1 || p.q <= 0 || p.r || !(p.v > 0) || !(p.t > 0)) continue
+        if (!p.f && agoraMs - p.d < 5 * 24 * 60 * 60 * 1000) {
+          est.incompletos = (est.incompletos || 0) + 1
+          continue
+        }
         usados++
         const sku = skus[0]
-        if (!recebidos[sku]) recebidos[sku] = []
-        recebidos[sku].push(p.t / p.q)
-        if (p.v > 0) {
-          if (!precos[sku]) precos[sku] = []
-          precos[sku].push(p.v / p.q)
-        }
+        if (!vendasSku[sku]) vendasSku[sku] = []
+        vendasSku[sku].push({ d: p.d, pu: p.v / p.q, ru: p.t / p.q })
       }
       est.pedidosLidos = ids.length
       est.pedidosUsados = usados
       est.melhores = {}
       est.semProduto = {}
-      const skus = Object.keys(recebidos)
+      const skus = Object.keys(vendasSku)
       est.skusComVenda = skus.length
       for (let i = 0; i < skus.length; i++) {
         const sku = skus[i]
-        const r = Number(mediana(recebidos[sku]).toFixed(2))
-        const pv = Number(mediana(precos[sku] || []).toFixed(2))
+        const esc = escolherPrecoRecebido(vendasSku[sku])
+        if (!esc) continue
+        const r = Number(esc.r.toFixed(2))
+        const pv = Number(esc.p.toFixed(2))
         if (!(r > 0) || !(pv > 0)) continue
         let produtoId = ''
         try {
@@ -894,13 +998,21 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         }
         const atual = est.melhores[produtoId]
         const unidades = (atual ? atual.u : 0) + (vendidas[sku] || 0)
-        if (!atual || r < atual.r) {
-          est.melhores[produtoId] = { p: pv, r: r, u: unidades, an: sku }
+        // Mais de um SKU no mesmo produto: vale o que vendeu por último (preço atual).
+        if (!atual || esc.d > atual.at) {
+          est.melhores[produtoId] = {
+            p: pv,
+            r: r,
+            u: unidades,
+            an: sku,
+            at: esc.d,
+          }
         } else {
           atual.u = unidades
         }
       }
       est.pedidos = {}
+      est.vistos = {}
       est.fase = 'gravar'
       est.gravPos = 0
     }
@@ -922,7 +1034,12 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
       }
     }
     const t = tokenML(empresaId)
-    const ctx = { token: t.token, userId: t.userId, empresaId: empresaId, assinanteId: assinanteId }
+    const ctx = {
+      token: t.token,
+      userId: t.userId,
+      empresaId: empresaId,
+      assinanteId: assinanteId,
+    }
     const caches = { sku: {}, tarifa: {} }
 
     // 1. Lista os anúncios ativos e pausados (scan não tem limite de 1.000 como o offset).
@@ -1028,7 +1145,13 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         rec.set('iniciado_em', new Date().toISOString())
         rec.set('terminado_em', '')
         rec.set('mensagem', '')
-        rec.set('estado', { fase: 'listar', ids: [], pos: 0, sitPos: 0, melhores: {} })
+        rec.set('estado', {
+          fase: 'listar',
+          ids: [],
+          pos: 0,
+          sitPos: 0,
+          melhores: {},
+        })
         $app.save(rec)
         status = 'Executando'
       }
@@ -1054,9 +1177,10 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
           }
           // Amazon: o que a API devolveu (para conferir a regra na primeira rodada).
           if (marketplace === 'amazon') {
-            resumo.listas = est.listas || {}
-            resumo.tipos_tarifa = est.tiposTarifa || {}
+            resumo.pedidos_incompletos = est.incompletos || 0
+            resumo.diagnostico = est.diag || {}
           }
+          resumo.mantidos_manual = est.manuais || 0
           let txt = JSON.stringify(resumo)
           if (txt.length > 19000) {
             resumo.skus_sem_produto = resumo.skus_sem_produto.slice(0, 10)

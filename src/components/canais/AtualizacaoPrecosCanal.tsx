@@ -28,6 +28,10 @@ interface Resumo {
   pedidos_lidos?: number
   pedidos_usados?: number
   skus_com_venda?: number
+  /** Produtos com valor digitado à mão mantido (o preço no marketplace não mudou). */
+  mantidos_manual?: number
+  /** Amazon: vendas recentes ainda sem a tarifa de envio lançada (ficaram fora do cálculo). */
+  pedidos_incompletos?: number
   diferencas?: {
     codigo: string
     nome: string
@@ -269,6 +273,9 @@ export const AtualizacaoPrecosCanal: React.FC<{
               {resumo.produtos_gravados || 0} produtos gravados ({resumo.alterados || 0} com valor
               diferente do anterior, {resumo.novos || 0} novos no canal).
               {resumo.erros ? ` ${resumo.erros} leituras com falha.` : ''}
+              {resumo.mantidos_manual
+                ? ` ${resumo.mantidos_manual} mantidos como digitados à mão (o preço não mudou).`
+                : ''}
             </p>
             {(resumo.sem_produto || 0) > 0 && (
               <p className="text-amber-700">
