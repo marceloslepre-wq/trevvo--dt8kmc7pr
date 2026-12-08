@@ -1153,8 +1153,15 @@ export const ProdutoForm: React.FC = () => {
                     className="h-9 text-xs"
                   />
                   <span className="text-[10px] text-slate-400">
-                    Quantas uTrib há em 1 uCom (padrão 1)
+                    Quantas uTrib há em 1 uCom (padrão 1). Não é o fator de compra.
                   </span>
+                  {Number(formData.fator_conversao_tributavel ?? 1) !== 1 && (
+                    <div className="mt-1 rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-800">
+                      Atenção: este campo quase sempre deve ser 1. O fator de compra (ex.: caixa
+                      com 100 unidades) é informado na aba Fornecedores, no vínculo do produto
+                      com o fornecedor.
+                    </div>
+                  )}
                 </div>
               </div>
 
