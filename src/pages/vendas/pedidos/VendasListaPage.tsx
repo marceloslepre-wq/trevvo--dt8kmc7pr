@@ -21,6 +21,7 @@ import {
   Clock,
   Eye,
   Edit,
+  ClipboardList,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -438,6 +439,17 @@ export const VendasListaPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => navigate('/vendas/separacao')}
+            className="text-xs gap-1.5"
+          >
+            <ClipboardList size={14} />
+            <span>Lista de separação</span>
+          </Button>
+
           <Button
             type="button"
             variant="outline"

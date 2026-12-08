@@ -199,6 +199,15 @@ export const ROTAS: ItemRota[] = [
     ocultoNoMenu: true,
   },
   {
+    rota: '/vendas/separacao',
+    rotulo: 'Separação de pedidos',
+    grupo: 'Vendas e PDV',
+    modulo: 'vendas',
+    acaoMinima: 'ver',
+    ordem: 6.5,
+    icone: ClipboardList,
+  },
+  {
     rota: '/vendas/trocas',
     rotulo: 'Trocas e Devoluções',
     grupo: 'Vendas e PDV',

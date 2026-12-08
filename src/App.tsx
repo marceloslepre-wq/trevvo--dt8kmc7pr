@@ -105,6 +105,7 @@ import PdvPage from '@/pages/vendas/pdv/PdvPage'
 import { TrocasDevolucoesPage } from '@/pages/vendas/TrocasDevolucoesPage'
 import { ComissoesPage } from '@/pages/vendas/ComissoesPage'
 import { ConsultasVendasPage } from '@/pages/vendas/ConsultasVendasPage'
+import SeparacaoPedidosPage from '@/pages/vendas/SeparacaoPedidosPage'
 
 // Páginas Fiscais (Etapa 6)
 import ConfiguracaoEmissaoFiscalPage from '@/pages/fiscal/ConfiguracaoEmissaoFiscalPage'
@@ -398,6 +399,7 @@ const App = () => (
                     />
                     <Route path="/vendas/comissoes" element={<ComissoesPage />} />
                     <Route path="/vendas/consultas" element={<ConsultasVendasPage />} />
+                    <Route path="/vendas/separacao" element={<SeparacaoPedidosPage />} />
                     <Route path="/vendas/configuracoes" element={<ConfigVendasPage />} />
                     {/* Módulo Fiscal (Etapa 6) */}
                     <Route
