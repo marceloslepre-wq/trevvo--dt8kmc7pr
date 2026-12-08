@@ -15,7 +15,12 @@ import { obterAssinanteIdAtivo } from '@/services/tenancyHelper'
 import { registrarAuditoria } from '@/services/auditoria'
 import { sugerirTributacao, SugestaoFiscalResultado } from '@/services/motorFiscal'
 import { obterConfigFiscalEmpresa } from '@/services/configFiscal'
-import { NotaEntradaItem, vincularProdutoAoItemNota } from '@/services/notasEntrada'
+import {
+  DadosEmpresaCalculo,
+  NotaEntradaItem,
+  vincularProdutoAoItemNota,
+} from '@/services/notasEntrada'
+import { TipoEntradaNota } from '@/services/cfopConversao'
 import { Empresa } from '@/services/empresas'
 
 export interface ItemNaoCadastradoInput {
@@ -157,6 +162,16 @@ export async function processarCadastroAutomaticoProdutos(params: {
     erros: [],
   }
 
+  // Dados da empresa e tipo de entrada para o vínculo calcular os créditos de ICMS e
+  // PIS/COFINS (sem eles o cálculo tratava a empresa como Simples e zerava os créditos).
+  const empresaCalculo: DadosEmpresaCalculo = {
+    crt: empresa?.crt,
+    regime_apuracao: empresa?.regime_apuracao,
+    regime_pis_cofins: empresa?.regime_pis_cofins,
+    contribuinte_ipi: empresa?.contribuinte_ipi,
+  }
+  const tipoEntradaCalculo = (tipoEntrada || 'Compra para revenda') as TipoEntradaNota
+
   const todasUnidades = await listarTodasUnidadesMedidaAtivas()
   const user = pb.authStore.record
   const assinanteIdAtivo = obterAssinanteIdAtivo()
@@ -167,7 +182,13 @@ export async function processarCadastroAutomaticoProdutos(params: {
     // Caso o usuário escolheu vincular a um produto existente
     if (!criar && vincularProdutoId) {
       try {
-        await vincularProdutoAoItemNota(itemNota.id, vincularProdutoId, fatorConversao || 1)
+        await vincularProdutoAoItemNota(
+          itemNota.id,
+          vincularProdutoId,
+          fatorConversao || 1,
+          empresaCalculo,
+          tipoEntradaCalculo,
+        )
         resultado.produtosVinculados.push({
           produtoId: vincularProdutoId,
           descricao: itemInput.descricao,
@@ -216,7 +237,13 @@ export async function processarCadastroAutomaticoProdutos(params: {
 
         if (produtosComGtin.totalItems > 0) {
           const produtoExistenteGtin = produtosComGtin.items[0]
-          await vincularProdutoAoItemNota(itemNota.id, produtoExistenteGtin.id, fatorConversao || 1)
+          await vincularProdutoAoItemNota(
+            itemNota.id,
+            produtoExistenteGtin.id,
+            fatorConversao || 1,
+            empresaCalculo,
+            tipoEntradaCalculo,
+          )
           resultado.produtosVinculados.push({
             produtoId: produtoExistenteGtin.id,
             descricao: `${itemInput.descricao} (Vinculado pelo GTIN existente ${gtinValido})`,
@@ -355,7 +382,13 @@ export async function processarCadastroAutomaticoProdutos(params: {
       }
 
       // Vínculo ao item da nota
-      await vincularProdutoAoItemNota(itemNota.id, produtoCriado.id, fatorConversao || 1)
+      await vincularProdutoAoItemNota(
+        itemNota.id,
+        produtoCriado.id,
+        fatorConversao || 1,
+        empresaCalculo,
+        tipoEntradaCalculo,
+      )
 
       // Log de Auditoria
       await registrarAuditoria({
