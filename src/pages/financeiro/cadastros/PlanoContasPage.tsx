@@ -51,6 +51,8 @@ import {
   exportarPlanoContasCsv,
   importarPlanoContasCsv,
   ResultadoImportacaoPlanoContas,
+  CATEGORIAS_PAGAR,
+  calcularCategoriaPagar,
 } from '@/services/planoContas'
 
 const GRUPOS_DRE: GrupoDrePlano[] = [
@@ -179,6 +181,8 @@ export const PlanoContasPage: React.FC = () => {
 
     return montarArvorePlanoContas(filtradas)
   }, [contas, busca])
+
+  const contasPorId = useMemo(() => new Map(contas.map((c) => [c.id, c])), [contas])
 
   // Contas sintéticas para seleção de conta pai
   const contasSinteticas = useMemo(() => {
@@ -439,6 +443,29 @@ export const PlanoContasPage: React.FC = () => {
             >
               {no.grupo_dre}
             </span>
+
+            {no.tipo === 'Despesa' &&
+              (() => {
+                const cat = calcularCategoriaPagar(no, contasPorId)
+                return (
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full border hidden md:inline-block ${
+                      cat.origem === 'automatica'
+                        ? 'bg-white text-slate-500 border-dashed border-slate-300'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}
+                    title={`Categoria em Contas a Pagar (${
+                      cat.origem === 'manual'
+                        ? 'marcada nesta conta'
+                        : cat.origem === 'herdada'
+                          ? 'herdada da conta pai'
+                          : 'sugestão automática'
+                    })`}
+                  >
+                    {cat.categoria}
+                  </span>
+                )
+              })()}
 
             {/* Ações */}
             <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
@@ -824,6 +851,52 @@ export const PlanoContasPage: React.FC = () => {
                   </Select>
                 </div>
               </div>
+
+              {contaEditando.tipo === 'Despesa' && (
+                <div className="space-y-1">
+                  <Label htmlFor="categoria_pagar" className="text-xs font-medium text-slate-700">
+                    Categoria em Contas a Pagar
+                  </Label>
+                  <Select
+                    value={contaEditando.categoria_pagar || 'auto'}
+                    onValueChange={(val) =>
+                      setContaEditando({
+                        ...contaEditando,
+                        categoria_pagar: val === 'auto' ? '' : val,
+                      })
+                    }
+                  >
+                    <SelectTrigger id="categoria_pagar" className="text-xs h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="auto">
+                        Automática (
+                        {
+                          calcularCategoriaPagar(
+                            {
+                              ...(contaEditando as PlanoConta),
+                              id: contaEditando.id || '__nova__',
+                              categoria_pagar: '',
+                            },
+                            contasPorId,
+                          ).categoria
+                        }
+                        )
+                      </SelectItem>
+                      {CATEGORIAS_PAGAR.map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[10px] text-slate-400">
+                    Usada no filtro Categoria de Contas a Pagar. Numa conta sintética vale para
+                    todas as contas abaixo dela.
+                  </p>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <Label htmlFor="conta_pai_id" className="text-xs font-medium text-slate-700">

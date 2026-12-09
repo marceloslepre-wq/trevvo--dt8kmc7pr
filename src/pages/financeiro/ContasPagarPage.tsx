@@ -38,7 +38,7 @@ import {
   ResultadoPaginadoContasPagar,
   OrigemContaPagar,
 } from '@/services/financeiro'
-import { PlanoConta } from '@/services/planoContas'
+import { PlanoConta, CATEGORIAS_PAGAR, calcularCategoriaPagar } from '@/services/planoContas'
 import { CentroCusto } from '@/services/centrosCusto'
 import {
   listarNotasLancadasSemTitulos,
@@ -95,6 +95,7 @@ export const ContasPagarPage: React.FC = () => {
   >(paramSituacao || 'todos')
   const [fornecedorId, setFornecedorId] = useState('')
   const [planoContaId, setPlanoContaId] = useState('')
+  const [categoria, setCategoria] = useState('')
   const [centroCustoId, setCentroCustoId] = useState('')
   const [origem, setOrigem] = useState<string>('')
   const [busca, setBusca] = useState('')
@@ -150,7 +151,25 @@ export const ContasPagarPage: React.FC = () => {
   const [notasSemTitulos, setNotasSemTitulos] = useState<NotaSemTituloRetroativo[]>([])
 
   // Auxiliares
-  const [planosContas, setPlanosContas] = useState<PlanoConta[]>([])
+  const [planosTodos, setPlanosTodos] = useState<PlanoConta[]>([])
+  const planosContas = useMemo(
+    () => planosTodos.filter((p) => p.natureza === 'Analítica'),
+    [planosTodos],
+  )
+  // Categoria de cada conta analítica (marcada no Plano de Contas ou sugerida)
+  const categoriaPorPlano = useMemo(() => {
+    const porId = new Map(planosTodos.map((p) => [p.id, p]))
+    const m = new Map<string, string>()
+    planosContas.forEach((p) => m.set(p.id, calcularCategoriaPagar(p, porId).categoria))
+    return m
+  }, [planosTodos, planosContas])
+  const planoIdsCategoriaChave = useMemo(() => {
+    if (!categoria) return null
+    return planosContas
+      .filter((p) => categoriaPorPlano.get(p.id) === categoria)
+      .map((p) => p.id)
+      .join(',')
+  }, [categoria, planosContas, categoriaPorPlano])
   const [centrosCusto, setCentrosCusto] = useState<CentroCusto[]>([])
 
   // 1. Carregar perfil para checar se é administrador
@@ -184,7 +203,7 @@ export const ContasPagarPage: React.FC = () => {
       try {
         const [planos, ccs] = await Promise.all([
           pb.collection('plano_contas').getFullList<PlanoConta>({
-            filter: `natureza = 'Analítica' && ativo = true`,
+            filter: `ativo = true`,
             sort: 'codigo',
           }),
           pb.collection('centros_custo').getFullList<CentroCusto>({
@@ -192,7 +211,7 @@ export const ContasPagarPage: React.FC = () => {
             sort: 'codigo',
           }),
         ])
-        setPlanosContas(planos)
+        setPlanosTodos(planos)
         setCentrosCusto(ccs)
       } catch (err) {
         console.error('Erro ao carregar dados auxiliares:', err)
@@ -214,6 +233,12 @@ export const ContasPagarPage: React.FC = () => {
         situacao: situacao !== 'todos' ? situacao : undefined,
         fornecedorId: fornecedorId || undefined,
         planoContaId: planoContaId || undefined,
+        planoContaIds:
+          planoIdsCategoriaChave === null
+            ? undefined
+            : planoIdsCategoriaChave
+              ? planoIdsCategoriaChave.split(',')
+              : [],
         centroCustoId: centroCustoId || undefined,
         origem: origem || undefined,
         busca: busca.trim() || undefined,
@@ -239,6 +264,7 @@ export const ContasPagarPage: React.FC = () => {
     situacao,
     fornecedorId,
     planoContaId,
+    planoIdsCategoriaChave,
     centroCustoId,
     origem,
     busca,
@@ -330,6 +356,12 @@ export const ContasPagarPage: React.FC = () => {
     situacao: situacao !== 'todos' ? situacao : undefined,
     fornecedorId: fornecedorId || undefined,
     planoContaId: planoContaId || undefined,
+    planoContaIds:
+      planoIdsCategoriaChave === null
+        ? undefined
+        : planoIdsCategoriaChave
+          ? planoIdsCategoriaChave.split(',')
+          : [],
     centroCustoId: centroCustoId || undefined,
     origem: origem || undefined,
     busca: busca.trim() || undefined,
@@ -365,6 +397,7 @@ export const ContasPagarPage: React.FC = () => {
         'Documento',
         'Parcela',
         'Descrição',
+        'Categoria',
         'Plano de Contas',
         'Centro de Custo',
         'Valor Original (R$)',
@@ -393,6 +426,7 @@ export const ContasPagarPage: React.FC = () => {
           `"${t.numero_documento}"`,
           `"${t.parcela}"`,
           `"${(t.descricao || '').replace(/"/g, '""')}"`,
+          `"${categoriaPorPlano.get(t.plano_conta_id) || ''}"`,
           `"${plano.replace(/"/g, '""')}"`,
           `"${cc.replace(/"/g, '""')}"`,
           num(t.valor_original),
@@ -510,7 +544,7 @@ tfoot td{font-weight:bold;background:#f8fafc}
 </style></head><body class="notranslate">
 <button onclick="window.print()">Imprimir</button>
 <h1>Contas a Pagar</h1>
-<div class="meta">Empresa: <b>${esc(descricaoEscopo())}</b> · Vencimento: ${fmtData(periodoInicio)} a ${fmtData(periodoFim)} · Situação: ${esc(situacaoTxt[situacao] || situacao)} · Emitido em ${new Date().toLocaleString('pt-BR')}</div>
+<div class="meta">Empresa: <b>${esc(descricaoEscopo())}</b> ·${categoria ? ` Categoria: <b>${esc(categoria)}</b> ·` : ''} Vencimento: ${fmtData(periodoInicio)} a ${fmtData(periodoFim)} · Situação: ${esc(situacaoTxt[situacao] || situacao)} · Emitido em ${new Date().toLocaleString('pt-BR')}</div>
 <h3>Resumo por empresa</h3>
 <table><thead><tr><th>Empresa</th><th class="n">Títulos</th><th class="n">Original</th><th class="n">Pago</th><th class="n">Saldo a pagar</th></tr></thead><tbody>${resumo.join('')}</tbody>
 <tfoot><tr class="total"><td>TOTAL</td><td class="n">${itens.length}</td><td class="n">${fmtMoeda(totOrig)}</td><td class="n">${fmtMoeda(totPago)}</td><td class="n">${fmtMoeda(totSaldo)}</td></tr></tfoot></table>
@@ -768,7 +802,7 @@ ${blocos.join('')}
         </div>
 
         {/* Linha 2 de Filtros: Origem e Busca textual */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-5 gap-2.5 pt-1 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-6 gap-2.5 pt-1 text-xs">
           <div className="space-y-1">
             <span className="text-[11px] font-semibold text-slate-600">Empresa:</span>
             <select
@@ -789,6 +823,31 @@ ${blocos.join('')}
                     {nomeEmpresa(e.id)}
                   </option>
                 ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <span
+              className="text-[11px] font-semibold text-slate-600"
+              title="Agrupa as contas do Plano de Contas. Ajuste em Financeiro > Plano de Contas > editar conta."
+            >
+              Categoria:
+            </span>
+            <select
+              value={categoria}
+              onChange={(e) => {
+                setCategoria(e.target.value)
+                setSelecionados({})
+                setPagina(1)
+              }}
+              className="w-full h-8 text-xs px-2 rounded-md border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+            >
+              <option value="">Todas (geral)</option>
+              {CATEGORIAS_PAGAR.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -843,6 +902,7 @@ ${blocos.join('')}
                 setOrigem('')
                 setBusca('')
                 setEscopoEmpresa('')
+                setCategoria('')
                 setSelecionados({})
                 setPagina(1)
               }}
