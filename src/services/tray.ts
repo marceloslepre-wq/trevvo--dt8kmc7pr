@@ -361,6 +361,64 @@ export async function importarPedidosTray(dados: {
   })
 }
 
+export interface PedidoConferidoTray {
+  venda_id: string
+  pedido_id: string
+  status_tray: string
+  pode_faturar: boolean
+  motivo: string
+}
+
+/**
+ * Antes de faturar: relê na Tray (e, no Mercado Livre, direto no ML) se o pedido ainda pode ser
+ * faturado. Devolve venda_id -> motivo para os que NÃO podem (ex.: cancelado). Em erro de
+ * consulta não bloqueia: a checagem é uma proteção extra.
+ */
+export async function pedidosQueNaoPodemFaturar(
+  empresaId: string,
+  vendas: { id: string; canal_externo?: string }[],
+): Promise<Record<string, string>> {
+  const bloqueados: Record<string, string> = {}
+  for (let i = 0; i < vendas.length; i += 25) {
+    const lote = vendas.slice(i, i + 25)
+    try {
+      const r = await pb.send<{ sucesso: boolean; conferidos: PedidoConferidoTray[] }>(
+        '/backend/v1/tray/pedidos/importar',
+        {
+          method: 'POST',
+          body: { empresa_id: empresaId, conferir_venda_ids: lote.map((v) => v.id) },
+          requestKey: null,
+        },
+      )
+      for (const c of r.conferidos || []) {
+        if (!c.pode_faturar) bloqueados[c.venda_id] = c.motivo
+      }
+    } catch {
+      // sem bloqueio
+    }
+    const doMl = lote.filter(
+      (v) => !bloqueados[v.id] && (v.canal_externo || '').toUpperCase().includes('MERCADO'),
+    )
+    if (doMl.length > 0) {
+      try {
+        const r = await situacaoPedidosMarketplace(
+          empresaId,
+          'consultar',
+          doMl.map((v) => v.id),
+        )
+        for (const x of r.resultados || []) {
+          if (x.pedido_status === 'cancelled') {
+            bloqueados[x.venda_id] = 'Pedido cancelado no Mercado Livre'
+          }
+        }
+      } catch {
+        // sem bloqueio
+      }
+    }
+  }
+  return bloqueados
+}
+
 /** Apaga pedidos importados da Tray ainda em aberto (pocketbase/hooks/tray_pedidos_desfazer.js). */
 export async function previaDesfazerPedidosTray(empresaId: string): Promise<{
   sucesso: boolean

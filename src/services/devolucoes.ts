@@ -117,6 +117,21 @@ export function gerarCodigoValeTroca(): string {
 /**
  * Valida se um vale-troca está ativo, com saldo e dentro da validade
  */
+/** canal_externo / pedido_marketplace herdados da venda original (vazio se for venda de loja). */
+function canalDaVendaOriginal(v: Record<string, unknown>): {
+  canal_externo?: string
+  pedido_marketplace?: string
+} {
+  const canal = String(v.canal_externo || '').trim()
+  const origem = String(v.origem_externa || '').trim()
+  const pedidoMkt = String(v.pedido_marketplace || '').trim()
+  if (!canal && !origem) return {}
+  return {
+    canal_externo: canal || 'Loja virtual',
+    ...(pedidoMkt ? { pedido_marketplace: pedidoMkt } : {}),
+  }
+}
+
 export async function consultarValeTroca(
   empresaId: string,
   codigo: string,
@@ -300,6 +315,10 @@ export async function processarDevolucao(
             : 'Abatimento de crediário'
       }.${input.com_emissao_nfe ? ' Aguardando autorização de NF-e.' : ''}`,
     venda_origem_id: vendaOrig.id,
+    // Canal e pedido do marketplace da venda original: a devolução aparece no filtro do canal
+    // certo (e não como "Loja física / balcão"). origem_externa/pedido_externo_id NÃO são
+    // copiados, porque a importação da Tray usa esses campos para saber o que já entrou.
+    ...canalDaVendaOriginal(vendaOrig as unknown as Record<string, unknown>),
     ativo: true,
   })
 
