@@ -67,6 +67,7 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
   const [foraPeriodo, setForaPeriodo] = useState(0)
   const [statusLidos, setStatusLidos] = useState<Record<string, number>>({})
   const [statusErro, setStatusErro] = useState('')
+  const [versaoServidor, setVersaoServidor] = useState('')
   const [previaApagar, setPreviaApagar] = useState<{
     quantidade: number
     valor_total: number
@@ -205,6 +206,7 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
     if (!pedidoIds) {
       setStatusLidos({})
       setStatusErro('')
+      setVersaoServidor('')
       setImportados([])
       setIgnorados([])
       setJaImportados(0)
@@ -274,6 +276,7 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
           })
         }
         if (r.status_erro) setStatusErro(r.status_erro)
+        setVersaoServidor(r.versao_hook || 'antiga (sem marca)')
         pagina = pedidoIds ? null : r.proxima_pagina
       }
       setTerminou(true)
@@ -343,13 +346,16 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
               {terminou ? ' · concluído' : ''}
             </span>
           )}
-          {(rodando || terminou) && Object.keys(statusLidos).length > 0 && (
+          {(rodando || terminou) && (
             <span className="w-full text-[11px] text-slate-500">
               Status lidos na Tray:{' '}
-              {Object.entries(statusLidos)
-                .map(([st, n]) => `${st} (${n})`)
-                .join(' · ')}
+              {Object.keys(statusLidos).length > 0
+                ? Object.entries(statusLidos)
+                    .map(([st, n]) => `${st} (${n})`)
+                    .join(' · ')
+                : 'nenhum informado pelo servidor'}
               {statusErro ? ` · aviso: ${statusErro}` : ''}
+              {versaoServidor ? ` · servidor: ${versaoServidor}` : ''}
             </span>
           )}
           <Button
