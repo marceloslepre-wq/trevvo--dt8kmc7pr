@@ -67,9 +67,18 @@ export interface ContaPagar {
       cpf_cnpj?: string
       tipo_pessoa?: string
     }
-    plano_conta_id?: { id: string; codigo: string; descricao: string; tipo: string }
+    plano_conta_id?: {
+      id: string
+      codigo: string
+      descricao: string
+      tipo: string
+    }
     centro_custo_id?: { id: string; codigo: string; descricao: string }
-    forma_pagamento_prevista_id?: { id: string; codigo_tpag: string; descricao: string }
+    forma_pagamento_prevista_id?: {
+      id: string
+      codigo_tpag: string
+      descricao: string
+    }
   }
 }
 
@@ -147,6 +156,8 @@ export interface MovimentacaoFinanceira {
 
 export interface ListarContasPagarParams {
   empresaId: string
+  /** Várias empresas de uma vez (ex.: "Todas as empresas"). Quando informado, substitui empresaId. */
+  empresaIds?: string[]
   periodoInicio?: string // data vencimento
   periodoFim?: string // data vencimento
   situacao?: 'abertos' | 'vencidos' | 'pagos' | 'cancelados' | 'todos'
@@ -174,6 +185,16 @@ export interface ResultadoPaginadoContasPagar {
     totalRecebido?: number
     totalSaldo?: number
     totalVencido?: number
+    /** Totais por empresa_id (preenchido sempre; útil quando várias empresas). */
+    porEmpresa?: Record<
+      string,
+      {
+        quantidade: number
+        valorOriginal: number
+        valorPago: number
+        saldo: number
+      }
+    >
   }
 }
 
@@ -255,7 +276,109 @@ export async function listarContasPagar(
 ): Promise<ResultadoPaginadoContasPagar> {
   const page = params.page || 1
   const perPage = params.perPage || 30
-  const condicoes: string[] = [`empresa_id = '${params.empresaId}'`, 'ativo = true']
+  const filter = montarFiltroContasPagar(params)
+  const sort = params.ordenacao || 'data_vencimento,numero_documento'
+
+  const res = await pb.collection('contas_pagar').getList<ContaPagar>(page, perPage, {
+    filter,
+    sort,
+    expand: 'empresa_id,fornecedor_id,plano_conta_id,centro_custo_id,forma_pagamento_prevista_id',
+  })
+
+  // Totais gerais do filtro (todas as páginas), também separados por empresa
+  let totalOriginal = 0
+  let totalPago = 0
+  let totalSaldo = 0
+  const porEmpresa: Record<
+    string,
+    {
+      quantidade: number
+      valorOriginal: number
+      valorPago: number
+      saldo: number
+    }
+  > = {}
+  const somar = (item: {
+    empresa_id: string
+    valor_original: number
+    valor_pago: number
+    saldo: number
+  }) => {
+    totalOriginal += item.valor_original || 0
+    totalPago += item.valor_pago || 0
+    totalSaldo += item.saldo || 0
+    const chave = item.empresa_id || ''
+    if (!porEmpresa[chave]) {
+      porEmpresa[chave] = {
+        quantidade: 0,
+        valorOriginal: 0,
+        valorPago: 0,
+        saldo: 0,
+      }
+    }
+    porEmpresa[chave].quantidade += 1
+    porEmpresa[chave].valorOriginal += item.valor_original || 0
+    porEmpresa[chave].valorPago += item.valor_pago || 0
+    porEmpresa[chave].saldo += item.saldo || 0
+  }
+
+  if (res.totalItems <= perPage) {
+    res.items.forEach(somar)
+  } else {
+    try {
+      const todosFiltro = await pb.collection('contas_pagar').getFullList<ContaPagar>({
+        filter,
+        fields: 'empresa_id,valor_original,valor_pago,saldo',
+      })
+      todosFiltro.forEach(somar)
+    } catch {
+      res.items.forEach(somar)
+    }
+  }
+
+  Object.keys(porEmpresa).forEach((k) => {
+    porEmpresa[k].valorOriginal = Number(porEmpresa[k].valorOriginal.toFixed(2))
+    porEmpresa[k].valorPago = Number(porEmpresa[k].valorPago.toFixed(2))
+    porEmpresa[k].saldo = Number(porEmpresa[k].saldo.toFixed(2))
+  })
+
+  return {
+    items: res.items,
+    totalItems: res.totalItems,
+    totalPages: res.totalPages,
+    page: res.page,
+    perPage: res.perPage,
+    totais: {
+      valorOriginal: Number(totalOriginal.toFixed(2)),
+      valorPago: Number(totalPago.toFixed(2)),
+      saldo: Number(totalSaldo.toFixed(2)),
+      porEmpresa,
+    },
+  }
+}
+
+/** Todos os títulos do filtro (sem paginação), para exportar CSV / imprimir. */
+export async function listarContasPagarTodosDoFiltro(
+  params: ListarContasPagarParams,
+): Promise<ContaPagar[]> {
+  return await pb.collection('contas_pagar').getFullList<ContaPagar>({
+    filter: montarFiltroContasPagar(params),
+    sort: params.ordenacao || 'data_vencimento,numero_documento',
+    expand: 'empresa_id,fornecedor_id,plano_conta_id,centro_custo_id',
+  })
+}
+
+function montarFiltroContasPagar(params: ListarContasPagarParams): string {
+  const ids = (
+    params.empresaIds && params.empresaIds.length > 0 ? params.empresaIds : [params.empresaId]
+  ).filter(Boolean)
+  const filtroEmpresa =
+    ids.length === 0
+      ? `empresa_id = '__nenhuma__'`
+      : ids.length === 1
+        ? `empresa_id = '${ids[0]}'`
+        : '(' + ids.map((id) => `empresa_id = '${id}'`).join(' || ') + ')'
+  const condicoes: string[] = [filtroEmpresa, 'ativo = true']
   const hojeStr = new Date().toISOString().slice(0, 10)
 
   // Filtro de vencimento
@@ -307,60 +430,7 @@ export async function listarContasPagar(
     condicoes.push(`(numero_documento ~ '${b}' || descricao ~ '${b}')`)
   }
 
-  const filter = condicoes.join(' && ')
-  const sort = params.ordenacao || 'data_vencimento,numero_documento'
-
-  const res = await pb.collection('contas_pagar').getList<ContaPagar>(page, perPage, {
-    filter,
-    sort,
-    expand: 'fornecedor_id,plano_conta_id,centro_custo_id,forma_pagamento_prevista_id',
-  })
-
-  // Para os totais gerais do filtro (não só da página), buscamos com getFullList leve
-  // ou somamos da página se totalPages for 1
-  let totalOriginal = 0
-  let totalPago = 0
-  let totalSaldo = 0
-
-  if (res.totalItems <= perPage) {
-    res.items.forEach((item) => {
-      totalOriginal += item.valor_original || 0
-      totalPago += item.valor_pago || 0
-      totalSaldo += item.saldo || 0
-    })
-  } else {
-    // Busca resumida para cálculo dos totais
-    try {
-      const todosFiltro = await pb.collection('contas_pagar').getFullList<ContaPagar>({
-        filter,
-        fields: 'valor_original,valor_pago,saldo',
-      })
-      todosFiltro.forEach((item) => {
-        totalOriginal += item.valor_original || 0
-        totalPago += item.valor_pago || 0
-        totalSaldo += item.saldo || 0
-      })
-    } catch {
-      res.items.forEach((item) => {
-        totalOriginal += item.valor_original || 0
-        totalPago += item.valor_pago || 0
-        totalSaldo += item.saldo || 0
-      })
-    }
-  }
-
-  return {
-    items: res.items,
-    totalItems: res.totalItems,
-    totalPages: res.totalPages,
-    page: res.page,
-    perPage: res.perPage,
-    totais: {
-      valorOriginal: Number(totalOriginal.toFixed(2)),
-      valorPago: Number(totalPago.toFixed(2)),
-      saldo: Number(totalSaldo.toFixed(2)),
-    },
-  }
+  return condicoes.join(' && ')
 }
 
 export async function obterContaPagarPorId(id: string): Promise<ContaPagar> {
