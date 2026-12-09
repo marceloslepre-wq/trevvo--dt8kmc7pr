@@ -609,6 +609,7 @@ export const VendasListaPage: React.FC = () => {
                 <SelectItem value="MERCADO">Mercado Livre</SelectItem>
                 <SelectItem value="SHOPEE">Shopee</SelectItem>
                 <SelectItem value="AMAZON">Amazon</SelectItem>
+                <SelectItem value="TIKTOK">TikTok Shop</SelectItem>
                 <SelectItem value="site">Loja virtual (site)</SelectItem>
                 <SelectItem value="loja">Loja física / balcão</SelectItem>
               </SelectContent>
@@ -839,7 +840,9 @@ export const VendasListaPage: React.FC = () => {
                               ? 'bg-orange-100 text-orange-800 border-orange-300'
                               : up.includes('AMAZON')
                                 ? 'bg-slate-800 text-white border-slate-800'
-                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                                : up.includes('TIKTOK')
+                                  ? 'bg-pink-100 text-pink-800 border-pink-300'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200'
                           return (
                             <div>
                               <span

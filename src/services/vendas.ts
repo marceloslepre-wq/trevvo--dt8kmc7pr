@@ -284,7 +284,7 @@ export interface FiltrosVendas {
   data_inicio?: string
   data_fim?: string
   termo_busca?: string
-  /** Canal do pedido importado: 'MERCADO' | 'SHOPEE' | 'AMAZON' | 'site' | 'loja' */
+  /** Canal do pedido importado: 'MERCADO' | 'SHOPEE' | 'AMAZON' | 'TIKTOK' | 'site' | 'loja' */
   canal?: string
   /** Prazo de envio: 'atrasados' | 'hoje' | 'amanha' | 'data' (usa envio_data) */
   envio?: string
@@ -865,7 +865,7 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
       condicoes.push(`origem_externa = '' && canal_externo = ''`)
     } else if (filtros.canal === 'site') {
       condicoes.push(
-        `(origem_externa != '' || canal_externo != '') && canal_externo !~ 'MERCADO' && canal_externo !~ 'SHOPEE' && canal_externo !~ 'AMAZON'`,
+        `(origem_externa != '' || canal_externo != '') && canal_externo !~ 'MERCADO' && canal_externo !~ 'SHOPEE' && canal_externo !~ 'AMAZON' && canal_externo !~ 'TIKTOK'`,
       )
     } else {
       condicoes.push(`canal_externo ~ '${filtros.canal.replace(/'/g, '')}'`)
