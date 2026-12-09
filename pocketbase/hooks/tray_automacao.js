@@ -494,10 +494,77 @@ cronAdd('tray_automacao', '*/5 * * * *', () => {
         problema('Não foi possível ler os pedidos a faturar: ' + texto(eL && eL.message, 200))
       }
 
+      // Antes de faturar: relê na Tray se o pedido ainda está "A enviar" e, no Mercado Livre,
+      // se não foi cancelado lá (a Tray às vezes demora ou nem muda o status).
+      const bloqueados = {}
+      const abertos = []
+      for (let i = 0; i < aFaturar.length; i++) {
+        if (aFaturar[i].getString('status') === 'Pedido em aberto') abertos.push(aFaturar[i])
+      }
+      for (let i = 0; i < abertos.length; i += 25) {
+        const lote = abertos.slice(i, i + 25)
+        const rcf = chamar(
+          '/backend/v1/tray/pedidos/importar',
+          { empresa_id: empresaId, conferir_venda_ids: lote.map((x) => x.id) },
+          120,
+        )
+        const conf = (rcf.json && rcf.json.conferidos) || []
+        for (let k = 0; k < conf.length; k++) {
+          if (conf[k] && conf[k].pode_faturar === false) {
+            bloqueados[conf[k].venda_id] = texto(conf[k].motivo, 200)
+          }
+        }
+        const doMl = []
+        for (let k = 0; k < lote.length; k++) {
+          if (
+            !bloqueados[lote[k].id] &&
+            (String(lote[k].getString('canal_externo') || '')
+              .toUpperCase()
+              .indexOf('MERCADO') >= 0 ||
+              String(lote[k].getString('canal_externo') || '')
+                .toUpperCase()
+                .indexOf('AMAZON') >= 0)
+          ) {
+            doMl.push(lote[k].id)
+          }
+        }
+        if (doMl.length > 0) {
+          const rml = chamar(
+            '/backend/v1/marketplaces/pedidos-situacao',
+            { empresa_id: empresaId, acao: 'consultar', venda_ids: doMl },
+            120,
+          )
+          const res = (rml.json && rml.json.resultados) || []
+          for (let k = 0; k < res.length; k++) {
+            if (res[k] && (res[k].cancelado || res[k].pedido_status === 'cancelled')) {
+              bloqueados[res[k].venda_id] =
+                String(res[k].canal || '').indexOf('AMAZON') >= 0
+                  ? 'Pedido cancelado na Amazon'
+                  : 'Pedido cancelado no Mercado Livre'
+            }
+          }
+        }
+      }
+
       const aguardando = []
       for (let i = 0; i < aFaturar.length; i++) {
         const v = aFaturar[i]
         const vendaId = v.id
+        if (bloqueados[vendaId]) {
+          const tb = 'Não faturado: ' + bloqueados[vendaId] + '. Confira e cancele no Trevvo.'
+          registrarPend(
+            assinanteId,
+            empresaId,
+            'faturamento',
+            vendaId,
+            v.getInt('numero'),
+            v.getString('pedido_externo_id'),
+            nomeCanal(v.getString('canal_externo')),
+            tb,
+          )
+          problema('Pedido nº ' + v.getInt('numero') + ': ' + tb)
+          continue
+        }
         const numero = v.getInt('numero')
         const canal = nomeCanal(v.getString('canal_externo'))
         const st = v.getString('status')
@@ -647,11 +714,16 @@ cronAdd('tray_automacao', '*/5 * * * *', () => {
           venda_id: vendaId,
           presenca_comprador: '2',
           modalidade_frete: Number(cc.getString('modalidade_frete') || '0'),
-          tipo_intermediador: 'terceiro',
-          intermediador_id: cc.getString('intermediador_id'),
+          tipo_intermediador:
+            cc.getString('intermediador_id') === 'proprio' ? 'proprio' : 'terceiro',
+          intermediador_id:
+            cc.getString('intermediador_id') === 'proprio' ? '' : cc.getString('intermediador_id'),
           informacoes_complementares_extra: partes.join(' - '),
         }
-        if (cc.getString('identificador_intermediador')) {
+        if (
+          cc.getString('identificador_intermediador') &&
+          cc.getString('intermediador_id') !== 'proprio'
+        ) {
           corpoNfe.identificador_intermediador = cc.getString('identificador_intermediador')
         }
         const rn = chamar('/backend/v1/fiscal/emitir-nfe-venda', corpoNfe, 120)
