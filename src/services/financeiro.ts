@@ -163,6 +163,8 @@ export interface ListarContasPagarParams {
   situacao?: 'abertos' | 'vencidos' | 'pagos' | 'cancelados' | 'todos'
   fornecedorId?: string
   planoContaId?: string
+  /** Lista de contas do plano (ex.: filtro Categoria). Lista vazia = nenhum título. */
+  planoContaIds?: string[]
   centroCustoId?: string
   origem?: string
   busca?: string // doc ou descrição
@@ -412,6 +414,15 @@ function montarFiltroContasPagar(params: ListarContasPagarParams): string {
   // Plano de contas
   if (params.planoContaId) {
     condicoes.push(`plano_conta_id = '${params.planoContaId}'`)
+  }
+
+  // Categoria (conjunto de contas do plano)
+  if (params.planoContaIds) {
+    condicoes.push(
+      params.planoContaIds.length === 0
+        ? `plano_conta_id = '__nenhuma__'`
+        : '(' + params.planoContaIds.map((id) => `plano_conta_id = '${id}'`).join(' || ') + ')',
+    )
   }
 
   // Centro de custo

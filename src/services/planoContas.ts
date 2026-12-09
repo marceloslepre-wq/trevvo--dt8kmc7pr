@@ -20,6 +20,8 @@ export interface PlanoConta {
   natureza: NaturezaContaPlano
   conta_pai_id?: string
   grupo_dre: GrupoDrePlano
+  /** Categoria no filtro de Contas a Pagar. Vazio = automática (herdada/sugerida). */
+  categoria_pagar?: string
   ativo: boolean
   created_by?: string
   updated_by?: string
@@ -188,6 +190,7 @@ export async function salvarContaPlano(dados: Partial<PlanoConta>): Promise<Plan
     natureza: dados.natureza,
     conta_pai_id: dados.conta_pai_id || null,
     grupo_dre: dados.grupo_dre,
+    categoria_pagar: dados.categoria_pagar || '',
     ativo: dados.ativo !== undefined ? dados.ativo : true,
     updated_by: pb.authStore.record?.id || null,
   }
@@ -535,4 +538,108 @@ export async function importarPlanoContasCsv(
   }
 
   return resultado
+}
+
+// ==========================================
+// CATEGORIA PARA O FILTRO DE CONTAS A PAGAR
+// ==========================================
+
+export const CATEGORIAS_PAGAR = [
+  'Fornecedores',
+  'Impostos',
+  'Despesas fixas',
+  'Salários',
+  'Despesas financeiras',
+  'Outras despesas',
+] as const
+export type CategoriaPagar = (typeof CATEGORIAS_PAGAR)[number]
+
+export interface CategoriaPagarCalculada {
+  categoria: CategoriaPagar
+  /** manual = marcada na própria conta; herdada = da conta pai; automatica = sugerida */
+  origem: 'manual' | 'herdada' | 'automatica'
+}
+
+function normalizarTexto(t: string): string {
+  return (t || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+}
+
+/** Sugestão por palavras da descrição (null quando a descrição não diz nada). */
+function categoriaPorDescricao(descricao: string): CategoriaPagar | null {
+  const d = normalizarTexto(descricao)
+  if (
+    /(pessoal|salario|folha|pro-?labore|ferias|rescis|13o|decimo terceiro|vale.?transporte|vale.?refeicao)/.test(
+      d,
+    )
+  )
+    return 'Salários'
+  if (
+    /(imposto|tribut|icms|\\bpis\\b|cofins|simples nacional|\bdas\b|irpj|csll|\biss\b|darf|difal|taxa.*sefaz)/.test(
+      d,
+    )
+  )
+    return 'Impostos'
+  if (/(financeir|juros|tarifa|banc|emprestimo|financiamento|\biof\b|antecipacao)/.test(d))
+    return 'Despesas financeiras'
+  if (/(fornecedor|mercadoria|compra|materia-?prima|insumo)/.test(d)) return 'Fornecedores'
+  if (
+    /(aluguel|energia|agua|telefon|internet|condominio|contab|administrativ|seguro|software|sistema)/.test(
+      d,
+    )
+  )
+    return 'Despesas fixas'
+  return null
+}
+
+function categoriaPorGrupoDre(grupo: GrupoDrePlano | undefined): CategoriaPagar {
+  if (grupo === 'Custo das mercadorias') return 'Fornecedores'
+  if (grupo === 'Deduções da receita') return 'Impostos'
+  if (grupo === 'Resultado financeiro') return 'Despesas financeiras'
+  if (grupo === 'Despesas operacionais') return 'Despesas fixas'
+  return 'Outras despesas'
+}
+
+/**
+ * Categoria de uma conta para o filtro de Contas a Pagar.
+ * 1) categoria marcada na própria conta; 2) marcada na conta pai mais próxima;
+ * 3) sugestão automática: descrição do grupo mais alto para baixo (ex.: "2.3 Pessoal" -> Salários),
+ *    senão pelo grupo da DRE da conta.
+ */
+export function calcularCategoriaPagar(
+  conta: PlanoConta,
+  porId: Map<string, PlanoConta>,
+): CategoriaPagarCalculada {
+  const valida = (c?: string): CategoriaPagar | null =>
+    c && (CATEGORIAS_PAGAR as readonly string[]).includes(c) ? (c as CategoriaPagar) : null
+
+  const propria = valida(conta.categoria_pagar)
+  if (propria) return { categoria: propria, origem: 'manual' }
+
+  // Cadeia de ancestrais (pai, avô, ...), com proteção contra ciclos
+  const cadeia: PlanoConta[] = []
+  const vistos = new Set<string>([conta.id])
+  let atual = conta.conta_pai_id ? porId.get(conta.conta_pai_id) : undefined
+  while (atual && !vistos.has(atual.id)) {
+    vistos.add(atual.id)
+    cadeia.push(atual)
+    atual = atual.conta_pai_id ? porId.get(atual.conta_pai_id) : undefined
+  }
+
+  for (const anc of cadeia) {
+    const c = valida(anc.categoria_pagar)
+    if (c) return { categoria: c, origem: 'herdada' }
+  }
+
+  // Do grupo mais alto (sem a raiz "DESPESAS") até a própria conta
+  const deCimaParaBaixo = cadeia.slice().reverse()
+  if (deCimaParaBaixo.length > 0 && !deCimaParaBaixo[0].conta_pai_id) deCimaParaBaixo.shift()
+  deCimaParaBaixo.push(conta)
+  for (const n of deCimaParaBaixo) {
+    const c = categoriaPorDescricao(n.descricao)
+    if (c) return { categoria: c, origem: 'automatica' }
+  }
+  return { categoria: categoriaPorGrupoDre(conta.grupo_dre), origem: 'automatica' }
 }
