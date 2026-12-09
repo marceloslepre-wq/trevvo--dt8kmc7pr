@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   DollarSign,
   Plus,
@@ -20,16 +20,16 @@ import {
   FileText,
   Upload,
   Printer,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
-import { SelectFornecedor } from "@/components/SelectFornecedor";
-import { useEmpresaAtiva } from "@/contexts/EmpresaContext";
-import { usePermissoes } from "@/contexts/PermissoesContext";
-import { useToast } from "@/hooks/use-toast";
-import pb from "@/lib/pocketbase/client";
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { SelectFornecedor } from '@/components/SelectFornecedor'
+import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
+import { usePermissoes } from '@/contexts/PermissoesContext'
+import { useToast } from '@/hooks/use-toast'
+import pb from '@/lib/pocketbase/client'
 import {
   ContaPagar,
   listarContasPagar,
@@ -37,18 +37,18 @@ import {
   ListarContasPagarParams,
   ResultadoPaginadoContasPagar,
   OrigemContaPagar,
-} from "@/services/financeiro";
-import { PlanoConta } from "@/services/planoContas";
-import { CentroCusto } from "@/services/centrosCusto";
+} from '@/services/financeiro'
+import { PlanoConta } from '@/services/planoContas'
+import { CentroCusto } from '@/services/centrosCusto'
 import {
   listarNotasLancadasSemTitulos,
   gerarTitulosRetroativosNotas,
   NotaSemTituloRetroativo,
-} from "@/services/notasEntrada";
-import { ModalNovoTitulo } from "./ModalNovoTitulo";
-import ImportarContasPagarDialog from "@/components/financeiro/ImportarContasPagarDialog";
-import { ModalPagarTitulos } from "./ModalPagarTitulos";
-import { ModalDetalheTitulo } from "./ModalDetalheTitulo";
+} from '@/services/notasEntrada'
+import { ModalNovoTitulo } from './ModalNovoTitulo'
+import ImportarContasPagarDialog from '@/components/financeiro/ImportarContasPagarDialog'
+import { ModalPagarTitulos } from './ModalPagarTitulos'
+import { ModalDetalheTitulo } from './ModalDetalheTitulo'
 import {
   Dialog,
   DialogContent,
@@ -56,78 +56,73 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from '@/components/ui/dialog'
 
 export const ContasPagarPage: React.FC = () => {
-  const { empresaAtiva, empresas } = useEmpresaAtiva();
-  const { pode } = usePermissoes();
-  const { toast } = useToast();
+  const { empresaAtiva, empresas } = useEmpresaAtiva()
+  const { pode } = usePermissoes()
+  const { toast } = useToast()
 
-  const podeCriar = pode("financeiro_pagar", "criar");
-  const podeEditar = pode("financeiro_pagar", "editar");
+  const podeCriar = pode('financeiro_pagar', 'criar')
+  const podeEditar = pode('financeiro_pagar', 'editar')
 
   // Checagem de Administrador exclusivo via perfis_acesso.administrador = true (NUNCA por email fixo)
-  const [ehAdmin, setEhAdmin] = useState(false);
+  const [ehAdmin, setEhAdmin] = useState(false)
 
   // Filtros
-  const hoje = new Date();
-  const primeiroDiaMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1)
-    .toISOString()
-    .slice(0, 10);
+  const hoje = new Date()
+  const primeiroDiaMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1).toISOString().slice(0, 10)
   const ultimoDiaMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0)
     .toISOString()
-    .slice(0, 10);
-  const hojeStr = hoje.toISOString().slice(0, 10);
+    .slice(0, 10)
+  const hojeStr = hoje.toISOString().slice(0, 10)
 
-  const [searchParams] = useSearchParams();
-  const paramSituacao = searchParams.get("situacao") as
-    | "abertos"
-    | "vencidos"
-    | "pagos"
-    | "cancelados"
-    | "todos"
-    | null;
-  const paramInicio = searchParams.get("dataInicio");
-  const paramFim = searchParams.get("dataFim");
+  const [searchParams] = useSearchParams()
+  const paramSituacao = searchParams.get('situacao') as
+    | 'abertos'
+    | 'vencidos'
+    | 'pagos'
+    | 'cancelados'
+    | 'todos'
+    | null
+  const paramInicio = searchParams.get('dataInicio')
+  const paramFim = searchParams.get('dataFim')
 
-  const [periodoInicio, setPeriodoInicio] = useState(
-    paramInicio || primeiroDiaMes,
-  );
-  const [periodoFim, setPeriodoFim] = useState(paramFim || ultimoDiaMes);
+  const [periodoInicio, setPeriodoInicio] = useState(paramInicio || primeiroDiaMes)
+  const [periodoFim, setPeriodoFim] = useState(paramFim || ultimoDiaMes)
   const [situacao, setSituacao] = useState<
-    "abertos" | "vencidos" | "pagos" | "cancelados" | "todos"
-  >(paramSituacao || "todos");
-  const [fornecedorId, setFornecedorId] = useState("");
-  const [planoContaId, setPlanoContaId] = useState("");
-  const [centroCustoId, setCentroCustoId] = useState("");
-  const [origem, setOrigem] = useState<string>("");
-  const [busca, setBusca] = useState("");
-  const [pagina, setPagina] = useState(1);
+    'abertos' | 'vencidos' | 'pagos' | 'cancelados' | 'todos'
+  >(paramSituacao || 'todos')
+  const [fornecedorId, setFornecedorId] = useState('')
+  const [planoContaId, setPlanoContaId] = useState('')
+  const [centroCustoId, setCentroCustoId] = useState('')
+  const [origem, setOrigem] = useState<string>('')
+  const [busca, setBusca] = useState('')
+  const [pagina, setPagina] = useState(1)
   // Empresa: '' = empresa do topo; '__todas__' = todas as empresas do usuário; ou id específico
-  const [escopoEmpresa, setEscopoEmpresa] = useState<string>("");
-  const [exportando, setExportando] = useState(false);
+  const [escopoEmpresa, setEscopoEmpresa] = useState<string>('')
+  const [exportando, setExportando] = useState(false)
 
   // Só empresas que o usuário pode acessar (lista do EmpresaContext já vem filtrada pelo backend)
   const empresaIdsFiltro = useMemo(() => {
-    if (escopoEmpresa === "__todas__") return empresas.map((e) => e.id);
-    if (escopoEmpresa && empresas.some((e) => e.id === escopoEmpresa))
-      return [escopoEmpresa];
-    return empresaAtiva?.id ? [empresaAtiva.id] : [];
-  }, [escopoEmpresa, empresas, empresaAtiva?.id]);
-  const empresaIdsChave = empresaIdsFiltro.join(",");
-  const mostrarColunaEmpresa = escopoEmpresa !== "";
+    if (escopoEmpresa === '__todas__') return empresas.map((e) => e.id)
+    if (escopoEmpresa && empresas.some((e) => e.id === escopoEmpresa)) return [escopoEmpresa]
+    return empresaAtiva?.id ? [empresaAtiva.id] : []
+  }, [escopoEmpresa, empresas, empresaAtiva?.id])
+  const empresaIdsChave = empresaIdsFiltro.join(',')
+  const mostrarColunaEmpresa = escopoEmpresa !== ''
 
   const nomeEmpresa = useCallback(
     (id: string) => {
-      const e = empresas.find((x) => x.id === id);
-      if (!e) return "Empresa";
-      return `${e.codigo} - ${e.nome_fantasia || e.razao_social}`;
+      const e = empresas.find((x) => x.id === id)
+      if (!e) return 'Empresa'
+      return `${e.codigo} - ${e.nome_fantasia || e.razao_social}`
     },
     [empresas],
-  );
+  )
 
   // Dados
-  const [carregando, setCarregando] = useState(false);
+  const [carregando, setCarregando] = useState(false)
   const [dados, setDados] = useState<ResultadoPaginadoContasPagar>({
     items: [],
     totalItems: 0,
@@ -135,92 +130,88 @@ export const ContasPagarPage: React.FC = () => {
     page: 1,
     perPage: 30,
     totais: { valorOriginal: 0, valorPago: 0, saldo: 0 },
-  });
+  })
 
   // Seleção múltipla para pagamento
-  const [selecionados, setSelecionados] = useState<Record<string, boolean>>({});
+  const [selecionados, setSelecionados] = useState<Record<string, boolean>>({})
 
   // Modais
-  const [modalNovoAberto, setModalNovoAberto] = useState(false);
-  const [modalImportarAberto, setModalImportarAberto] = useState(false);
-  const [modalPagarAberto, setModalPagarAberto] = useState(false);
-  const [titulosParaPagar, setTitulosParaPagar] = useState<ContaPagar[]>([]);
-  const [tituloDetalheId, setTituloDetalheId] = useState<string | null>(null);
-  const [modalDetalheAberto, setModalDetalheAberto] = useState(false);
+  const [modalNovoAberto, setModalNovoAberto] = useState(false)
+  const [modalImportarAberto, setModalImportarAberto] = useState(false)
+  const [modalPagarAberto, setModalPagarAberto] = useState(false)
+  const [titulosParaPagar, setTitulosParaPagar] = useState<ContaPagar[]>([])
+  const [tituloDetalheId, setTituloDetalheId] = useState<string | null>(null)
+  const [modalDetalheAberto, setModalDetalheAberto] = useState(false)
 
   // Modal Admin: Gerar Títulos Retroativos das notas lançadas
-  const [modalRetroativoAberto, setModalRetroativoAberto] = useState(false);
-  const [carregandoRetroativos, setCarregandoRetroativos] = useState(false);
-  const [executandoRetroativos, setExecutandoRetroativos] = useState(false);
-  const [notasSemTitulos, setNotasSemTitulos] = useState<
-    NotaSemTituloRetroativo[]
-  >([]);
+  const [modalRetroativoAberto, setModalRetroativoAberto] = useState(false)
+  const [carregandoRetroativos, setCarregandoRetroativos] = useState(false)
+  const [executandoRetroativos, setExecutandoRetroativos] = useState(false)
+  const [notasSemTitulos, setNotasSemTitulos] = useState<NotaSemTituloRetroativo[]>([])
 
   // Auxiliares
-  const [planosContas, setPlanosContas] = useState<PlanoConta[]>([]);
-  const [centrosCusto, setCentrosCusto] = useState<CentroCusto[]>([]);
+  const [planosContas, setPlanosContas] = useState<PlanoConta[]>([])
+  const [centrosCusto, setCentrosCusto] = useState<CentroCusto[]>([])
 
   // 1. Carregar perfil para checar se é administrador
   useEffect(() => {
     const verificarAdmin = async () => {
       try {
-        const userId = pb.authStore.record?.id;
-        if (!userId) return;
-        const usuarios = await pb.collection("usuarios").getFullList({
+        const userId = pb.authStore.record?.id
+        if (!userId) return
+        const usuarios = await pb.collection('usuarios').getFullList({
           filter: `auth_user_id = '${userId}' && ativo = true`,
-          expand: "perfil_id",
-        });
+          expand: 'perfil_id',
+        })
         if (usuarios.length > 0) {
-          const usr = usuarios[0];
-          const perfil = usr.expand?.perfil_id as
-            | { administrador?: boolean }
-            | undefined;
+          const usr = usuarios[0]
+          const perfil = usr.expand?.perfil_id as { administrador?: boolean } | undefined
           if (perfil?.administrador) {
-            setEhAdmin(true);
+            setEhAdmin(true)
           }
         }
       } catch (err) {
-        console.error("Erro ao checar admin:", err);
+        console.error('Erro ao checar admin:', err)
       }
-    };
-    verificarAdmin();
-  }, []);
+    }
+    verificarAdmin()
+  }, [])
 
   // 2. Carregar auxiliares da empresa
   useEffect(() => {
-    if (!empresaAtiva?.id) return;
+    if (!empresaAtiva?.id) return
     const carregarAuxiliares = async () => {
       try {
         const [planos, ccs] = await Promise.all([
-          pb.collection("plano_contas").getFullList<PlanoConta>({
+          pb.collection('plano_contas').getFullList<PlanoConta>({
             filter: `natureza = 'Analítica' && ativo = true`,
-            sort: "codigo",
+            sort: 'codigo',
           }),
-          pb.collection("centros_custo").getFullList<CentroCusto>({
+          pb.collection('centros_custo').getFullList<CentroCusto>({
             filter: `ativo = true`,
-            sort: "codigo",
+            sort: 'codigo',
           }),
-        ]);
-        setPlanosContas(planos);
-        setCentrosCusto(ccs);
+        ])
+        setPlanosContas(planos)
+        setCentrosCusto(ccs)
       } catch (err) {
-        console.error("Erro ao carregar dados auxiliares:", err);
+        console.error('Erro ao carregar dados auxiliares:', err)
       }
-    };
-    carregarAuxiliares();
-  }, [empresaAtiva?.id]);
+    }
+    carregarAuxiliares()
+  }, [empresaAtiva?.id])
 
   // 3. Buscar títulos com paginação e filtros
   const carregarTitulos = useCallback(async () => {
-    if (!empresaAtiva?.id) return;
-    setCarregando(true);
+    if (!empresaAtiva?.id) return
+    setCarregando(true)
     try {
       const res = await listarContasPagar({
         empresaId: empresaAtiva.id,
-        empresaIds: empresaIdsChave ? empresaIdsChave.split(",") : undefined,
+        empresaIds: empresaIdsChave ? empresaIdsChave.split(',') : undefined,
         periodoInicio: periodoInicio || undefined,
         periodoFim: periodoFim || undefined,
-        situacao: situacao !== "todos" ? situacao : undefined,
+        situacao: situacao !== 'todos' ? situacao : undefined,
         fornecedorId: fornecedorId || undefined,
         planoContaId: planoContaId || undefined,
         centroCustoId: centroCustoId || undefined,
@@ -228,17 +219,17 @@ export const ContasPagarPage: React.FC = () => {
         busca: busca.trim() || undefined,
         page: pagina,
         perPage: 30,
-      });
-      setDados(res);
+      })
+      setDados(res)
     } catch (err) {
-      console.error("Erro ao carregar contas a pagar:", err);
+      console.error('Erro ao carregar contas a pagar:', err)
       toast({
-        title: "Erro ao carregar contas a pagar",
-        description: "Verifique os filtros ou tente novamente.",
-        variant: "destructive",
-      });
+        title: 'Erro ao carregar contas a pagar',
+        description: 'Verifique os filtros ou tente novamente.',
+        variant: 'destructive',
+      })
     } finally {
-      setCarregando(false);
+      setCarregando(false)
     }
   }, [
     empresaAtiva?.id,
@@ -253,158 +244,155 @@ export const ContasPagarPage: React.FC = () => {
     busca,
     pagina,
     toast,
-  ]);
+  ])
 
   useEffect(() => {
-    carregarTitulos();
-  }, [carregarTitulos]);
+    carregarTitulos()
+  }, [carregarTitulos])
 
   // Controle de Seleção de Itens
-  const titulosPaginados = dados.items;
+  const titulosPaginados = dados.items
   const todosSelecionados =
     titulosPaginados.length > 0 &&
     titulosPaginados
       .filter(
         (t) =>
-          (t.status === "Em aberto" || t.status === "Pago parcial") &&
+          (t.status === 'Em aberto' || t.status === 'Pago parcial') &&
           t.empresa_id === empresaAtiva?.id,
       )
-      .every((t) => selecionados[t.id]);
+      .every((t) => selecionados[t.id])
 
   const handleToggleSelecionarTodos = () => {
     if (todosSelecionados) {
-      setSelecionados({});
+      setSelecionados({})
     } else {
-      const novo: Record<string, boolean> = {};
+      const novo: Record<string, boolean> = {}
       titulosPaginados.forEach((t) => {
         if (
-          (t.status === "Em aberto" || t.status === "Pago parcial") &&
+          (t.status === 'Em aberto' || t.status === 'Pago parcial') &&
           t.empresa_id === empresaAtiva?.id
         ) {
-          novo[t.id] = true;
+          novo[t.id] = true
         }
-      });
-      setSelecionados(novo);
+      })
+      setSelecionados(novo)
     }
-  };
+  }
 
   const handleToggleItem = (id: string) => {
     setSelecionados((prev) => ({
       ...prev,
       [id]: !prev[id],
-    }));
-  };
+    }))
+  }
 
   const idsSelecionados = useMemo(() => {
-    return Object.keys(selecionados).filter((id) => selecionados[id]);
-  }, [selecionados]);
+    return Object.keys(selecionados).filter((id) => selecionados[id])
+  }, [selecionados])
 
   const titulosSelecionadosObjs = useMemo(() => {
     return dados.items.filter(
-      (t) =>
-        idsSelecionados.includes(t.id) && t.empresa_id === empresaAtiva?.id,
-    );
-  }, [dados.items, idsSelecionados, empresaAtiva?.id]);
+      (t) => idsSelecionados.includes(t.id) && t.empresa_id === empresaAtiva?.id,
+    )
+  }, [dados.items, idsSelecionados, empresaAtiva?.id])
 
   // Ação de pagar selecionados
   const handlePagarSelecionados = () => {
     if (titulosSelecionadosObjs.length === 0) {
       toast({
-        title: "Nenhum título selecionado",
-        description: "Selecione ao menos um título em aberto para pagar.",
-      });
-      return;
+        title: 'Nenhum título selecionado',
+        description: 'Selecione ao menos um título em aberto para pagar.',
+      })
+      return
     }
-    setTitulosParaPagar(titulosSelecionadosObjs);
-    setModalPagarAberto(true);
-  };
+    setTitulosParaPagar(titulosSelecionadosObjs)
+    setModalPagarAberto(true)
+  }
 
   // Ação de pagar título individual
   const handlePagarIndividual = (t: ContaPagar) => {
-    setTitulosParaPagar([t]);
-    setModalPagarAberto(true);
-  };
+    setTitulosParaPagar([t])
+    setModalPagarAberto(true)
+  }
 
   // Abrir detalhe do título
   const handleAbrirDetalhe = (id: string) => {
-    setTituloDetalheId(id);
-    setModalDetalheAberto(true);
-  };
+    setTituloDetalheId(id)
+    setModalDetalheAberto(true)
+  }
 
   // Parâmetros atuais do filtro (sem paginação) para CSV / impressão
   const paramsFiltroAtual = (): ListarContasPagarParams => ({
-    empresaId: empresaAtiva?.id || "",
+    empresaId: empresaAtiva?.id || '',
     empresaIds: empresaIdsFiltro,
     periodoInicio: periodoInicio || undefined,
     periodoFim: periodoFim || undefined,
-    situacao: situacao !== "todos" ? situacao : undefined,
+    situacao: situacao !== 'todos' ? situacao : undefined,
     fornecedorId: fornecedorId || undefined,
     planoContaId: planoContaId || undefined,
     centroCustoId: centroCustoId || undefined,
     origem: origem || undefined,
     busca: busca.trim() || undefined,
-  });
+  })
 
   const descricaoEscopo = () =>
-    escopoEmpresa === "__todas__"
-      ? "Todas as empresas"
-      : nomeEmpresa(empresaIdsFiltro[0] || "");
+    escopoEmpresa === '__todas__' ? 'Todas as empresas' : nomeEmpresa(empresaIdsFiltro[0] || '')
 
   const fmtData = (d: string) =>
-    d ? new Date(d.slice(0, 10) + "T00:00:00").toLocaleDateString("pt-BR") : "";
+    d ? new Date(d.slice(0, 10) + 'T00:00:00').toLocaleDateString('pt-BR') : ''
   const fmtMoeda = (v: number) =>
-    (v || 0).toLocaleString("pt-BR", {
+    (v || 0).toLocaleString('pt-BR', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    });
+    })
 
   // Exportar CSV (todas as páginas do filtro)
   const handleExportarCsv = async () => {
     if (dados.totalItems === 0) {
-      toast({ title: "Nenhum registro para exportar" });
-      return;
+      toast({ title: 'Nenhum registro para exportar' })
+      return
     }
-    setExportando(true);
+    setExportando(true)
     try {
-      const itens = await listarContasPagarTodosDoFiltro(paramsFiltroAtual());
+      const itens = await listarContasPagarTodosDoFiltro(paramsFiltroAtual())
 
       const cabecalho = [
-        "Empresa",
-        "CNPJ Empresa",
-        "Vencimento",
-        "Fornecedor",
-        "CPF/CNPJ",
-        "Documento",
-        "Parcela",
-        "Descrição",
-        "Plano de Contas",
-        "Centro de Custo",
-        "Valor Original (R$)",
-        "Valor Pago (R$)",
-        "Saldo (R$)",
-        "Situação",
-        "Origem",
-      ];
+        'Empresa',
+        'CNPJ Empresa',
+        'Vencimento',
+        'Fornecedor',
+        'CPF/CNPJ',
+        'Documento',
+        'Parcela',
+        'Descrição',
+        'Plano de Contas',
+        'Centro de Custo',
+        'Valor Original (R$)',
+        'Valor Pago (R$)',
+        'Saldo (R$)',
+        'Situação',
+        'Origem',
+      ]
 
-      const num = (v: number) => (v || 0).toFixed(2).replace(".", ",");
+      const num = (v: number) => (v || 0).toFixed(2).replace('.', ',')
       const linhas = itens.map((t) => {
-        const emp = empresas.find((e) => e.id === t.empresa_id);
+        const emp = empresas.find((e) => e.id === t.empresa_id)
         const forn =
           t.expand?.fornecedor_id?.razao_social ||
           t.expand?.fornecedor_id?.nome_fantasia ||
-          "Fornecedor";
-        const docForn = t.expand?.fornecedor_id?.cpf_cnpj || "";
-        const plano = t.expand?.plano_conta_id?.descricao || "";
-        const cc = t.expand?.centro_custo_id?.descricao || "";
+          'Fornecedor'
+        const docForn = t.expand?.fornecedor_id?.cpf_cnpj || ''
+        const plano = t.expand?.plano_conta_id?.descricao || ''
+        const cc = t.expand?.centro_custo_id?.descricao || ''
         return [
           `"${nomeEmpresa(t.empresa_id).replace(/"/g, '""')}"`,
-          `"${emp?.cnpj || ""}"`,
+          `"${emp?.cnpj || ''}"`,
           `"${fmtData(t.data_vencimento)}"`,
           `"${forn.replace(/"/g, '""')}"`,
           `"${docForn}"`,
           `"${t.numero_documento}"`,
           `"${t.parcela}"`,
-          `"${(t.descricao || "").replace(/"/g, '""')}"`,
+          `"${(t.descricao || '').replace(/"/g, '""')}"`,
           `"${plano.replace(/"/g, '""')}"`,
           `"${cc.replace(/"/g, '""')}"`,
           num(t.valor_original),
@@ -412,107 +400,102 @@ export const ContasPagarPage: React.FC = () => {
           num(t.saldo ?? t.valor_original),
           `"${t.status}"`,
           `"${t.origem}"`,
-        ].join(";");
-      });
+        ].join(';')
+      })
 
-      const csvContent =
-        "\uFEFF" + [cabecalho.join(";"), ...linhas].join("\r\n");
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      const sufixo = escopoEmpresa === "__todas__" ? "_todas_empresas" : "";
-      link.setAttribute(
-        "download",
-        `contas_pagar${sufixo}_${periodoInicio}_a_${periodoFim}.csv`,
-      );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const csvContent = '\uFEFF' + [cabecalho.join(';'), ...linhas].join('\r\n')
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      const sufixo = escopoEmpresa === '__todas__' ? '_todas_empresas' : ''
+      link.setAttribute('download', `contas_pagar${sufixo}_${periodoInicio}_a_${periodoFim}.csv`)
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
     } catch (err) {
-      console.error("Erro ao exportar CSV:", err);
-      toast({ title: "Erro ao exportar CSV", variant: "destructive" });
+      console.error('Erro ao exportar CSV:', err)
+      toast({ title: 'Erro ao exportar CSV', variant: 'destructive' })
     } finally {
-      setExportando(false);
+      setExportando(false)
     }
-  };
+  }
 
   // Imprimir relatório do filtro (com subtotal por empresa)
   const handleImprimir = async () => {
     if (dados.totalItems === 0) {
-      toast({ title: "Nenhum registro para imprimir" });
-      return;
+      toast({ title: 'Nenhum registro para imprimir' })
+      return
     }
-    const janela = window.open("", "_blank");
+    const janela = window.open('', '_blank')
     if (!janela) {
-      toast({ title: "Libere pop-ups para imprimir", variant: "destructive" });
-      return;
+      toast({ title: 'Libere pop-ups para imprimir', variant: 'destructive' })
+      return
     }
-    setExportando(true);
+    setExportando(true)
     try {
-      const itens = await listarContasPagarTodosDoFiltro(paramsFiltroAtual());
+      const itens = await listarContasPagarTodosDoFiltro(paramsFiltroAtual())
       const esc = (v: string) =>
-        (v || "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
+        (v || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
 
       // Agrupa por empresa, na ordem do cadastro de empresas
-      const ordemEmpresas = empresaIdsFiltro.slice();
+      const ordemEmpresas = empresaIdsFiltro.slice()
       itens.forEach((t) => {
-        if (!ordemEmpresas.includes(t.empresa_id))
-          ordemEmpresas.push(t.empresa_id);
-      });
-      let totOrig = 0;
-      let totPago = 0;
-      let totSaldo = 0;
-      const blocos: string[] = [];
-      const resumo: string[] = [];
+        if (!ordemEmpresas.includes(t.empresa_id)) ordemEmpresas.push(t.empresa_id)
+      })
+      let totOrig = 0
+      let totPago = 0
+      let totSaldo = 0
+      const blocos: string[] = []
+      const resumo: string[] = []
       ordemEmpresas.forEach((empId) => {
-        const doGrupo = itens.filter((t) => t.empresa_id === empId);
-        if (doGrupo.length === 0) return;
-        let o = 0;
-        let p = 0;
-        let sd = 0;
+        const doGrupo = itens.filter((t) => t.empresa_id === empId)
+        if (doGrupo.length === 0) return
+        let o = 0
+        let p = 0
+        let sd = 0
         const linhas = doGrupo
           .map((t) => {
-            const saldoT = t.saldo ?? t.valor_original;
-            o += t.valor_original || 0;
-            p += t.valor_pago || 0;
-            sd += saldoT || 0;
+            const saldoT = t.saldo ?? t.valor_original
+            o += t.valor_original || 0
+            p += t.valor_pago || 0
+            sd += saldoT || 0
             const forn =
               t.expand?.fornecedor_id?.razao_social ||
               t.expand?.fornecedor_id?.nome_fantasia ||
-              "Fornecedor";
+              'Fornecedor'
             return `<tr><td>${fmtData(t.data_vencimento)}</td><td>${esc(forn)}</td><td>${esc(
-              String(t.numero_documento || ""),
-            )} / ${esc(String(t.parcela || ""))}</td><td>${esc(t.descricao || "")}</td><td>${esc(
+              String(t.numero_documento || ''),
+            )} / ${esc(String(t.parcela || ''))}</td><td>${esc(t.descricao || '')}</td><td>${esc(
               t.status,
             )}</td><td class="n">${fmtMoeda(t.valor_original)}</td><td class="n">${fmtMoeda(
               t.valor_pago,
-            )}</td><td class="n"><b>${fmtMoeda(saldoT)}</b></td></tr>`;
+            )}</td><td class="n"><b>${fmtMoeda(saldoT)}</b></td></tr>`
           })
-          .join("");
-        totOrig += o;
-        totPago += p;
-        totSaldo += sd;
+          .join('')
+        totOrig += o
+        totPago += p
+        totSaldo += sd
         blocos.push(
           `<h3>${esc(nomeEmpresa(empId))}</h3><table><thead><tr><th>Vencimento</th><th>Fornecedor</th><th>Doc / Parc</th><th>Descrição</th><th>Situação</th><th class="n">Original</th><th class="n">Pago</th><th class="n">Saldo</th></tr></thead><tbody>${linhas}</tbody><tfoot><tr><td colspan="5">Subtotal (${doGrupo.length} títulos)</td><td class="n">${fmtMoeda(o)}</td><td class="n">${fmtMoeda(p)}</td><td class="n">${fmtMoeda(sd)}</td></tr></tfoot></table>`,
-        );
+        )
         resumo.push(
           `<tr><td>${esc(nomeEmpresa(empId))}</td><td class="n">${doGrupo.length}</td><td class="n">${fmtMoeda(o)}</td><td class="n">${fmtMoeda(p)}</td><td class="n"><b>${fmtMoeda(sd)}</b></td></tr>`,
-        );
-      });
+        )
+      })
 
       const situacaoTxt: Record<string, string> = {
-        todos: "Todas",
-        abertos: "Em aberto (a vencer)",
-        vencidos: "Vencidos",
-        pagos: "Pagos",
-        cancelados: "Cancelados",
-      };
+        todos: 'Todas',
+        abertos: 'Em aberto (a vencer)',
+        vencidos: 'Vencidos',
+        pagos: 'Pagos',
+        cancelados: 'Cancelados',
+      }
       const html = `<!DOCTYPE html><html lang="pt-BR" translate="no"><head><meta charset="utf-8"><meta name="google" content="notranslate"><title>Contas a Pagar</title>
 <style>
 body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:18px}
@@ -527,66 +510,66 @@ tfoot td{font-weight:bold;background:#f8fafc}
 </style></head><body class="notranslate">
 <button onclick="window.print()">Imprimir</button>
 <h1>Contas a Pagar</h1>
-<div class="meta">Empresa: <b>${esc(descricaoEscopo())}</b> · Vencimento: ${fmtData(periodoInicio)} a ${fmtData(periodoFim)} · Situação: ${esc(situacaoTxt[situacao] || situacao)} · Emitido em ${new Date().toLocaleString("pt-BR")}</div>
+<div class="meta">Empresa: <b>${esc(descricaoEscopo())}</b> · Vencimento: ${fmtData(periodoInicio)} a ${fmtData(periodoFim)} · Situação: ${esc(situacaoTxt[situacao] || situacao)} · Emitido em ${new Date().toLocaleString('pt-BR')}</div>
 <h3>Resumo por empresa</h3>
-<table><thead><tr><th>Empresa</th><th class="n">Títulos</th><th class="n">Original</th><th class="n">Pago</th><th class="n">Saldo a pagar</th></tr></thead><tbody>${resumo.join("")}</tbody>
+<table><thead><tr><th>Empresa</th><th class="n">Títulos</th><th class="n">Original</th><th class="n">Pago</th><th class="n">Saldo a pagar</th></tr></thead><tbody>${resumo.join('')}</tbody>
 <tfoot><tr class="total"><td>TOTAL</td><td class="n">${itens.length}</td><td class="n">${fmtMoeda(totOrig)}</td><td class="n">${fmtMoeda(totPago)}</td><td class="n">${fmtMoeda(totSaldo)}</td></tr></tfoot></table>
-${blocos.join("")}
-</body></html>`;
-      janela.document.open();
-      janela.document.write(html);
-      janela.document.close();
+${blocos.join('')}
+</body></html>`
+      janela.document.open()
+      janela.document.write(html)
+      janela.document.close()
     } catch (err) {
-      console.error("Erro ao imprimir:", err);
-      janela.close();
-      toast({ title: "Erro ao gerar relatório", variant: "destructive" });
+      console.error('Erro ao imprimir:', err)
+      janela.close()
+      toast({ title: 'Erro ao gerar relatório', variant: 'destructive' })
     } finally {
-      setExportando(false);
+      setExportando(false)
     }
-  };
+  }
 
   // Abertura da rotina retroativa do Administrador
   const handleAbrirModalRetroativo = async () => {
-    if (!empresaAtiva?.id) return;
-    setModalRetroativoAberto(true);
-    setCarregandoRetroativos(true);
+    if (!empresaAtiva?.id) return
+    setModalRetroativoAberto(true)
+    setCarregandoRetroativos(true)
     try {
-      const res = await listarNotasLancadasSemTitulos(empresaAtiva.id);
-      setNotasSemTitulos(res.notas || []);
+      const res = await listarNotasLancadasSemTitulos(empresaAtiva.id)
+      setNotasSemTitulos(res.notas || [])
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = err instanceof Error ? err.message : String(err)
       toast({
-        title: "Erro ao verificar notas lançadas",
+        title: 'Erro ao verificar notas lançadas',
         description: msg,
-        variant: "destructive",
-      });
+        variant: 'destructive',
+      })
     } finally {
-      setCarregandoRetroativos(false);
+      setCarregandoRetroativos(false)
     }
-  };
+  }
 
   const handleExecutarGeracaoRetroativa = async () => {
-    if (!empresaAtiva?.id) return;
-    setExecutandoRetroativos(true);
+    if (!empresaAtiva?.id) return
+    setExecutandoRetroativos(true)
     try {
-      const res = await gerarTitulosRetroativosNotas(empresaAtiva.id);
+      const res = await gerarTitulosRetroativosNotas(empresaAtiva.id)
       toast({
-        title: "Títulos gerados com sucesso!",
+        title: 'Títulos gerados com sucesso!',
         description: res.message,
-      });
-      setModalRetroativoAberto(false);
-      carregarTitulos();
+      })
+      setModalRetroativoAberto(false)
+      carregarTitulos()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = err instanceof Error ? err.message : String(err)
       toast({
-        title: "Falha na geração retroativa",
+        title: 'Falha na geração retroativa',
         description: msg,
-        variant: "destructive",
-      });
+        variant: 'destructive',
+      })
     } finally {
-      setExecutandoRetroativos(false);
+      setExecutandoRetroativos(false)
     }
-  };
+  }
 
   return (
     <div className="space-y-4">
@@ -598,8 +581,8 @@ ${blocos.join("")}
             Contas a Pagar
           </h1>
           <p className="text-xs text-slate-500">
-            Gerencie obrigações financeiras, pagamentos individuais ou em lote e
-            baixas com histórico auditado.
+            Gerencie obrigações financeiras, pagamentos individuais ou em lote e baixas com
+            histórico auditado.
           </p>
         </div>
 
@@ -685,15 +668,13 @@ ${blocos.join("")}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
           {/* Período de Vencimento Início */}
           <div className="space-y-1">
-            <span className="text-[11px] font-semibold text-slate-600">
-              Vencimento de:
-            </span>
+            <span className="text-[11px] font-semibold text-slate-600">Vencimento de:</span>
             <Input
               type="date"
               value={periodoInicio}
               onChange={(e) => {
-                setPeriodoInicio(e.target.value);
-                setPagina(1);
+                setPeriodoInicio(e.target.value)
+                setPagina(1)
               }}
               className="h-8 text-xs"
             />
@@ -701,15 +682,13 @@ ${blocos.join("")}
 
           {/* Período de Vencimento Fim */}
           <div className="space-y-1">
-            <span className="text-[11px] font-semibold text-slate-600">
-              Até:
-            </span>
+            <span className="text-[11px] font-semibold text-slate-600">Até:</span>
             <Input
               type="date"
               value={periodoFim}
               onChange={(e) => {
-                setPeriodoFim(e.target.value);
-                setPagina(1);
+                setPeriodoFim(e.target.value)
+                setPagina(1)
               }}
               className="h-8 text-xs"
             />
@@ -717,14 +696,12 @@ ${blocos.join("")}
 
           {/* Situação */}
           <div className="space-y-1">
-            <span className="text-[11px] font-semibold text-slate-600">
-              Situação:
-            </span>
+            <span className="text-[11px] font-semibold text-slate-600">Situação:</span>
             <select
               value={situacao}
               onChange={(e) => {
-                setSituacao(e.target.value as any);
-                setPagina(1);
+                setSituacao(e.target.value as any)
+                setPagina(1)
               }}
               className="w-full h-8 text-xs px-2 rounded-md border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
             >
@@ -738,14 +715,12 @@ ${blocos.join("")}
 
           {/* Fornecedor */}
           <div className="sm:col-span-2 space-y-1">
-            <span className="text-[11px] font-semibold text-slate-600">
-              Fornecedor:
-            </span>
+            <span className="text-[11px] font-semibold text-slate-600">Fornecedor:</span>
             <SelectFornecedor
               value={fornecedorId}
               onChange={(id) => {
-                setFornecedorId(id);
-                setPagina(1);
+                setFornecedorId(id)
+                setPagina(1)
               }}
               placeholder="Todos os fornecedores..."
             />
@@ -753,14 +728,12 @@ ${blocos.join("")}
 
           {/* Plano de Contas */}
           <div className="space-y-1">
-            <span className="text-[11px] font-semibold text-slate-600">
-              Plano de Contas:
-            </span>
+            <span className="text-[11px] font-semibold text-slate-600">Plano de Contas:</span>
             <select
               value={planoContaId}
               onChange={(e) => {
-                setPlanoContaId(e.target.value);
-                setPagina(1);
+                setPlanoContaId(e.target.value)
+                setPagina(1)
               }}
               className="w-full h-8 text-xs px-2 rounded-md border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
             >
@@ -775,14 +748,12 @@ ${blocos.join("")}
 
           {/* Centro de Custo */}
           <div className="space-y-1">
-            <span className="text-[11px] font-semibold text-slate-600">
-              Centro de Custo:
-            </span>
+            <span className="text-[11px] font-semibold text-slate-600">Centro de Custo:</span>
             <select
               value={centroCustoId}
               onChange={(e) => {
-                setCentroCustoId(e.target.value);
-                setPagina(1);
+                setCentroCustoId(e.target.value)
+                setPagina(1)
               }}
               className="w-full h-8 text-xs px-2 rounded-md border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
             >
@@ -799,22 +770,18 @@ ${blocos.join("")}
         {/* Linha 2 de Filtros: Origem e Busca textual */}
         <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-5 gap-2.5 pt-1 text-xs">
           <div className="space-y-1">
-            <span className="text-[11px] font-semibold text-slate-600">
-              Empresa:
-            </span>
+            <span className="text-[11px] font-semibold text-slate-600">Empresa:</span>
             <select
               value={escopoEmpresa}
               onChange={(e) => {
-                setEscopoEmpresa(e.target.value);
-                setSelecionados({});
-                setPagina(1);
+                setEscopoEmpresa(e.target.value)
+                setSelecionados({})
+                setPagina(1)
               }}
               className="w-full h-8 text-xs px-2 rounded-md border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
             >
               <option value="">Empresa do topo</option>
-              {empresas.length > 1 && (
-                <option value="__todas__">Todas as empresas</option>
-              )}
+              {empresas.length > 1 && <option value="__todas__">Todas as empresas</option>}
               {empresas
                 .filter((e) => e.id !== empresaAtiva?.id)
                 .map((e) => (
@@ -826,14 +793,12 @@ ${blocos.join("")}
           </div>
 
           <div className="space-y-1">
-            <span className="text-[11px] font-semibold text-slate-600">
-              Origem:
-            </span>
+            <span className="text-[11px] font-semibold text-slate-600">Origem:</span>
             <select
               value={origem}
               onChange={(e) => {
-                setOrigem(e.target.value);
-                setPagina(1);
+                setOrigem(e.target.value)
+                setPagina(1)
               }}
               className="w-full h-8 text-xs px-2 rounded-md border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
             >
@@ -854,8 +819,8 @@ ${blocos.join("")}
               <Input
                 value={busca}
                 onChange={(e) => {
-                  setBusca(e.target.value);
-                  setPagina(1);
+                  setBusca(e.target.value)
+                  setPagina(1)
                 }}
                 placeholder="Nº doc, fatura, boleto ou texto da descrição..."
                 className="h-8 pl-8 text-xs"
@@ -869,17 +834,17 @@ ${blocos.join("")}
               variant="secondary"
               size="sm"
               onClick={() => {
-                setPeriodoInicio(primeiroDiaMes);
-                setPeriodoFim(ultimoDiaMes);
-                setSituacao("todos");
-                setFornecedorId("");
-                setPlanoContaId("");
-                setCentroCustoId("");
-                setOrigem("");
-                setBusca("");
-                setEscopoEmpresa("");
-                setSelecionados({});
-                setPagina(1);
+                setPeriodoInicio(primeiroDiaMes)
+                setPeriodoFim(ultimoDiaMes)
+                setSituacao('todos')
+                setFornecedorId('')
+                setPlanoContaId('')
+                setCentroCustoId('')
+                setOrigem('')
+                setBusca('')
+                setEscopoEmpresa('')
+                setSelecionados({})
+                setPagina(1)
               }}
               className="h-8 text-xs w-full sm:w-auto"
             >
@@ -903,9 +868,7 @@ ${blocos.join("")}
                   />
                 </th>
                 <th className="py-2.5 px-3 text-left w-28">Vencimento</th>
-                {mostrarColunaEmpresa && (
-                  <th className="py-2.5 px-3 text-left">Empresa</th>
-                )}
+                {mostrarColunaEmpresa && <th className="py-2.5 px-3 text-left">Empresa</th>}
                 <th className="py-2.5 px-3 text-left">Fornecedor</th>
                 <th className="py-2.5 px-3 text-left w-32">Doc / Parc</th>
                 <th className="py-2.5 px-3 text-left">Descrição</th>
@@ -936,35 +899,31 @@ ${blocos.join("")}
                     className="py-12 text-center text-slate-500"
                   >
                     <FileText className="h-8 w-8 text-slate-300 mx-auto mb-2" />
-                    <p className="font-semibold text-slate-700">
-                      Nenhum título encontrado
-                    </p>
+                    <p className="font-semibold text-slate-700">Nenhum título encontrado</p>
                     <p className="text-slate-400 text-[11px] mt-0.5">
-                      Ajuste os filtros de período e situação ou cadastre um
-                      novo título.
+                      Ajuste os filtros de período e situação ou cadastre um novo título.
                     </p>
                   </td>
                 </tr>
               ) : (
                 dados.items.map((t) => {
-                  const saldoDevedor = t.saldo ?? t.valor_original;
+                  const saldoDevedor = t.saldo ?? t.valor_original
                   const vencido =
                     t.data_vencimento < hojeStr &&
-                    (t.status === "Em aberto" || t.status === "Pago parcial");
+                    (t.status === 'Em aberto' || t.status === 'Pago parcial')
                   const venceHoje =
                     t.data_vencimento === hojeStr &&
-                    (t.status === "Em aberto" || t.status === "Pago parcial");
-                  const emAberto =
-                    t.status === "Em aberto" || t.status === "Pago parcial";
+                    (t.status === 'Em aberto' || t.status === 'Pago parcial')
+                  const emAberto = t.status === 'Em aberto' || t.status === 'Pago parcial'
                   // Pagamento usa contas financeiras da empresa do topo: só paga títulos dela
-                  const daEmpresaAtiva = t.empresa_id === empresaAtiva?.id;
-                  const podePagarLinha = emAberto && daEmpresaAtiva;
+                  const daEmpresaAtiva = t.empresa_id === empresaAtiva?.id
+                  const podePagarLinha = emAberto && daEmpresaAtiva
 
                   return (
                     <tr
                       key={t.id}
                       className={`hover:bg-slate-50 transition-colors ${
-                        selecionados[t.id] ? "bg-blue-50/40" : ""
+                        selecionados[t.id] ? 'bg-blue-50/40' : ''
                       }`}
                     >
                       <td className="py-2 px-3 text-center">
@@ -979,7 +938,7 @@ ${blocos.join("")}
                             className="text-slate-300"
                             title={
                               emAberto
-                                ? "Para pagar, selecione esta empresa no topo da tela"
+                                ? 'Para pagar, selecione esta empresa no topo da tela'
                                 : undefined
                             }
                           >
@@ -990,15 +949,11 @@ ${blocos.join("")}
 
                       <td className="py-2 px-3">
                         <span className="font-mono font-semibold text-slate-800 block">
-                          {new Date(
-                            t.data_vencimento + "T00:00:00",
-                          ).toLocaleDateString("pt-BR")}
+                          {new Date(t.data_vencimento + 'T00:00:00').toLocaleDateString('pt-BR')}
                         </span>
                         <span className="text-[10px] text-slate-400 block">
-                          Emissão:{" "}
-                          {new Date(
-                            t.data_emissao + "T00:00:00",
-                          ).toLocaleDateString("pt-BR")}
+                          Emissão:{' '}
+                          {new Date(t.data_emissao + 'T00:00:00').toLocaleDateString('pt-BR')}
                         </span>
                       </td>
 
@@ -1017,7 +972,7 @@ ${blocos.join("")}
                         <span className="font-semibold text-slate-800 block truncate">
                           {t.expand?.fornecedor_id?.razao_social ||
                             t.expand?.fornecedor_id?.nome_fantasia ||
-                            "Fornecedor"}
+                            'Fornecedor'}
                         </span>
                         {t.expand?.fornecedor_id?.cpf_cnpj && (
                           <span className="text-[10px] text-slate-400 block font-mono">
@@ -1027,26 +982,16 @@ ${blocos.join("")}
                       </td>
 
                       <td className="py-2 px-3 font-mono">
-                        <span className="font-bold text-slate-800">
-                          {t.numero_documento}
-                        </span>
-                        <span className="text-[11px] text-slate-500 block">
-                          Parc {t.parcela}
-                        </span>
+                        <span className="font-bold text-slate-800">{t.numero_documento}</span>
+                        <span className="text-[11px] text-slate-500 block">Parc {t.parcela}</span>
                       </td>
 
                       <td className="py-2 px-3 max-w-[220px]">
-                        <span
-                          className="text-slate-700 block truncate"
-                          title={t.descricao}
-                        >
+                        <span className="text-slate-700 block truncate" title={t.descricao}>
                           {t.descricao}
                         </span>
                         <div className="flex items-center gap-1 mt-0.5">
-                          <Badge
-                            variant="outline"
-                            className="text-[9px] py-0 px-1 text-slate-500"
-                          >
+                          <Badge variant="outline" className="text-[9px] py-0 px-1 text-slate-500">
                             {t.origem}
                           </Badge>
                           {t.recorrencia_id && (
@@ -1054,8 +999,7 @@ ${blocos.join("")}
                               variant="outline"
                               className="text-[9px] py-0 px-1 bg-purple-50 text-purple-700 border-purple-200"
                             >
-                              Mensal {t.recorrencia_numero}/
-                              {t.recorrencia_total}
+                              Mensal {t.recorrencia_numero}/{t.recorrencia_total}
                             </Badge>
                           )}
                         </div>
@@ -1063,8 +1007,7 @@ ${blocos.join("")}
 
                       <td className="py-2 px-3 max-w-[180px]">
                         <span className="text-slate-700 block truncate">
-                          {t.expand?.plano_conta_id?.codigo} -{" "}
-                          {t.expand?.plano_conta_id?.descricao}
+                          {t.expand?.plano_conta_id?.codigo} - {t.expand?.plano_conta_id?.descricao}
                         </span>
                         {t.expand?.centro_custo_id && (
                           <span className="text-[10px] text-slate-400 block truncate">
@@ -1096,21 +1039,21 @@ ${blocos.join("")}
                           >
                             Vence hoje
                           </Badge>
-                        ) : t.status === "Pago" ? (
+                        ) : t.status === 'Pago' ? (
                           <Badge
                             variant="outline"
                             className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] py-0.5 px-2"
                           >
                             Pago
                           </Badge>
-                        ) : t.status === "Pago parcial" ? (
+                        ) : t.status === 'Pago parcial' ? (
                           <Badge
                             variant="outline"
                             className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] py-0.5 px-2"
                           >
                             Pago parcial
                           </Badge>
-                        ) : t.status === "Cancelado" ? (
+                        ) : t.status === 'Cancelado' ? (
                           <Badge
                             variant="outline"
                             className="bg-slate-100 text-slate-500 line-through text-[10px] py-0.5 px-2"
@@ -1163,7 +1106,7 @@ ${blocos.join("")}
                         </div>
                       </td>
                     </tr>
-                  );
+                  )
                 })
               )}
             </tbody>
@@ -1182,21 +1125,16 @@ ${blocos.join("")}
                 {empresaIdsFiltro
                   .filter((id) => dados.totais.porEmpresa?.[id])
                   .map((id) => {
-                    const tot = dados.totais.porEmpresa![id];
+                    const tot = dados.totais.porEmpresa![id]
                     return (
                       <div key={id}>
-                        <span className="text-slate-600">
-                          {nomeEmpresa(id)}:{" "}
-                        </span>
+                        <span className="text-slate-600">{nomeEmpresa(id)}: </span>
                         <span className="font-mono font-semibold text-slate-800">
                           R$ {tot.saldo.toFixed(2)}
                         </span>
-                        <span className="text-slate-400">
-                          {" "}
-                          ({tot.quantidade})
-                        </span>
+                        <span className="text-slate-400"> ({tot.quantidade})</span>
                       </div>
-                    );
+                    )
                   })}
               </div>
             </div>
@@ -1206,27 +1144,21 @@ ${blocos.join("")}
         <div className="p-3 bg-slate-50 border-t flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-6 flex-wrap">
             <div>
-              <span className="text-slate-500 block text-[11px]">
-                Total Original do Filtro:
-              </span>
+              <span className="text-slate-500 block text-[11px]">Total Original do Filtro:</span>
               <span className="font-mono font-semibold text-slate-800 text-sm">
                 R$ {dados.totais.valorOriginal.toFixed(2)}
               </span>
             </div>
 
             <div>
-              <span className="text-slate-500 block text-[11px]">
-                Total Pago:
-              </span>
+              <span className="text-slate-500 block text-[11px]">Total Pago:</span>
               <span className="font-mono font-semibold text-emerald-700 text-sm">
                 R$ {dados.totais.valorPago.toFixed(2)}
               </span>
             </div>
 
             <div>
-              <span className="text-slate-500 block text-[11px]">
-                Saldo Devedor:
-              </span>
+              <span className="text-slate-500 block text-[11px]">Saldo Devedor:</span>
               <span className="font-mono font-bold text-blue-900 text-sm">
                 R$ {dados.totais.saldo.toFixed(2)}
               </span>
@@ -1235,8 +1167,7 @@ ${blocos.join("")}
 
           <div className="flex items-center justify-end gap-2">
             <span className="text-slate-500 text-[11px]">
-              Página {dados.page} de {dados.totalPages} ({dados.totalItems}{" "}
-              títulos)
+              Página {dados.page} de {dados.totalPages} ({dados.totalItems} títulos)
             </span>
             <Button
               type="button"
@@ -1252,9 +1183,7 @@ ${blocos.join("")}
               type="button"
               variant="outline"
               size="sm"
-              onClick={() =>
-                setPagina((p) => Math.min(dados.totalPages, p + 1))
-              }
+              onClick={() => setPagina((p) => Math.min(dados.totalPages, p + 1))}
               disabled={dados.page >= dados.totalPages || carregando}
               className="h-7 w-7 p-0"
             >
@@ -1284,8 +1213,8 @@ ${blocos.join("")}
         onOpenChange={setModalPagarAberto}
         titulos={titulosParaPagar}
         onSucesso={() => {
-          setSelecionados({});
-          carregarTitulos();
+          setSelecionados({})
+          carregarTitulos()
         }}
       />
 
@@ -1298,10 +1227,7 @@ ${blocos.join("")}
       />
 
       {/* MODAL 4: ADMIN - GERAR TÍTULOS RETROATIVOS DE NOTAS DE ENTRADA JÁ LANÇADAS */}
-      <Dialog
-        open={modalRetroativoAberto}
-        onOpenChange={setModalRetroativoAberto}
-      >
+      <Dialog open={modalRetroativoAberto} onOpenChange={setModalRetroativoAberto}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-amber-900 flex items-center gap-2">
@@ -1309,9 +1235,8 @@ ${blocos.join("")}
               Gerar Títulos das Notas já Lançadas
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Rotina administrativa para gerar contas a pagar correspondentes às
-              notas lançadas antes desta etapa. Os vencimentos no passado são
-              mantidos.
+              Rotina administrativa para gerar contas a pagar correspondentes às notas lançadas
+              antes desta etapa. Os vencimentos no passado são mantidos.
             </DialogDescription>
           </DialogHeader>
 
@@ -1323,14 +1248,12 @@ ${blocos.join("")}
               </div>
             ) : notasSemTitulos.length === 0 ? (
               <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-md text-emerald-800 text-center">
-                Todas as notas de entrada lançadas já possuem títulos gerados no
-                Contas a Pagar!
+                Todas as notas de entrada lançadas já possuem títulos gerados no Contas a Pagar!
               </div>
             ) : (
               <>
                 <p className="text-slate-700">
-                  Foram encontradas{" "}
-                  <strong>{notasSemTitulos.length} notas lançadas</strong> sem
+                  Foram encontradas <strong>{notasSemTitulos.length} notas lançadas</strong> sem
                   títulos financeiros:
                 </p>
 
@@ -1347,16 +1270,12 @@ ${blocos.join("")}
                     <tbody className="divide-y divide-slate-200">
                       {notasSemTitulos.map((n) => (
                         <tr key={n.nota_id}>
-                          <td className="py-1.5 px-3 font-mono font-semibold">
-                            NF #{n.numero}
-                          </td>
+                          <td className="py-1.5 px-3 font-mono font-semibold">NF #{n.numero}</td>
                           <td className="py-1.5 px-3 truncate max-w-[200px]">
                             {n.fornecedor_nome}
                           </td>
                           <td className="py-1.5 px-3 font-mono">
-                            {new Date(
-                              n.data_entrada + "T00:00:00",
-                            ).toLocaleDateString("pt-BR")}
+                            {new Date(n.data_entrada + 'T00:00:00').toLocaleDateString('pt-BR')}
                           </td>
                           <td className="py-1.5 px-3 text-right font-mono font-bold">
                             R$ {n.valor_total.toFixed(2)}
@@ -1401,5 +1320,5 @@ ${blocos.join("")}
         </DialogContent>
       </Dialog>
     </div>
-  );
-};
+  )
+}
