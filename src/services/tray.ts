@@ -396,9 +396,10 @@ export async function pedidosQueNaoPodemFaturar(
     } catch {
       // sem bloqueio
     }
-    const doMl = lote.filter(
-      (v) => !bloqueados[v.id] && (v.canal_externo || '').toUpperCase().includes('MERCADO'),
-    )
+    const doMl = lote.filter((v) => {
+      const canal = (v.canal_externo || '').toUpperCase()
+      return !bloqueados[v.id] && (canal.includes('MERCADO') || canal.includes('AMAZON'))
+    })
     if (doMl.length > 0) {
       try {
         const r = await situacaoPedidosMarketplace(
@@ -407,8 +408,10 @@ export async function pedidosQueNaoPodemFaturar(
           doMl.map((v) => v.id),
         )
         for (const x of r.resultados || []) {
-          if (x.pedido_status === 'cancelled') {
-            bloqueados[x.venda_id] = 'Pedido cancelado no Mercado Livre'
+          if (x.cancelado || x.pedido_status === 'cancelled') {
+            bloqueados[x.venda_id] = (x.canal || '').includes('AMAZON')
+              ? 'Pedido cancelado na Amazon'
+              : 'Pedido cancelado no Mercado Livre'
           }
         }
       } catch {
@@ -455,6 +458,8 @@ export interface SituacaoMarketplace {
   canal?: string
   /** consultar: 'ja_tratado' | 'pendente' | 'indefinido' */
   conclusao?: string
+  /** true quando o marketplace (ML ou Amazon) diz que o pedido foi cancelado */
+  cancelado?: boolean
   pedido_status?: string
   envio_status?: string
   envio_substatus?: string

@@ -270,7 +270,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
       for (let i = 0; i < ids.length; i += LOTE) {
         const parte = ids.slice(i, i + LOTE)
         setRodando(
-          `Consultando o Mercado Livre ${Math.min(i + LOTE, ids.length)} de ${ids.length}...`,
+          `Consultando o Mercado Livre e a Amazon ${Math.min(i + LOTE, ids.length)} de ${ids.length}...`,
         )
         try {
           const r = await situacaoPedidosMarketplace(empresaId, 'consultar', parte)
@@ -278,7 +278,8 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
             const novo = { ...ant }
             for (const x of r.resultados || []) {
               // Linhas de outros marketplaces: mantém o resultado da comparação com a lista colada.
-              const naoMl = (x.canal || '').indexOf('MERCADO') < 0
+              const naoMl =
+                (x.canal || '').indexOf('MERCADO') < 0 && (x.canal || '').indexOf('AMAZON') < 0
               if (naoMl && novo[x.venda_id]) continue
               novo[x.venda_id] = x
             }
@@ -586,7 +587,7 @@ export const NotasFiscaisTray: React.FC<Props> = ({ empresaId }) => {
                 onClick={() => consultarMarketplace(visiveis.map((l) => l.id))}
               >
                 <Search className="mr-1 h-3 w-3" />
-                Conferir no Mercado Livre ({visiveis.length})
+                Conferir no Mercado Livre e na Amazon ({visiveis.length})
               </Button>
               <Button
                 size="sm"

@@ -518,9 +518,12 @@ cronAdd('tray_automacao', '*/5 * * * *', () => {
         for (let k = 0; k < lote.length; k++) {
           if (
             !bloqueados[lote[k].id] &&
-            String(lote[k].getString('canal_externo') || '')
+            (String(lote[k].getString('canal_externo') || '')
               .toUpperCase()
-              .indexOf('MERCADO') >= 0
+              .indexOf('MERCADO') >= 0 ||
+              String(lote[k].getString('canal_externo') || '')
+                .toUpperCase()
+                .indexOf('AMAZON') >= 0)
           ) {
             doMl.push(lote[k].id)
           }
@@ -533,8 +536,11 @@ cronAdd('tray_automacao', '*/5 * * * *', () => {
           )
           const res = (rml.json && rml.json.resultados) || []
           for (let k = 0; k < res.length; k++) {
-            if (res[k] && res[k].pedido_status === 'cancelled') {
-              bloqueados[res[k].venda_id] = 'Pedido cancelado no Mercado Livre'
+            if (res[k] && (res[k].cancelado || res[k].pedido_status === 'cancelled')) {
+              bloqueados[res[k].venda_id] =
+                String(res[k].canal || '').indexOf('AMAZON') >= 0
+                  ? 'Pedido cancelado na Amazon'
+                  : 'Pedido cancelado no Mercado Livre'
             }
           }
         }
