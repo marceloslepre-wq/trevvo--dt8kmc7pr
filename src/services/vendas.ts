@@ -860,11 +860,12 @@ export async function listarVendas(filtros: FiltrosVendas = {}): Promise<Listage
   }
 
   if (filtros.canal && filtros.canal !== 'todos') {
+    // Devoluções de pedidos de marketplace não têm origem_externa, mas herdam o canal_externo.
     if (filtros.canal === 'loja') {
-      condicoes.push(`origem_externa = ''`)
+      condicoes.push(`origem_externa = '' && canal_externo = ''`)
     } else if (filtros.canal === 'site') {
       condicoes.push(
-        `origem_externa != '' && canal_externo !~ 'MERCADO' && canal_externo !~ 'SHOPEE' && canal_externo !~ 'AMAZON'`,
+        `(origem_externa != '' || canal_externo != '') && canal_externo !~ 'MERCADO' && canal_externo !~ 'SHOPEE' && canal_externo !~ 'AMAZON'`,
       )
     } else {
       condicoes.push(`canal_externo ~ '${filtros.canal.replace(/'/g, '')}'`)

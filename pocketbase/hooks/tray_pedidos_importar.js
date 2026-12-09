@@ -720,12 +720,15 @@ routerAdd(
       }
     }
 
+    // "A ENVIAR" e as variações da loja virtual por forma de pagamento
+    // ("A enviar Vindi", "A enviar Visa", "A enviar Master", "A enviar Elo"...).
     function statusAEnviar(s) {
       return (
         String(s || '')
           .trim()
           .toUpperCase()
-          .replace(/\s+/g, ' ') === 'A ENVIAR'
+          .replace(/\s+/g, ' ')
+          .indexOf('A ENVIAR') === 0
       )
     }
 
@@ -735,13 +738,23 @@ routerAdd(
       // engano) pode entrar de novo; a Tray ainda precisa dizer "A ENVIAR" (sem nota).
       const reimportarCancelados = corpo.reimportar_cancelados === true
       const ctx = contextoDoUsuario(auth)
-      if (!ctx.admin) {
+      // Modo conferir (somente leitura na Tray): antes de faturar, relê os pedidos e diz quais
+      // não estão mais "A enviar" (ex.: cancelados). Não importa nada.
+      const conferirIds = []
+      if (Array.isArray(corpo.conferir_venda_ids)) {
+        for (let i = 0; i < corpo.conferir_venda_ids.length && conferirIds.length < 25; i++) {
+          const v = String(corpo.conferir_venda_ids[i] || '').trim()
+          if (/^[A-Za-z0-9_]{1,40}$/.test(v)) conferirIds.push(v)
+        }
+      }
+      const modoConferir = conferirIds.length > 0
+      if (!ctx.admin && !modoConferir) {
         return c.json(403, {
           sucesso: false,
           mensagem: 'Somente administradores podem importar os pedidos da Tray.',
         })
       }
-      if (corpo.confirmar !== true) {
+      if (corpo.confirmar !== true && !modoConferir) {
         return c.json(400, { sucesso: false, mensagem: 'Confirmação obrigatória.' })
       }
       const empresa = exigirEmpresa(ctx, String(corpo.empresa_id || '').trim())
@@ -757,16 +770,21 @@ routerAdd(
         })
       }
 
+      // pagina codifica o status e a página dentro dele: (indice_status * 100) + página.
+      // Quem chama só devolve proxima_pagina, então a tela e a automação não mudam.
       let pagina = parseInt(String(corpo.pagina || '1'), 10)
       if (isNaN(pagina) || pagina < 1) pagina = 1
-      if (pagina > 40) pagina = 40
+      let indiceStatus = Math.floor((pagina - 1) / 100)
+      let paginaStatus = ((pagina - 1) % 100) + 1
+      if (paginaStatus > 40) paginaStatus = 40
       const LISTA_POR_PAGINA = 50
       const MAX_NOVOS_POR_CHAMADA = 8
 
       // Só pedidos a partir desta data (a Tray mantém "A ENVIAR" em pedidos antigos que o
       // Uniplus já faturou). Obrigatória na leitura da lista.
       const dataInicio = String(corpo.data_inicio || '').trim()
-      const temIds = Array.isArray(corpo.pedido_ids) && corpo.pedido_ids.length > 0
+      const temIds =
+        (Array.isArray(corpo.pedido_ids) && corpo.pedido_ids.length > 0) || modoConferir
       if (!temIds && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dataInicio)) {
         return c.json(400, {
           sucesso: false,
@@ -779,28 +797,29 @@ routerAdd(
       const execucaoId = String(corpo.execucao_id || '')
         .replace(/[^A-Za-z0-9_-]/g, '')
         .slice(0, 40)
-      if (!execucaoId) {
+      if (!execucaoId && !modoConferir) {
         return c.json(400, { sucesso: false, mensagem: 'execucao_id obrigatório.' })
       }
       const chaveTrava = 'tray_importar_pedidos_' + empresa.id
-      try {
-        const bruto = $app.store().get(chaveTrava)
-        if (bruto) {
-          const trava = JSON.parse(String(bruto))
-          if (
-            trava &&
-            trava.execucao_id !== execucaoId &&
-            Date.now() - (trava.em || 0) < 90 * 1000
-          ) {
-            return c.json(409, {
-              sucesso: false,
-              mensagem:
-                'Já existe uma importação de pedidos rodando nesta empresa. Aguarde ela terminar (ou 2 minutos) e tente de novo.',
-            })
+      if (!modoConferir)
+        try {
+          const bruto = $app.store().get(chaveTrava)
+          if (bruto) {
+            const trava = JSON.parse(String(bruto))
+            if (
+              trava &&
+              trava.execucao_id !== execucaoId &&
+              Date.now() - (trava.em || 0) < 90 * 1000
+            ) {
+              return c.json(409, {
+                sucesso: false,
+                mensagem:
+                  'Já existe uma importação de pedidos rodando nesta empresa. Aguarde ela terminar (ou 2 minutos) e tente de novo.',
+              })
+            }
           }
-        }
-        $app.store().set(chaveTrava, JSON.stringify({ execucao_id: execucaoId, em: Date.now() }))
-      } catch (_) {}
+          $app.store().set(chaveTrava, JSON.stringify({ execucao_id: execucaoId, em: Date.now() }))
+        } catch (_) {}
 
       // Pedidos pedidos um a um (ex.: reimportar um que deu problema); senão, lê a lista.
       const idsPedidos = []
@@ -901,6 +920,79 @@ routerAdd(
         return { status: res.statusCode, dados: lerJson(res) }
       }
 
+      if (modoConferir) {
+        const conferidos = []
+        for (let i = 0; i < conferirIds.length; i++) {
+          let v = null
+          try {
+            v = $app.findRecordById('vendas', conferirIds[i])
+          } catch (_) {
+            v = null
+          }
+          if (
+            !v ||
+            v.getString('empresa_id') !== empresa.id ||
+            v.getString('origem_externa') !== 'tray'
+          ) {
+            continue
+          }
+          const pid = v.getString('pedido_externo_id')
+          const r = {
+            venda_id: v.id,
+            pedido_id: pid,
+            status_tray: '',
+            pode_faturar: true,
+            motivo: '',
+          }
+          conferidos.push(r)
+          if (!/^[0-9]{1,20}$/.test(pid)) continue
+          const ro = lerTray('/orders/' + pid)
+          if (ro.status !== 200) {
+            // Sem resposta: não bloqueia (a checagem é uma proteção extra).
+            r.motivo = 'Não foi possível reler na Tray: ' + mensagemErroTray(ro)
+            continue
+          }
+          const o = desembrulhar(ro.dados, 'Order')
+          r.status_tray = texto(o.status, 60)
+          if (r.status_tray && !statusAEnviar(r.status_tray)) {
+            r.pode_faturar = false
+            r.motivo = 'Status na Tray agora é "' + r.status_tray + '"'
+          }
+        }
+        return c.json(200, { sucesso: true, conferidos: conferidos })
+      }
+
+      // Status "A enviar..." cadastrados na loja (a loja virtual usa um por forma de pagamento).
+      const statusAEnviarLoja = []
+      if (idsPedidos.length === 0) {
+        try {
+          const rs = lerTray('/orders/statuses?limit=50')
+          if (rs.status === 200) {
+            const brutosSt = (rs.dados && (rs.dados.OrderStatuses || rs.dados.order_statuses)) || []
+            const achados = []
+            for (let i = 0; i < brutosSt.length; i++) {
+              const st = desembrulhar(brutosSt[i], 'OrderStatus')
+              const nome = texto(st.status, 60)
+              if (statusAEnviar(nome)) {
+                achados.push({ id: parseInt(String(st.id || '0'), 10) || 0, nome: nome })
+              }
+            }
+            achados.sort((a, b) => a.id - b.id)
+            for (let i = 0; i < achados.length; i++) {
+              if (statusAEnviarLoja.indexOf(achados[i].nome) < 0) {
+                statusAEnviarLoja.push(achados[i].nome)
+              }
+            }
+          }
+        } catch (_) {}
+        if (statusAEnviarLoja.length === 0) statusAEnviarLoja.push('A ENVIAR')
+        if (indiceStatus >= statusAEnviarLoja.length) {
+          indiceStatus = statusAEnviarLoja.length - 1
+          paginaStatus = 40
+        }
+      }
+      const statusDaVez = statusAEnviarLoja.length > 0 ? statusAEnviarLoja[indiceStatus] : ''
+
       let lista = []
       let total = 0
       if (idsPedidos.length > 0) {
@@ -909,11 +1001,11 @@ routerAdd(
       } else {
         const rl = lerTray(
           '/orders?status=' +
-            encodeURIComponent('A ENVIAR') +
+            encodeURIComponent(statusDaVez) +
             '&sort=id_desc&limit=' +
             LISTA_POR_PAGINA +
             '&page=' +
-            pagina,
+            paginaStatus,
         )
         if (rl.status !== 200) {
           return c.json(400, { sucesso: false, mensagem: mensagemErroTray(rl) })
@@ -937,7 +1029,9 @@ routerAdd(
           return c.json(400, {
             sucesso: false,
             mensagem:
-              'A Tray não aplicou o filtro de status A ENVIAR na lista de pedidos. Nada foi importado.',
+              'A Tray não aplicou o filtro de status "' +
+              statusDaVez +
+              '" na lista de pedidos. Nada foi importado.',
           })
         }
         const pag = (rl.dados && rl.dados.paging) || {}
@@ -1062,7 +1156,7 @@ routerAdd(
             ignorados.push({
               pedido_id: pedidoId,
               canal: canal,
-              motivo: 'Status na Tray é "' + texto(o.status, 60) + '", não "A ENVIAR"',
+              motivo: 'Status na Tray é "' + texto(o.status, 60) + '", não "A enviar"',
             })
           } else {
             outrosStatus++
@@ -1304,8 +1398,15 @@ routerAdd(
         idsPedidos.length === 0 &&
         !chegouNoInicio &&
         lista.length >= LISTA_POR_PAGINA &&
-        pagina * LISTA_POR_PAGINA < total
-      const proxima = paginaConcluida ? (temMaisPaginas ? pagina + 1 : null) : pagina
+        paginaStatus * LISTA_POR_PAGINA < total &&
+        paginaStatus < 40
+      let proxima = null
+      if (!paginaConcluida) proxima = pagina
+      else if (temMaisPaginas) proxima = indiceStatus * 100 + paginaStatus + 1
+      else if (idsPedidos.length === 0 && indiceStatus + 1 < statusAEnviarLoja.length) {
+        // Terminou este status: passa para o próximo "A enviar..."
+        proxima = (indiceStatus + 1) * 100 + 1
+      }
       if (proxima === null) {
         // Rodada terminou: libera a trava para a próxima (ex.: "Tentar estes de novo").
         try {
@@ -1324,6 +1425,8 @@ routerAdd(
         envios_completados: enviosCompletados,
         outros_status: outrosStatus,
         fora_do_periodo: foraDoPeriodo,
+        status_lido: statusDaVez,
+        status_a_enviar: statusAEnviarLoja,
       })
     } catch (err) {
       const status = err && err.status ? err.status : 400

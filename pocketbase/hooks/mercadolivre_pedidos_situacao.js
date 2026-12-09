@@ -7,7 +7,7 @@
  * nota na Tray; a nota ia direto ao marketplace e a etiqueta saía lá. Por isso a Tray continua
  * "A ENVIAR" e esses pedidos entram no Trevvo como "Pedido em aberto" mesmo já faturados.
  *
- * acao 'consultar' (SOMENTE LEITURA no Mercado Livre): para cada venda Tray em aberto do canal
+ * acao 'consultar' (SOMENTE LEITURA no Mercado Livre e na Amazon SP-API GET /orders/v0/orders/{id}): para cada venda Tray em aberto do canal
  *   Mercado Livre, lê o pedido (GET /orders/{id}, ou /packs/{id} se o número for de carrinho) e o
  *   envio (GET /shipments/{id}) e classifica:
  *     'ja_tratado'  = envio já impresso/enviado/entregue ou pedido cancelado no ML;
@@ -248,6 +248,89 @@ routerAdd(
       return { status: res.statusCode, dados: lerJson(res) }
     }
 
+    // ---- Helpers da Amazon SP-API (mesma regra de amazon_conexao.js) ----
+    function segredosAmazon() {
+      function ler(nome) {
+        try {
+          return ($os.getenv(nome) || '').trim()
+        } catch (_) {
+          return ''
+        }
+      }
+      const s = {
+        clientId: ler('AMAZON_LWA_CLIENT_ID'),
+        clientSecret: ler('AMAZON_LWA_CLIENT_SECRET'),
+      }
+      s.ok = !!(s.clientId && s.clientSecret)
+      return s
+    }
+
+    function contaAmazonDaEmpresa(empresaId) {
+      try {
+        const recs = $app.findRecordsByFilter(
+          'amazon_contas',
+          "empresa_id = '" + empresaId + "'",
+          '-created',
+          1,
+          0,
+        )
+        if (recs && recs.length > 0) return recs[0]
+      } catch (_) {}
+      return null
+    }
+
+    // Devolve { token, erro }. Nunca registrar em log o corpo desta chamada.
+    function tokenAmazon(empresaId) {
+      const seg = segredosAmazon()
+      if (!seg.ok) return { token: '', erro: 'Segredos da Amazon não configurados.' }
+      const conta = contaAmazonDaEmpresa(empresaId)
+      if (!conta || !conta.getString('refresh_token')) {
+        return { token: '', erro: 'Nenhuma conta da Amazon conectada nesta empresa.' }
+      }
+      const expira = new Date(conta.getString('token_expira_em') || 0).getTime()
+      if (conta.getString('access_token') && expira > Date.now() + 5 * 60 * 1000) {
+        return { token: conta.getString('access_token'), erro: '' }
+      }
+      const res = $http.send({
+        method: 'POST',
+        url: 'https://api.amazon.com/auth/o2/token',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body:
+          'grant_type=refresh_token&refresh_token=' +
+          encodeURIComponent(conta.getString('refresh_token')) +
+          '&client_id=' +
+          encodeURIComponent(seg.clientId) +
+          '&client_secret=' +
+          encodeURIComponent(seg.clientSecret),
+        timeout: 20,
+      })
+      const d = lerJson(res)
+      if (res.statusCode !== 200 || !d.access_token) {
+        return {
+          token: '',
+          erro: 'A Amazon recusou a renovação do acesso (HTTP ' + res.statusCode + ').',
+        }
+      }
+      conta.set('access_token', d.access_token)
+      conta.set(
+        'token_expira_em',
+        new Date(Date.now() + (parseInt(d.expires_in, 10) || 3600) * 1000).toISOString(),
+      )
+      conta.set('ultima_renovacao_em', new Date().toISOString())
+      $app.save(conta)
+      return { token: d.access_token, erro: '' }
+    }
+
+    function chamarAmazon(caminho, token) {
+      const res = $http.send({
+        method: 'GET',
+        url: 'https://sellingpartnerapi-na.amazon.com' + caminho,
+        headers: { 'x-amz-access-token': token, Accept: 'application/json' },
+        timeout: 15,
+      })
+      return { status: res.statusCode, dados: lerJson(res) }
+    }
+
     function lerCorpo() {
       try {
         const info = c.requestInfo()
@@ -369,6 +452,7 @@ routerAdd(
         if (!erroConta) token = conta.getString('access_token')
       }
 
+      let amazon = null // { token, erro }, lido só se houver pedido da Amazon
       const resultados = []
       for (let i = 0; i < vendas.length; i++) {
         const v = vendas[i]
@@ -379,14 +463,65 @@ routerAdd(
           numero: v.getInt('numero'),
           canal: canal,
           conclusao: 'indefinido',
+          cancelado: false,
           pedido_status: '',
           envio_status: '',
           envio_substatus: '',
           detalhe: '',
         }
         resultados.push(r)
+
+        // ------------------------------------------------ Amazon (SP-API, só leitura)
+        if (canal.indexOf('AMAZON') >= 0) {
+          // Número da Amazon: 3-7-7 dígitos (ex.: 701-1234567-1234567).
+          const dig = String(v.getString('pedido_marketplace') || '').replace(/\D/g, '')
+          if (dig.length !== 17) {
+            r.detalhe = 'Pedido sem número da Amazon.'
+            continue
+          }
+          const idAmz = dig.slice(0, 3) + '-' + dig.slice(3, 10) + '-' + dig.slice(10)
+          if (!amazon) {
+            try {
+              amazon = tokenAmazon(empresa.id)
+            } catch (errA) {
+              amazon = { token: '', erro: texto(errA && errA.message ? errA.message : errA) }
+            }
+          }
+          if (amazon.erro) {
+            r.detalhe = amazon.erro
+            continue
+          }
+          const pa = chamarAmazon('/orders/v0/orders/' + idAmz, amazon.token)
+          const oa = (pa.dados && pa.dados.payload) || {}
+          if (pa.status !== 200 || !oa.OrderStatus) {
+            const e0 = (pa.dados && pa.dados.errors && pa.dados.errors[0]) || {}
+            r.detalhe =
+              'Pedido não lido na Amazon (HTTP ' +
+              pa.status +
+              (e0.message ? ': ' + texto(e0.message, 120) : '') +
+              ').'
+            continue
+          }
+          const sa = texto(oa.OrderStatus, 30)
+          r.pedido_status = sa
+          if (sa === 'Canceled') {
+            r.cancelado = true
+            r.conclusao = 'ja_tratado'
+            r.detalhe = 'Pedido cancelado na Amazon.'
+          } else if (sa === 'Shipped') {
+            r.conclusao = 'ja_tratado'
+            r.detalhe = 'Pedido já enviado na Amazon.'
+          } else if (sa === 'Unshipped' || sa === 'PartiallyShipped') {
+            r.conclusao = 'pendente'
+            r.detalhe = 'Aguardando envio na Amazon.'
+          } else {
+            r.detalhe = 'Situação ' + sa + ' na Amazon.'
+          }
+          continue
+        }
+
         if (canal.indexOf('MERCADO') < 0) {
-          r.detalhe = 'Só o Mercado Livre é consultado automaticamente.'
+          r.detalhe = 'Só Mercado Livre e Amazon são consultados automaticamente.'
           continue
         }
         if (erroConta) {
@@ -413,6 +548,7 @@ routerAdd(
         const o = ped.dados || {}
         r.pedido_status = texto(o.status, 30)
         if (r.pedido_status === 'cancelled') {
+          r.cancelado = true
           r.conclusao = 'ja_tratado'
           r.detalhe = 'Pedido cancelado no Mercado Livre.'
           continue

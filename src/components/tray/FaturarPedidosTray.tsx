@@ -22,6 +22,10 @@ import { listarIntermediadores, type Intermediador } from '@/services/intermedia
 import { finalizarVenda } from '@/services/vendas'
 import { consultarSituacaoNFe, emitirNFeVenda } from '@/services/fiscalIntegracao'
 import { registrarPendencia, resolverPendencias } from '@/services/integracaoPendencias'
+import { pedidosQueNaoPodemFaturar } from '@/services/tray'
+
+/** Canal vendido no site próprio (Loja virtual): NF-e sem intermediador (indIntermed 0). */
+const SEM_INTERMEDIADOR = 'proprio'
 
 /**
  * Faturamento em lote dos pedidos importados da Tray.
@@ -299,7 +303,7 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
     const c = configs[canal]
     if (!c || !c.id) return 'configure e salve o canal'
     if (!c.forma_pagamento_id) return 'falta a forma de pagamento'
-    if (!c.intermediador_id) return 'falta o intermediador'
+    if (!c.intermediador_id) return 'falta o intermediador (ou "Sem intermediador")'
     return ''
   }
 
@@ -428,11 +432,26 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
 
     const aguardando: { p: PedidoFat; docId?: string }[] = []
 
+    // Antes de faturar: o pedido ainda está "A enviar" na Tray? (e não cancelado no ML)
+    if (montadoRef.current) setProgresso('Conferindo a situação dos pedidos na Tray e no ML...')
+    const bloqueados = await pedidosQueNaoPodemFaturar(
+      empresaId,
+      lista.filter((p) => p.status === 'Pedido em aberto'),
+    )
+
     for (let i = 0; i < lista.length; i++) {
       if (pararRef.current) break
       const p = lista[i]
       const canal = nomeCanal(p.canal_externo)
       const base = { id: p.id, numero: p.numero, canal }
+      if (bloqueados[p.id]) {
+        registrar({
+          ...base,
+          ok: false,
+          texto: `Não faturado: ${bloqueados[p.id]}. Confira e cancele o pedido no Trevvo.`,
+        })
+        continue
+      }
       const prob = problemaCanal(canal)
       if (prob) {
         registrar({ ...base, ok: false, texto: `Canal ${canal}: ${prob}.` })
@@ -479,9 +498,13 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
           venda_id: p.id,
           presenca_comprador: '2',
           modalidade_frete: Number(cfg.modalidade_frete || '0'),
-          tipo_intermediador: 'terceiro',
-          intermediador_id: cfg.intermediador_id,
-          identificador_intermediador: cfg.identificador_intermediador || undefined,
+          ...(cfg.intermediador_id === SEM_INTERMEDIADOR
+            ? { tipo_intermediador: 'proprio' as const }
+            : {
+                tipo_intermediador: 'terceiro' as const,
+                intermediador_id: cfg.intermediador_id,
+                identificador_intermediador: cfg.identificador_intermediador || undefined,
+              }),
           informacoes_complementares_extra: infoExtra(p),
         })
         if (r.status === 'Autorizada' || r.ja_autorizada) {
@@ -623,6 +646,7 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
                         onChange={(e) => alterarCfg(canal, 'intermediador_id', e.target.value)}
                       >
                         <option value="">Selecione</option>
+                        <option value={SEM_INTERMEDIADOR}>Sem intermediador (site próprio)</option>
                         {intermediadores.map((i) => (
                           <option key={i.id} value={i.id}>
                             {i.nome}
