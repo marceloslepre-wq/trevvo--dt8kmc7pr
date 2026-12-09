@@ -31,13 +31,13 @@
  * sem spread de objeto; sem require.
  *
  * Rota:
- *   POST /backend/v1/tray/pedidos/importar   (administrador)
+ *   POST /backend/v1/tray/pedidos/importar-v2   (administrador)
  *   body { empresa_id, pagina, data_inicio, execucao_id, pedido_ids?: [], ignorar_ids?: [],
  *          reimportar_cancelados?: true (só com pedido_ids), confirmar: true }
  */
 routerAdd(
   'POST',
-  '/backend/v1/tray/pedidos/importar',
+  '/backend/v1/tray/pedidos/importar-v2',
   (c) => {
     const auth = c.auth || c.get('authRecord')
     if (!auth) return c.json(401, { sucesso: false, mensagem: 'Autenticação obrigatória.' })
@@ -1463,6 +1463,7 @@ routerAdd(
         status_lido: statusDaVez,
         status_a_enviar: statusAEnviarLoja,
         status_erro: statusErro,
+        versao_hook: 'importar-v2 2026-12-09',
       })
     } catch (err) {
       const status = err && err.status ? err.status : 400

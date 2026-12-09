@@ -347,6 +347,8 @@ export interface LoteImportacaoTray {
   status_lido?: string
   status_a_enviar?: string[]
   status_erro?: string
+  /** marca da versão do hook no servidor (diagnóstico de deploy) */
+  versao_hook?: string
 }
 
 export async function importarPedidosTray(dados: {
@@ -358,7 +360,7 @@ export async function importarPedidosTray(dados: {
   ignorar_ids?: string[]
   reimportar_cancelados?: boolean
 }): Promise<LoteImportacaoTray> {
-  return await pb.send<LoteImportacaoTray>('/backend/v1/tray/pedidos/importar', {
+  return await pb.send<LoteImportacaoTray>('/backend/v1/tray/pedidos/importar-v2', {
     method: 'POST',
     body: { ...dados, confirmar: true },
     requestKey: null,
@@ -387,7 +389,7 @@ export async function pedidosQueNaoPodemFaturar(
     const lote = vendas.slice(i, i + 25)
     try {
       const r = await pb.send<{ sucesso: boolean; conferidos: PedidoConferidoTray[] }>(
-        '/backend/v1/tray/pedidos/importar',
+        '/backend/v1/tray/pedidos/importar-v2',
         {
           method: 'POST',
           body: { empresa_id: empresaId, conferir_venda_ids: lote.map((v) => v.id) },
