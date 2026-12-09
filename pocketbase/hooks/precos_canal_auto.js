@@ -42,7 +42,7 @@
  *
  * ATENÇÃO JSVM (Goja): nenhuma função no topo do arquivo; helpers DENTRO dos callbacks; sem
  * spread de objetos; sem parâmetros de caminho na rota. Tokens nunca vão para o log.
- * [recarga 2026-12-05 — rodada de conferência precos_canal_auto + amazon_anuncios]
+ * [recarga 2026-12-09 — PR 195: Amazon Finances v2024-06-19, ML SKU repetido; versao_hook pr195]
  */
 
 routerAdd(
@@ -219,7 +219,7 @@ routerAdd(
       let rec = registro(empresaId, marketplace)
 
       if (acao === 'estado') {
-        return c.json(200, { sucesso: true, automacao: paraResposta(rec) })
+        return c.json(200, { sucesso: true, versao_hook: 'pr195-2026-12-09', automacao: paraResposta(rec) })
       }
       if (acao !== 'salvar' && acao !== 'executar_agora') {
         throw new BadRequestError('Ação inválida.')
@@ -248,7 +248,7 @@ routerAdd(
         rec.set('executar_agora', true)
       }
       $app.save(rec)
-      return c.json(200, { sucesso: true, automacao: paraResposta(rec) })
+      return c.json(200, { sucesso: true, versao_hook: 'pr195-2026-12-09', automacao: paraResposta(rec) })
     } catch (err) {
       const status = err && err.status ? err.status : 400
       return c.json(status, {
