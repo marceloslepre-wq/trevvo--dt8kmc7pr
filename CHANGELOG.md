@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [recarga 2026-12-09 — rodada de publicação do último sincronismo GitHub→Skip (nenhuma novidade estrutural detectada)]
+
+- Rodada de publicação do último sincronismo GitHub→Skip. Nenhuma lógica de código alterada — únicas escritas: entrada no CHANGELOG (esta) e set_env (não é arquivo de código). Nenhuma marca de recarga aplicada (nenhum hook novo/alterado sem marca).
+- Identificação do sincronismo SEM shell no ambiente (git status/diff não executáveis): refs lidos de .git — HEAD `691a8a9` = `origin/main` (sync completou checkout; ORIG_HEAD anterior `b138fe5`). Diff byte-a-byte com o commit anterior NÃO executável (objetos zlib binários; repo privado, raw 404) — ressalva padrão das rodadas v0.0.722+.
+- Conferência estrutural do que veio: NENHUMA migration nova (cadeia viva completa até 0180, todas aplicadas em list_migrations; nada >0180 na árvore); NENHUM hook novo ou sem marca de recarga — todos os hooks de rota têm marcas consistentes com as rodadas já publicadas (tray_pedidos_importar [recarga v0.0.826], precos_canal_auto [recarga 2026-12-09 PR 195], mercadolivre_pedidos_situacao [recarga 2026-12-08], nota_entrada_lancar [recarga 2026-12-08], notas_entrada_corrigir_credito_icms [PR 190/192], etc.).
+- Backend vivo conferido (list_backend_functions): todas as rotas da árvore constam registradas — incl. POST /backend/v1/tray/pedidos/importar-v2, /backend/v1/precos-canal/automacao, /backend/v1/marketplaces/pedidos-situacao, /backend/v1/notas-entrada/corrigir-credito-icms, /backend/v1/fiscal/nfes-recebidas/\* e o restante das ~90 rotas. deploy_backend executado na rotina da rodada (nenhum hook alterado, marcas existentes preservadas). Nenhuma rota chamada, nenhum dado alterado.
+- `.env`/`set_env`: `VITE_POCKETBASE_URL` regrediu a shrd03 no sincronismo (padrão v0.0.694/v0.0.800) e foi corrigida de volta para shrd00 (https://erp-de-gestao-comercial-24560.shrd00.internal.goskip.dev) via set_env — fonte viva; escrita direta em .env bloqueada pela plataforma.
+- QA (lint + typecheck + build) e commit desta rodada publicam a versão no Histórico; pendências: publish manual no Painel do Skip Cloud (trevvo.sholver.com.br) e conferir push ao GitHub (pods-manager timeout, padrão v0.0.753+).
+
 ## [recarga 2026-12-09 — rodada de publicação Tray: rota importar-v2 no backend vivo (4 arquivos conferidos)]
 
 - Rodada de publicação dos arquivos `pocketbase/hooks/tray_pedidos_importar.js`, `pocketbase/hooks/tray_automacao.js`, `src/services/tray.ts` e `src/components/tray/ImportarPedidosTray.tsx`. Nenhuma lógica de código alterada — únicas escritas: marca de recarga no cabeçalho de tray_pedidos_importar.js (`[recarga v0.0.826 — rodada publicação importar-v2]`) e entrada no CHANGELOG (esta).
