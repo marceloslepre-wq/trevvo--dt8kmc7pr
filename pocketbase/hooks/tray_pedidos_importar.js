@@ -964,9 +964,18 @@ routerAdd(
 
       // Status "A enviar..." cadastrados na loja (a loja virtual usa um por forma de pagamento).
       const statusAEnviarLoja = []
+      // Nomes que a loja virtual usa (informados pelo usuário em 09/12/2026). Entram como reserva
+      // quando a lista de status da Tray não os traz; se a Tray não conhecer o nome, o status é
+      // pulado (não interrompe a rodada).
+      const statusReserva = ['A enviar Vindi', 'A enviar Visa', 'A enviar Master', 'A enviar Elo']
+      const statusDeReserva = {}
+      let statusErro = ''
       if (idsPedidos.length === 0) {
         try {
           const rs = lerTray('/orders/statuses?limit=50')
+          if (rs.status !== 200) {
+            statusErro = 'Lista de status da Tray respondeu HTTP ' + rs.status
+          }
           if (rs.status === 200) {
             const brutosSt = (rs.dados && (rs.dados.OrderStatuses || rs.dados.order_statuses)) || []
             const achados = []
@@ -983,9 +992,31 @@ routerAdd(
                 statusAEnviarLoja.push(achados[i].nome)
               }
             }
+            if (achados.length === 0) {
+              const chaves = Object.keys(rs.dados || {}).join(', ')
+              statusErro =
+                'Lista de status da Tray sem "A enviar" (' +
+                brutosSt.length +
+                ' status lidos; chaves: ' +
+                texto(chaves, 120) +
+                ')'
+            }
           }
-        } catch (_) {}
+        } catch (errSt) {
+          statusErro = texto(errSt && errSt.message ? errSt.message : errSt, 160)
+        }
         if (statusAEnviarLoja.length === 0) statusAEnviarLoja.push('A ENVIAR')
+        const jaTem = {}
+        for (let i = 0; i < statusAEnviarLoja.length; i++) {
+          jaTem[statusAEnviarLoja[i].toUpperCase().replace(/\s+/g, ' ')] = true
+        }
+        for (let i = 0; i < statusReserva.length; i++) {
+          const k = statusReserva[i].toUpperCase()
+          if (!jaTem[k]) {
+            statusAEnviarLoja.push(statusReserva[i])
+            statusDeReserva[statusReserva[i]] = true
+          }
+        }
         if (indiceStatus >= statusAEnviarLoja.length) {
           indiceStatus = statusAEnviarLoja.length - 1
           paginaStatus = 40
@@ -1025,7 +1056,10 @@ routerAdd(
         for (let i = 0; i < lista.length; i++) {
           if (lista[i].status && !statusAEnviar(lista[i].status)) foraDoStatus++
         }
-        if (lista.length >= 10 && foraDoStatus > lista.length / 2) {
+        if (lista.length >= 10 && foraDoStatus > lista.length / 2 && statusDeReserva[statusDaVez]) {
+          // Nome de reserva que a Tray não conhece: pula este status.
+          lista = []
+        } else if (lista.length >= 10 && foraDoStatus > lista.length / 2) {
           return c.json(400, {
             sucesso: false,
             mensagem:
@@ -1036,6 +1070,7 @@ routerAdd(
         }
         const pag = (rl.dados && rl.dados.paging) || {}
         total = parseInt(String(pag.total || lista.length), 10) || lista.length
+        if (lista.length === 0) total = 0
       }
 
       // Pedidos que já deram problema nesta rodada (a tela manda de volta): não abre de novo.
@@ -1427,6 +1462,7 @@ routerAdd(
         fora_do_periodo: foraDoPeriodo,
         status_lido: statusDaVez,
         status_a_enviar: statusAEnviarLoja,
+        status_erro: statusErro,
       })
     } catch (err) {
       const status = err && err.status ? err.status : 400

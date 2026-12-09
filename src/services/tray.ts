@@ -343,6 +343,10 @@ export interface LoteImportacaoTray {
   envios_completados?: number
   outros_status: number
   fora_do_periodo?: number
+  /** status da Tray lido nesta chamada e lista de status "A enviar..." percorridos */
+  status_lido?: string
+  status_a_enviar?: string[]
+  status_erro?: string
 }
 
 export async function importarPedidosTray(dados: {

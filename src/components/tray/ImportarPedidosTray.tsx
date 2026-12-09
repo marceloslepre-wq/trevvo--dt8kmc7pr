@@ -65,6 +65,8 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
   const execucaoRef = useRef(`${Date.now()}_${Math.random().toString(36).slice(2, 10)}`)
   const [dataInicio, setDataInicio] = useState(diasAtras(3))
   const [foraPeriodo, setForaPeriodo] = useState(0)
+  const [statusLidos, setStatusLidos] = useState<Record<string, number>>({})
+  const [statusErro, setStatusErro] = useState('')
   const [previaApagar, setPreviaApagar] = useState<{
     quantidade: number
     valor_total: number
@@ -201,6 +203,8 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
     let foraTotal = 0
     setForaPeriodo(0)
     if (!pedidoIds) {
+      setStatusLidos({})
+      setStatusErro('')
       setImportados([])
       setIgnorados([])
       setJaImportados(0)
@@ -259,6 +263,17 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
         }
         setJaImportados(jaTotal)
         if (r.envios_completados) setEnviosCompletados((n) => n + (r.envios_completados || 0))
+        if (!pedidoIds && r.status_lido && r.pagina_concluida) {
+          const st = r.status_lido
+          const n = r.total_pedidos_lista || 0
+          setStatusLidos((a) => {
+            const novo = { ...a }
+            // total da lista vem igual em todas as páginas do mesmo status
+            novo[st] = Math.max(novo[st] || 0, n)
+            return novo
+          })
+        }
+        if (r.status_erro) setStatusErro(r.status_erro)
         pagina = pedidoIds ? null : r.proxima_pagina
       }
       setTerminou(true)
@@ -326,6 +341,15 @@ export const ImportarPedidosTray: React.FC<Props> = ({ empresaId }) => {
               {enviosCompletados ? ` · ${enviosCompletados} receberam o código de envio do ML` : ''}
               {foraPeriodo ? ` · ${foraPeriodo} anteriores à data (ignorados)` : ''}
               {terminou ? ' · concluído' : ''}
+            </span>
+          )}
+          {(rodando || terminou) && Object.keys(statusLidos).length > 0 && (
+            <span className="w-full text-[11px] text-slate-500">
+              Status lidos na Tray:{' '}
+              {Object.entries(statusLidos)
+                .map(([st, n]) => `${st} (${n})`)
+                .join(' · ')}
+              {statusErro ? ` · aviso: ${statusErro}` : ''}
             </span>
           )}
           <Button
