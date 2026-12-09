@@ -2,6 +2,7 @@
 
 /**
  * mercadolivre_pedidos_situacao.js — Pedidos Tray em aberto no Trevvo x situação no marketplace.
+ * [recarga 2026-12-08]
  *
  * Contexto (01/12/2026): até 30/11 os pedidos eram faturados pelo Uniplus, que NÃO registrava a
  * nota na Tray; a nota ia direto ao marketplace e a etiqueta saía lá. Por isso a Tray continua

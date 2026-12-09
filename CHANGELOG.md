@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [recarga 2026-12-08 — rodada de conferência/integração Tray + Mercado Livre (8 arquivos)]
+
+- Rodada de conferência/integração dos arquivos `pocketbase/hooks/tray_pedidos_importar.js`, `pocketbase/hooks/tray_automacao.js`, `pocketbase/hooks/mercadolivre_pedidos_situacao.js`, `src/services/tray.ts`, `src/services/devolucoes.ts`, `src/services/vendas.ts`, `src/components/tray/FaturarPedidosTray.tsx` e `src/components/tray/NotasFiscaisTray.tsx`. Nenhuma lógica de código alterada — únicas escritas: entrada no CHANGELOG (esta) e marca de recarga no hook do Mercado Livre.
+- Leitura integral na árvore: tray_pedidos_importar.js (1440 linhas), tray_automacao.js (893 linhas), mercadolivre_pedidos_situacao.js (622 linhas), tray.ts (525 linhas), devolucoes.ts (593 linhas), vendas.ts (1056 linhas), FaturarPedidosTray.tsx (871 linhas), NotasFiscaisTray.tsx (843 linhas) — todos íntegros, sem sinais de quebra ou corrupção.
+- Comparação byte-a-byte com o GitHub main NÃO executável (repo privado; raw devolve 404) — ressalva registrada conforme padrão das rodadas anteriores (v0.0.722). Verificação feita por leitura integral + consistência front↔back (payloads/rotas/coleções coerentes entre os 8 arquivos). Nenhum arquivo precisou ser trazido do GitHub.
+- Marca de recarga aplicada somente em `mercadolivre_pedidos_situacao.js` (`[recarga 2026-12-08]`, linha 5 — padrão v0.0.641, hook sem marca não carrega no empacotamento); `tray_pedidos_importar.js` e `tray_automacao.js` já tinham suas marcas no cabeçalho e NÃO foram reescritos.
+- `.env`/`set_env`: `VITE_POCKETBASE_URL` reafirmada em shrd00 (https://erp-de-gestao-comercial-24560.shrd00.internal.goskip.dev) — regressão shrd03 é padrão da sincronização GitHub→Skip (lições v0.0.694/v0.0.800); set_env é a fonte viva, escrita direta em .env é bloqueada.
+- Deploy_backend reimplanta os 3 hooks; rotas conferidas no backend vivo (list_backend_functions) e logs checados para erro de inicialização novo. Nenhuma rota chamada, nenhum dado alterado, nenhuma migration rodada (regra da rodada).
+
 ## [recarga 2026-12-08 — PRs 193, 194 e 195 (CEST fora da tabela; aviso do fator de conversão tributável; margem por canal: Amazon, Mercado Livre e Shopee)]
 
 - Rodada curta de publicação dos PRs 193/194/195, já sincronizados do GitHub main. Nenhuma lógica de código alterada — únicas escritas: entrada no CHANGELOG (e set_env, que não é arquivo de código).
