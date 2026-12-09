@@ -5,7 +5,7 @@
  *
  * Nos horários configurados (horário de Brasília, ex.: 06:00, 11:20, 14:00), para cada empresa
  * com a automação ligada (tabela tray_automacao, migration 0174):
- *  1. importa os pedidos "A ENVIAR" da Tray (mesma rota da tela: /backend/v1/tray/pedidos/importar);
+ *  1. importa os pedidos "A ENVIAR" da Tray (mesma rota da tela: /backend/v1/tray/pedidos/importar-v2);
  *  2. fatura os pedidos Tray em aberto / sem NF-e autorizada com a configuração de cada canal
  *     (tray_canais_faturamento): trava de estoque, finalizar (/backend/v1/vendas/finalizar) e
  *     NF-e presença 2 com intermediador (/backend/v1/fiscal/emitir-nfe-venda), como a tela
@@ -422,7 +422,7 @@ cronAdd('tray_automacao', '*/5 * * * *', () => {
       while (pagina !== null && pagina !== undefined && voltas < 80) {
         voltas++
         const r = chamar(
-          '/backend/v1/tray/pedidos/importar',
+          '/backend/v1/tray/pedidos/importar-v2',
           {
             empresa_id: empresaId,
             pagina: pagina,
@@ -504,7 +504,7 @@ cronAdd('tray_automacao', '*/5 * * * *', () => {
       for (let i = 0; i < abertos.length; i += 25) {
         const lote = abertos.slice(i, i + 25)
         const rcf = chamar(
-          '/backend/v1/tray/pedidos/importar',
+          '/backend/v1/tray/pedidos/importar-v2',
           { empresa_id: empresaId, conferir_venda_ids: lote.map((x) => x.id) },
           120,
         )
