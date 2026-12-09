@@ -19,6 +19,7 @@ import {
   Sparkles,
   FileText,
   Upload,
+  Printer,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,6 +33,8 @@ import pb from '@/lib/pocketbase/client'
 import {
   ContaPagar,
   listarContasPagar,
+  listarContasPagarTodosDoFiltro,
+  ListarContasPagarParams,
   ResultadoPaginadoContasPagar,
   OrigemContaPagar,
 } from '@/services/financeiro'
@@ -56,7 +59,7 @@ import {
 } from '@/components/ui/dialog'
 
 export const ContasPagarPage: React.FC = () => {
-  const { empresaAtiva } = useEmpresaAtiva()
+  const { empresaAtiva, empresas } = useEmpresaAtiva()
   const { pode } = usePermissoes()
   const { toast } = useToast()
 
@@ -96,6 +99,27 @@ export const ContasPagarPage: React.FC = () => {
   const [origem, setOrigem] = useState<string>('')
   const [busca, setBusca] = useState('')
   const [pagina, setPagina] = useState(1)
+  // Empresa: '' = empresa do topo; '__todas__' = todas as empresas do usuário; ou id específico
+  const [escopoEmpresa, setEscopoEmpresa] = useState<string>('')
+  const [exportando, setExportando] = useState(false)
+
+  // Só empresas que o usuário pode acessar (lista do EmpresaContext já vem filtrada pelo backend)
+  const empresaIdsFiltro = useMemo(() => {
+    if (escopoEmpresa === '__todas__') return empresas.map((e) => e.id)
+    if (escopoEmpresa && empresas.some((e) => e.id === escopoEmpresa)) return [escopoEmpresa]
+    return empresaAtiva?.id ? [empresaAtiva.id] : []
+  }, [escopoEmpresa, empresas, empresaAtiva?.id])
+  const empresaIdsChave = empresaIdsFiltro.join(',')
+  const mostrarColunaEmpresa = escopoEmpresa !== ''
+
+  const nomeEmpresa = useCallback(
+    (id: string) => {
+      const e = empresas.find((x) => x.id === id)
+      if (!e) return 'Empresa'
+      return `${e.codigo} - ${e.nome_fantasia || e.razao_social}`
+    },
+    [empresas],
+  )
 
   // Dados
   const [carregando, setCarregando] = useState(false)
@@ -184,6 +208,7 @@ export const ContasPagarPage: React.FC = () => {
     try {
       const res = await listarContasPagar({
         empresaId: empresaAtiva.id,
+        empresaIds: empresaIdsChave ? empresaIdsChave.split(',') : undefined,
         periodoInicio: periodoInicio || undefined,
         periodoFim: periodoFim || undefined,
         situacao: situacao !== 'todos' ? situacao : undefined,
@@ -208,6 +233,7 @@ export const ContasPagarPage: React.FC = () => {
     }
   }, [
     empresaAtiva?.id,
+    empresaIdsChave,
     periodoInicio,
     periodoFim,
     situacao,
@@ -229,7 +255,11 @@ export const ContasPagarPage: React.FC = () => {
   const todosSelecionados =
     titulosPaginados.length > 0 &&
     titulosPaginados
-      .filter((t) => t.status === 'Em aberto' || t.status === 'Pago parcial')
+      .filter(
+        (t) =>
+          (t.status === 'Em aberto' || t.status === 'Pago parcial') &&
+          t.empresa_id === empresaAtiva?.id,
+      )
       .every((t) => selecionados[t.id])
 
   const handleToggleSelecionarTodos = () => {
@@ -238,7 +268,10 @@ export const ContasPagarPage: React.FC = () => {
     } else {
       const novo: Record<string, boolean> = {}
       titulosPaginados.forEach((t) => {
-        if (t.status === 'Em aberto' || t.status === 'Pago parcial') {
+        if (
+          (t.status === 'Em aberto' || t.status === 'Pago parcial') &&
+          t.empresa_id === empresaAtiva?.id
+        ) {
           novo[t.id] = true
         }
       })
@@ -258,8 +291,10 @@ export const ContasPagarPage: React.FC = () => {
   }, [selecionados])
 
   const titulosSelecionadosObjs = useMemo(() => {
-    return dados.items.filter((t) => idsSelecionados.includes(t.id))
-  }, [dados.items, idsSelecionados])
+    return dados.items.filter(
+      (t) => idsSelecionados.includes(t.id) && t.empresa_id === empresaAtiva?.id,
+    )
+  }, [dados.items, idsSelecionados, empresaAtiva?.id])
 
   // Ação de pagar selecionados
   const handlePagarSelecionados = () => {
@@ -286,64 +321,211 @@ export const ContasPagarPage: React.FC = () => {
     setModalDetalheAberto(true)
   }
 
-  // Exportar CSV
-  const handleExportarCsv = () => {
-    if (dados.items.length === 0) {
+  // Parâmetros atuais do filtro (sem paginação) para CSV / impressão
+  const paramsFiltroAtual = (): ListarContasPagarParams => ({
+    empresaId: empresaAtiva?.id || '',
+    empresaIds: empresaIdsFiltro,
+    periodoInicio: periodoInicio || undefined,
+    periodoFim: periodoFim || undefined,
+    situacao: situacao !== 'todos' ? situacao : undefined,
+    fornecedorId: fornecedorId || undefined,
+    planoContaId: planoContaId || undefined,
+    centroCustoId: centroCustoId || undefined,
+    origem: origem || undefined,
+    busca: busca.trim() || undefined,
+  })
+
+  const descricaoEscopo = () =>
+    escopoEmpresa === '__todas__' ? 'Todas as empresas' : nomeEmpresa(empresaIdsFiltro[0] || '')
+
+  const fmtData = (d: string) =>
+    d ? new Date(d.slice(0, 10) + 'T00:00:00').toLocaleDateString('pt-BR') : ''
+  const fmtMoeda = (v: number) =>
+    (v || 0).toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+
+  // Exportar CSV (todas as páginas do filtro)
+  const handleExportarCsv = async () => {
+    if (dados.totalItems === 0) {
       toast({ title: 'Nenhum registro para exportar' })
       return
     }
+    setExportando(true)
+    try {
+      const itens = await listarContasPagarTodosDoFiltro(paramsFiltroAtual())
 
-    const cabecalho = [
-      'Vencimento',
-      'Fornecedor',
-      'CPF/CNPJ',
-      'Documento',
-      'Parcela',
-      'Descrição',
-      'Plano de Contas',
-      'Centro de Custo',
-      'Valor Original (R$)',
-      'Valor Pago (R$)',
-      'Saldo (R$)',
-      'Situação',
-      'Origem',
-    ]
+      const cabecalho = [
+        'Empresa',
+        'CNPJ Empresa',
+        'Vencimento',
+        'Fornecedor',
+        'CPF/CNPJ',
+        'Documento',
+        'Parcela',
+        'Descrição',
+        'Plano de Contas',
+        'Centro de Custo',
+        'Valor Original (R$)',
+        'Valor Pago (R$)',
+        'Saldo (R$)',
+        'Situação',
+        'Origem',
+      ]
 
-    const linhas = dados.items.map((t) => {
-      const dtVenc = new Date(t.data_vencimento + 'T00:00:00').toLocaleDateString('pt-BR')
-      const forn =
-        t.expand?.fornecedor_id?.razao_social ||
-        t.expand?.fornecedor_id?.nome_fantasia ||
-        'Fornecedor'
-      const docForn = t.expand?.fornecedor_id?.cpf_cnpj || ''
-      const plano = t.expand?.plano_conta_id?.descricao || ''
-      const cc = t.expand?.centro_custo_id?.descricao || ''
-      return [
-        `"${dtVenc}"`,
-        `"${forn.replace(/"/g, '""')}"`,
-        `"${docForn}"`,
-        `"${t.numero_documento}"`,
-        `"${t.parcela}"`,
-        `"${t.descricao.replace(/"/g, '""')}"`,
-        `"${plano.replace(/"/g, '""')}"`,
-        `"${cc.replace(/"/g, '""')}"`,
-        t.valor_original.toFixed(2),
-        t.valor_pago.toFixed(2),
-        t.saldo.toFixed(2),
-        `"${t.status}"`,
-        `"${t.origem}"`,
-      ].join(';')
-    })
+      const num = (v: number) => (v || 0).toFixed(2).replace('.', ',')
+      const linhas = itens.map((t) => {
+        const emp = empresas.find((e) => e.id === t.empresa_id)
+        const forn =
+          t.expand?.fornecedor_id?.razao_social ||
+          t.expand?.fornecedor_id?.nome_fantasia ||
+          'Fornecedor'
+        const docForn = t.expand?.fornecedor_id?.cpf_cnpj || ''
+        const plano = t.expand?.plano_conta_id?.descricao || ''
+        const cc = t.expand?.centro_custo_id?.descricao || ''
+        return [
+          `"${nomeEmpresa(t.empresa_id).replace(/"/g, '""')}"`,
+          `"${emp?.cnpj || ''}"`,
+          `"${fmtData(t.data_vencimento)}"`,
+          `"${forn.replace(/"/g, '""')}"`,
+          `"${docForn}"`,
+          `"${t.numero_documento}"`,
+          `"${t.parcela}"`,
+          `"${(t.descricao || '').replace(/"/g, '""')}"`,
+          `"${plano.replace(/"/g, '""')}"`,
+          `"${cc.replace(/"/g, '""')}"`,
+          num(t.valor_original),
+          num(t.valor_pago),
+          num(t.saldo ?? t.valor_original),
+          `"${t.status}"`,
+          `"${t.origem}"`,
+        ].join(';')
+      })
 
-    const csvContent = '\uFEFF' + [cabecalho.join(';'), ...linhas].join('\r\n')
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.setAttribute('download', `contas_pagar_${hojeStr}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+      const csvContent = '\uFEFF' + [cabecalho.join(';'), ...linhas].join('\r\n')
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      const sufixo = escopoEmpresa === '__todas__' ? '_todas_empresas' : ''
+      link.setAttribute('download', `contas_pagar${sufixo}_${periodoInicio}_a_${periodoFim}.csv`)
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      console.error('Erro ao exportar CSV:', err)
+      toast({ title: 'Erro ao exportar CSV', variant: 'destructive' })
+    } finally {
+      setExportando(false)
+    }
+  }
+
+  // Imprimir relatório do filtro (com subtotal por empresa)
+  const handleImprimir = async () => {
+    if (dados.totalItems === 0) {
+      toast({ title: 'Nenhum registro para imprimir' })
+      return
+    }
+    const janela = window.open('', '_blank')
+    if (!janela) {
+      toast({ title: 'Libere pop-ups para imprimir', variant: 'destructive' })
+      return
+    }
+    setExportando(true)
+    try {
+      const itens = await listarContasPagarTodosDoFiltro(paramsFiltroAtual())
+      const esc = (v: string) =>
+        (v || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+
+      // Agrupa por empresa, na ordem do cadastro de empresas
+      const ordemEmpresas = empresaIdsFiltro.slice()
+      itens.forEach((t) => {
+        if (!ordemEmpresas.includes(t.empresa_id)) ordemEmpresas.push(t.empresa_id)
+      })
+      let totOrig = 0
+      let totPago = 0
+      let totSaldo = 0
+      const blocos: string[] = []
+      const resumo: string[] = []
+      ordemEmpresas.forEach((empId) => {
+        const doGrupo = itens.filter((t) => t.empresa_id === empId)
+        if (doGrupo.length === 0) return
+        let o = 0
+        let p = 0
+        let sd = 0
+        const linhas = doGrupo
+          .map((t) => {
+            const saldoT = t.saldo ?? t.valor_original
+            o += t.valor_original || 0
+            p += t.valor_pago || 0
+            sd += saldoT || 0
+            const forn =
+              t.expand?.fornecedor_id?.razao_social ||
+              t.expand?.fornecedor_id?.nome_fantasia ||
+              'Fornecedor'
+            return `<tr><td>${fmtData(t.data_vencimento)}</td><td>${esc(forn)}</td><td>${esc(
+              String(t.numero_documento || ''),
+            )} / ${esc(String(t.parcela || ''))}</td><td>${esc(t.descricao || '')}</td><td>${esc(
+              t.status,
+            )}</td><td class="n">${fmtMoeda(t.valor_original)}</td><td class="n">${fmtMoeda(
+              t.valor_pago,
+            )}</td><td class="n"><b>${fmtMoeda(saldoT)}</b></td></tr>`
+          })
+          .join('')
+        totOrig += o
+        totPago += p
+        totSaldo += sd
+        blocos.push(
+          `<h3>${esc(nomeEmpresa(empId))}</h3><table><thead><tr><th>Vencimento</th><th>Fornecedor</th><th>Doc / Parc</th><th>Descrição</th><th>Situação</th><th class="n">Original</th><th class="n">Pago</th><th class="n">Saldo</th></tr></thead><tbody>${linhas}</tbody><tfoot><tr><td colspan="5">Subtotal (${doGrupo.length} títulos)</td><td class="n">${fmtMoeda(o)}</td><td class="n">${fmtMoeda(p)}</td><td class="n">${fmtMoeda(sd)}</td></tr></tfoot></table>`,
+        )
+        resumo.push(
+          `<tr><td>${esc(nomeEmpresa(empId))}</td><td class="n">${doGrupo.length}</td><td class="n">${fmtMoeda(o)}</td><td class="n">${fmtMoeda(p)}</td><td class="n"><b>${fmtMoeda(sd)}</b></td></tr>`,
+        )
+      })
+
+      const situacaoTxt: Record<string, string> = {
+        todos: 'Todas',
+        abertos: 'Em aberto (a vencer)',
+        vencidos: 'Vencidos',
+        pagos: 'Pagos',
+        cancelados: 'Cancelados',
+      }
+      const html = `<!DOCTYPE html><html lang="pt-BR" translate="no"><head><meta charset="utf-8"><meta name="google" content="notranslate"><title>Contas a Pagar</title>
+<style>
+body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:18px}
+h1{font-size:16px;margin:0 0 4px}h3{font-size:12px;margin:16px 0 4px}
+.meta{color:#555;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;margin-bottom:6px}
+th,td{border-bottom:1px solid #ddd;padding:3px 5px;text-align:left;vertical-align:top}
+th{background:#f1f5f9}.n{text-align:right;white-space:nowrap}
+tfoot td{font-weight:bold;background:#f8fafc}
+.total{font-size:13px}
+@media print{button{display:none}}
+</style></head><body class="notranslate">
+<button onclick="window.print()">Imprimir</button>
+<h1>Contas a Pagar</h1>
+<div class="meta">Empresa: <b>${esc(descricaoEscopo())}</b> · Vencimento: ${fmtData(periodoInicio)} a ${fmtData(periodoFim)} · Situação: ${esc(situacaoTxt[situacao] || situacao)} · Emitido em ${new Date().toLocaleString('pt-BR')}</div>
+<h3>Resumo por empresa</h3>
+<table><thead><tr><th>Empresa</th><th class="n">Títulos</th><th class="n">Original</th><th class="n">Pago</th><th class="n">Saldo a pagar</th></tr></thead><tbody>${resumo.join('')}</tbody>
+<tfoot><tr class="total"><td>TOTAL</td><td class="n">${itens.length}</td><td class="n">${fmtMoeda(totOrig)}</td><td class="n">${fmtMoeda(totPago)}</td><td class="n">${fmtMoeda(totSaldo)}</td></tr></tfoot></table>
+${blocos.join('')}
+</body></html>`
+      janela.document.open()
+      janela.document.write(html)
+      janela.document.close()
+    } catch (err) {
+      console.error('Erro ao imprimir:', err)
+      janela.close()
+      toast({ title: 'Erro ao gerar relatório', variant: 'destructive' })
+    } finally {
+      setExportando(false)
+    }
   }
 
   // Abertura da rotina retroativa do Administrador
@@ -435,11 +617,23 @@ export const ContasPagarPage: React.FC = () => {
             variant="outline"
             size="sm"
             onClick={handleExportarCsv}
-            disabled={dados.items.length === 0}
+            disabled={dados.totalItems === 0 || exportando}
             className="text-xs"
           >
             <Download className="h-3.5 w-3.5 mr-1.5" />
             Exportar CSV
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleImprimir}
+            disabled={dados.totalItems === 0 || exportando}
+            className="text-xs"
+          >
+            <Printer className="h-3.5 w-3.5 mr-1.5" />
+            Imprimir
           </Button>
 
           {podeCriar && (
@@ -574,7 +768,30 @@ export const ContasPagarPage: React.FC = () => {
         </div>
 
         {/* Linha 2 de Filtros: Origem e Busca textual */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-5 gap-2.5 pt-1 text-xs">
+          <div className="space-y-1">
+            <span className="text-[11px] font-semibold text-slate-600">Empresa:</span>
+            <select
+              value={escopoEmpresa}
+              onChange={(e) => {
+                setEscopoEmpresa(e.target.value)
+                setSelecionados({})
+                setPagina(1)
+              }}
+              className="w-full h-8 text-xs px-2 rounded-md border border-slate-300 bg-white text-slate-800 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+            >
+              <option value="">Empresa do topo</option>
+              {empresas.length > 1 && <option value="__todas__">Todas as empresas</option>}
+              {empresas
+                .filter((e) => e.id !== empresaAtiva?.id)
+                .map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {nomeEmpresa(e.id)}
+                  </option>
+                ))}
+            </select>
+          </div>
+
           <div className="space-y-1">
             <span className="text-[11px] font-semibold text-slate-600">Origem:</span>
             <select
@@ -625,6 +842,8 @@ export const ContasPagarPage: React.FC = () => {
                 setCentroCustoId('')
                 setOrigem('')
                 setBusca('')
+                setEscopoEmpresa('')
+                setSelecionados({})
                 setPagina(1)
               }}
               className="h-8 text-xs w-full sm:w-auto"
@@ -649,6 +868,7 @@ export const ContasPagarPage: React.FC = () => {
                   />
                 </th>
                 <th className="py-2.5 px-3 text-left w-28">Vencimento</th>
+                {mostrarColunaEmpresa && <th className="py-2.5 px-3 text-left">Empresa</th>}
                 <th className="py-2.5 px-3 text-left">Fornecedor</th>
                 <th className="py-2.5 px-3 text-left w-32">Doc / Parc</th>
                 <th className="py-2.5 px-3 text-left">Descrição</th>
@@ -662,7 +882,10 @@ export const ContasPagarPage: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {carregando ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-400">
+                  <td
+                    colSpan={mostrarColunaEmpresa ? 11 : 10}
+                    className="py-12 text-center text-slate-400"
+                  >
                     <div className="flex flex-col items-center justify-center gap-2">
                       <RefreshCw className="h-5 w-5 animate-spin text-blue-600" />
                       <span>Carregando títulos a pagar...</span>
@@ -671,7 +894,10 @@ export const ContasPagarPage: React.FC = () => {
                 </tr>
               ) : dados.items.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-500">
+                  <td
+                    colSpan={mostrarColunaEmpresa ? 11 : 10}
+                    className="py-12 text-center text-slate-500"
+                  >
                     <FileText className="h-8 w-8 text-slate-300 mx-auto mb-2" />
                     <p className="font-semibold text-slate-700">Nenhum título encontrado</p>
                     <p className="text-slate-400 text-[11px] mt-0.5">
@@ -688,7 +914,10 @@ export const ContasPagarPage: React.FC = () => {
                   const venceHoje =
                     t.data_vencimento === hojeStr &&
                     (t.status === 'Em aberto' || t.status === 'Pago parcial')
-                  const podePagarLinha = t.status === 'Em aberto' || t.status === 'Pago parcial'
+                  const emAberto = t.status === 'Em aberto' || t.status === 'Pago parcial'
+                  // Pagamento usa contas financeiras da empresa do topo: só paga títulos dela
+                  const daEmpresaAtiva = t.empresa_id === empresaAtiva?.id
+                  const podePagarLinha = emAberto && daEmpresaAtiva
 
                   return (
                     <tr
@@ -705,7 +934,16 @@ export const ContasPagarPage: React.FC = () => {
                             aria-label={`Selecionar título ${t.numero_documento}`}
                           />
                         ) : (
-                          <span className="text-slate-300">-</span>
+                          <span
+                            className="text-slate-300"
+                            title={
+                              emAberto
+                                ? 'Para pagar, selecione esta empresa no topo da tela'
+                                : undefined
+                            }
+                          >
+                            -
+                          </span>
                         )}
                       </td>
 
@@ -718,6 +956,17 @@ export const ContasPagarPage: React.FC = () => {
                           {new Date(t.data_emissao + 'T00:00:00').toLocaleDateString('pt-BR')}
                         </span>
                       </td>
+
+                      {mostrarColunaEmpresa && (
+                        <td className="py-2 px-3 max-w-[160px]">
+                          <span
+                            className="text-slate-700 block truncate"
+                            title={nomeEmpresa(t.empresa_id)}
+                          >
+                            {nomeEmpresa(t.empresa_id)}
+                          </span>
+                        </td>
+                      )}
 
                       <td className="py-2 px-3 max-w-[200px]">
                         <span className="font-semibold text-slate-800 block truncate">
@@ -846,6 +1095,14 @@ export const ContasPagarPage: React.FC = () => {
                               Pagar
                             </Button>
                           )}
+                          {emAberto && !daEmpresaAtiva && podeEditar && (
+                            <span
+                              className="text-[10px] text-slate-400 leading-tight"
+                              title="Para pagar, selecione esta empresa no topo da tela"
+                            >
+                              outra empresa
+                            </span>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -855,6 +1112,33 @@ export const ContasPagarPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        {/* Subtotais por empresa (quando o filtro abrange outras empresas) */}
+        {mostrarColunaEmpresa &&
+          dados.totais.porEmpresa &&
+          Object.keys(dados.totais.porEmpresa).length > 0 && (
+            <div className="px-3 pt-3 bg-slate-50 border-t text-xs">
+              <span className="text-slate-500 block text-[11px] mb-1">
+                Saldo a pagar por empresa:
+              </span>
+              <div className="flex flex-wrap gap-x-6 gap-y-1">
+                {empresaIdsFiltro
+                  .filter((id) => dados.totais.porEmpresa?.[id])
+                  .map((id) => {
+                    const tot = dados.totais.porEmpresa![id]
+                    return (
+                      <div key={id}>
+                        <span className="text-slate-600">{nomeEmpresa(id)}: </span>
+                        <span className="font-mono font-semibold text-slate-800">
+                          R$ {tot.saldo.toFixed(2)}
+                        </span>
+                        <span className="text-slate-400"> ({tot.quantidade})</span>
+                      </div>
+                    )
+                  })}
+              </div>
+            </div>
+          )}
 
         {/* Rodapé com Totais do Filtro e Paginação */}
         <div className="p-3 bg-slate-50 border-t flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
