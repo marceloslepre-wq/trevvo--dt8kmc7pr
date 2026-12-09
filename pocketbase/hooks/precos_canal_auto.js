@@ -219,7 +219,11 @@ routerAdd(
       let rec = registro(empresaId, marketplace)
 
       if (acao === 'estado') {
-        return c.json(200, { sucesso: true, versao_hook: 'pr195-2026-12-09', automacao: paraResposta(rec) })
+        return c.json(200, {
+          sucesso: true,
+          versao_hook: 'pr195-2026-12-09',
+          automacao: paraResposta(rec),
+        })
       }
       if (acao !== 'salvar' && acao !== 'executar_agora') {
         throw new BadRequestError('Ação inválida.')
@@ -248,7 +252,11 @@ routerAdd(
         rec.set('executar_agora', true)
       }
       $app.save(rec)
-      return c.json(200, { sucesso: true, versao_hook: 'pr195-2026-12-09', automacao: paraResposta(rec) })
+      return c.json(200, {
+        sucesso: true,
+        versao_hook: 'pr195-2026-12-09',
+        automacao: paraResposta(rec),
+      })
     } catch (err) {
       const status = err && err.status ? err.status : 400
       return c.json(status, {
