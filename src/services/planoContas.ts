@@ -577,7 +577,7 @@ function categoriaPorDescricao(descricao: string): CategoriaPagar | null {
   )
     return 'Salários'
   if (
-    /(imposto|tribut|icms|\\bpis\\b|cofins|simples nacional|\bdas\b|irpj|csll|\biss\b|darf|difal|taxa.*sefaz)/.test(
+    /(imposto|tribut|icms|\bpis\b|cofins|simples nacional|\(das\)|irpj|csll|\biss\b|darf|difal|taxa.*sefaz)/.test(
       d,
     )
   )
