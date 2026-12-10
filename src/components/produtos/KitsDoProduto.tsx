@@ -155,9 +155,13 @@ export const KitsDoProduto: React.FC<KitsDoProdutoProps> = ({
         .join('; ')
       toast({
         title: `Produto #${r.kit.codigo} agora é um kit`,
-        description: movidos
-          ? `Saldo passado para o produto base: ${movidos}.`
-          : 'Não havia saldo para mover.',
+        description:
+          (movidos
+            ? `Saldo passado para o produto base: ${movidos}.`
+            : 'Não havia saldo para mover.') +
+          (r.fiscalAlterado.length > 0
+            ? ` Fiscal copiado do produto base (${r.fiscalAlterado.join(', ')}).`
+            : ''),
       })
       setConvAberto(false)
       // O tipo mudou: recarrega a página para mostrar as abas do kit
@@ -298,7 +302,8 @@ export const KitsDoProduto: React.FC<KitsDoProdutoProps> = ({
             <DialogDescription>
               &quot;{descricao}&quot; vira um kit com o mesmo código, unidade KIT e sem estoque
               próprio. O saldo dele em cada loja vira saldo do produto base (ex.: 5 kits de 3 = 15
-              un.), com ajuste no Kardex dos dois.
+              un.), com ajuste no Kardex dos dois. O fiscal (NCM, CEST, origem, perfil e tributos)
+              passa a ser o do produto base.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-xs">
