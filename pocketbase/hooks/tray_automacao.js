@@ -1,5 +1,6 @@
 /// <reference path="../types.d.ts" />
 // [recarga 2026-12-04 — rodada de conferência tray_automacao + migration 0174]
+// [recarga 2026-12-10 — kits: trava de estoque confere os itens da composição do kit]
 /**
  * tray_automacao.js — Rotina automática da Tray (importar, faturar e enviar notas).
  *
@@ -616,6 +617,43 @@ cronAdd('tray_automacao', '*/5 * * * *', () => {
               try {
                 prod = $app.findRecordById('produtos', pid)
               } catch (_) {}
+              // Kit: confere o saldo dos itens da composição (qtd do kit x qtd do item)
+              if (prod && String(prod.getString('tipo') || '').toLowerCase() === 'kit') {
+                const compsKit = $app.findRecordsByFilter(
+                  'produtos_kit_itens',
+                  "produto_kit_id = '" + pid + "' && ativo = true",
+                  '',
+                  0,
+                  0,
+                )
+                if (compsKit.length === 0) {
+                  porProd['kit_' + pid] = {
+                    qtd: Infinity,
+                    nome: 'kit ' + prod.getString('codigo') + ' sem composição',
+                  }
+                  continue
+                }
+                for (let ck = 0; ck < compsKit.length; ck++) {
+                  const cid = compsKit[ck].getString('produto_item_id')
+                  let cprod = null
+                  try {
+                    cprod = $app.findRecordById('produtos', cid)
+                  } catch (_) {}
+                  if (cprod && cprod.get('controla_estoque') === false) continue
+                  if (!porProd[cid]) {
+                    porProd[cid] = {
+                      qtd: 0,
+                      nome: cprod
+                        ? (cprod.getString('codigo') + ' ' + cprod.getString('descricao')).trim()
+                        : cid,
+                    }
+                  }
+                  porProd[cid].qtd +=
+                    (itens[k].getFloat('quantidade') || 0) *
+                    (compsKit[ck].getFloat('quantidade') || 1)
+                }
+                continue
+              }
               if (prod && prod.get('controla_estoque') === false) continue
               if (!porProd[pid]) {
                 porProd[pid] = {
