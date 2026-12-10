@@ -1,3 +1,4 @@
+// [recarga 2026-12-10 — kits: devolução de kit volta os itens da composição]
 // reenvio 9.8r2
 // [recarga 2026-12-03 — empacotamento do hook fiscal_devolucao_venda] (rodada de conferência v0.0.757: leitura integral, nenhuma lógica alterada)
 /// <reference path="../types.d.ts" />
@@ -1365,12 +1366,54 @@ routerAdd(
         const movsCol = txApp.findCollectionByNameOrId('estoque_movimentos')
         const saldosCol = txApp.findCollectionByNameOrId('estoque_saldos')
 
+        // Kit (tipo "Kit") não tem estoque: a devolução volta os itens da composição,
+        // cada um pelo próprio custo médio.
+        const entradasDev = []
         for (let it of itensDev) {
-          const prodId = it.getString('produto_id')
-          const qtd = it.getFloat('quantidade') || 0
-          const custoUn = it.getFloat('custo_unitario') || it.getFloat('preco_unitario') || 0
+          const pIdDev = it.getString('produto_id')
+          const qtdDev = it.getFloat('quantidade') || 0
+          if (!pIdDev || qtdDev <= 0) continue
+          let prodDev = null
+          try {
+            prodDev = txApp.findRecordById('produtos', pIdDev)
+          } catch (_) {}
+          if (prodDev && String(prodDev.getString('tipo') || '').toLowerCase() === 'kit') {
+            const compsDev = txApp.findRecordsByFilter(
+              'produtos_kit_itens',
+              `produto_kit_id = '${pIdDev}' && ativo = true`,
+              '',
+              0,
+              0,
+            )
+            for (let kd = 0; kd < compsDev.length; kd++) {
+              const compIdDev = compsDev[kd].getString('produto_item_id')
+              let compDev = null
+              try {
+                compDev = txApp.findRecordById('produtos', compIdDev)
+              } catch (_) {}
+              if (!compDev || !compDev.getBool('controla_estoque')) continue
+              entradasDev.push({
+                prodId: compIdDev,
+                qtd:
+                  Math.round(qtdDev * (compsDev[kd].getFloat('quantidade') || 1) * 10000) / 10000,
+                custo: compDev.getFloat('preco_custo') || 0,
+                kitTexto: ` (kit #${prodDev.getInt('codigo') || ''})`,
+              })
+            }
+          } else {
+            entradasDev.push({
+              prodId: pIdDev,
+              qtd: qtdDev,
+              custo: it.getFloat('custo_unitario') || it.getFloat('preco_unitario') || 0,
+              kitTexto: '',
+            })
+          }
+        }
 
-          if (!prodId || qtd <= 0) continue
+        for (let ed = 0; ed < entradasDev.length; ed++) {
+          const prodId = entradasDev[ed].prodId
+          const qtd = entradasDev[ed].qtd
+          const custoUn = entradasDev[ed].custo
 
           const saldos = txApp.findRecordsByFilter(
             'estoque_saldos',
@@ -1422,7 +1465,7 @@ routerAdd(
           movRec.set('documento_numero', String(docNumero))
           movRec.set(
             'motivo',
-            `Entrada por Devolução de Venda #${devolucaoRec.getInt('numero') || devolucaoId} (NF-e nº ${docNumero})`,
+            `Entrada por Devolução de Venda #${devolucaoRec.getInt('numero') || devolucaoId} (NF-e nº ${docNumero})${entradasDev[ed].kitTexto}`,
           )
           movRec.set('usuario_id', userId)
           movRec.set('estornado', false)

@@ -1,4 +1,5 @@
 /**
+ * [recarga 2026-12-10 — kits: tipo "Kit" passa a expandir a composição]
  * Hook do serviço central de movimentação de estoque
  * Endpoint: POST /estoque/movimentar
  *
@@ -374,7 +375,8 @@ routerAdd('POST', '/backend/v1/estoque/movimentar', (c) => {
         const controlaEstoque = prod.getBool('controla_estoque')
         const controlaLote = prod.getBool('controla_lote_validade')
 
-        if (tipoProduto === 'kit') {
+        // O cadastro grava "Kit" (maiúsculo); antes comparava 'kit' e o kit nunca era expandido.
+        if (String(tipoProduto || '').toLowerCase() === 'kit') {
           // Explode itens do kit
           const kitItens = txApp.findRecordsByFilter(
             'produtos_kit_itens',
@@ -389,7 +391,7 @@ routerAdd('POST', '/backend/v1/estoque/movimentar', (c) => {
           for (let k = 0; k < kitItens.length; k++) {
             const ki = kitItens[k]
             const compId = ki.getString('produto_item_id')
-            const compQtd = ki.getInt('quantidade') || 1
+            const compQtd = ki.getFloat('quantidade') || 1
             const compProd = txApp.findRecordById('produtos', compId)
 
             if (compProd && compProd.getBool('controla_estoque')) {
@@ -399,7 +401,8 @@ routerAdd('POST', '/backend/v1/estoque/movimentar', (c) => {
                 tipo: item.tipo,
                 origem: item.origem,
                 quantidade: qtd * compQtd,
-                custo_unitario: item.custo_unitario,
+                // O custo informado é do kit inteiro: cada item usa o próprio custo médio
+                custo_unitario: undefined,
                 data_movimento: item.data_movimento || new Date().toISOString(),
                 documento_tipo: item.documento_tipo || 'Kit',
                 documento_id: item.documento_id || '',
