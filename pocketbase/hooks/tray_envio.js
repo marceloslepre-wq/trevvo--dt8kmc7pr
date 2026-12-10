@@ -1,4 +1,5 @@
 /// <reference path="../types.d.ts" />
+// [recarga 2026-12-10 — kits: estoque do kit = menor disponível dos itens; reserva soma kits]
 
 /**
  * tray_envio.js — Envio de ESTOQUE e PREÇO do Trevvo para a Tray (manual, por anúncio).
@@ -470,6 +471,67 @@ routerAdd(
         return total
       }
 
+      // Kits (tipo "Kit"): itens da composição [{id, qtd, controla}] (cache por kit)
+      const cacheComposicao = {}
+      function composicaoDoKit(kitId) {
+        if (cacheComposicao[kitId]) return cacheComposicao[kitId]
+        const lista = []
+        try {
+          const recs = $app.findRecordsByFilter(
+            'produtos_kit_itens',
+            "produto_kit_id = '" + kitId + "' && ativo = true",
+            '',
+            0,
+            0,
+          )
+          for (let i = 0; i < recs.length; i++) {
+            let controla = true
+            try {
+              controla = $app
+                .findRecordById('produtos', recs[i].getString('produto_item_id'))
+                .getBool('controla_estoque')
+            } catch (_) {}
+            lista.push({
+              id: recs[i].getString('produto_item_id'),
+              qtd: recs[i].getFloat('quantidade') || 1,
+              controla: controla,
+            })
+          }
+        } catch (_) {}
+        cacheComposicao[kitId] = lista
+        return lista
+      }
+
+      // Reserva do produto somando os kits em pedidos em aberto que usam este produto
+      function reservadoTotal(empresaId, produtoId) {
+        let total = reservadoEmPedidos(empresaId, produtoId)
+        try {
+          const kits = $app.findRecordsByFilter(
+            'produtos_kit_itens',
+            "produto_item_id = '" + produtoId + "' && ativo = true",
+            '',
+            0,
+            0,
+          )
+          for (let i = 0; i < kits.length; i++) {
+            const q = kits[i].getFloat('quantidade') || 1
+            total += reservadoEmPedidos(empresaId, kits[i].getString('produto_kit_id')) * q
+          }
+        } catch (_) {}
+        return total
+      }
+
+      // Disponível do produto: saldo da loja + negativos das lojas marcadas − reservado
+      function disponivelDoProduto(empresaId, produtoId, descontar) {
+        let saldo = saldoDe(empresaId, produtoId)
+        for (let j = 0; j < descontar.length; j++) {
+          const s = saldoDe(descontar[j], produtoId)
+          if (s < 0) saldo += s
+        }
+        const reservado = reservadoTotal(empresaId, produtoId)
+        return { saldo: saldo - reservado, reservado: reservado }
+      }
+
       function precoDaLoja(produto) {
         try {
           const r = $app.findFirstRecordByFilter(
@@ -554,14 +616,25 @@ routerAdd(
         if (!unidades || unidades < 1) unidades = 1
 
         if (enviarEstoque) {
-          let saldo = saldoDe(empresa.id, produto.id)
-          for (let j = 0; j < descontar.length; j++) {
-            const s = saldoDe(descontar[j], produto.id)
-            if (s < 0) saldo += s
+          let saldo = 0
+          if (String(produto.getString('tipo') || '').toLowerCase() === 'kit') {
+            // Kit: quantos kits dá para montar (menor disponível do item ÷ qtd no kit)
+            const comp = composicaoDoKit(produto.id)
+            let menor = comp.length > 0 ? Infinity : 0
+            let reservadoKit = 0
+            for (let k = 0; k < comp.length; k++) {
+              if (!comp[k].controla) continue
+              const d = disponivelDoProduto(empresa.id, comp[k].id, descontar)
+              reservadoKit += d.reservado
+              menor = Math.min(menor, Math.floor(d.saldo / comp[k].qtd))
+            }
+            saldo = menor === Infinity ? 0 : menor
+            res.reservado = reservadoKit
+          } else {
+            const d = disponivelDoProduto(empresa.id, produto.id, descontar)
+            saldo = d.saldo
+            res.reservado = d.reservado
           }
-          const reservado = reservadoEmPedidos(empresa.id, produto.id)
-          saldo -= reservado
-          res.reservado = reservado
           let estoque = produto.getBool('ativo') ? Math.floor(saldo / unidades) : 0
           if (!(estoque > 0)) estoque = 0
           res.estoque = estoque

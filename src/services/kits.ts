@@ -6,6 +6,7 @@ import {
   salvarProduto,
   recalcularMargem,
 } from '@/services/produtos'
+import { movimentarEstoque } from '@/services/estoque'
 
 /**
  * Kits do Trevvo (decisão de 08/12/2026).
@@ -286,4 +287,213 @@ export async function criarKitDoProduto(baseId: string, dados: NovoKitDados): Pr
     )
   }
   return kit
+}
+
+export interface ItemComposicao {
+  produto_item_id: string
+  quantidade: number
+  controla_estoque: boolean
+  codigo?: number
+  descricao?: string
+}
+
+/**
+ * Composição de kits: kit_id -> itens. Sem lista de ids, carrega todos os kits do assinante.
+ */
+export async function carregarComposicoes(
+  kitIds?: string[],
+): Promise<Map<string, ItemComposicao[]>> {
+  const mapa = new Map<string, ItemComposicao[]>()
+  if (kitIds && kitIds.length === 0) return mapa
+  const filtroIds =
+    kitIds && kitIds.length > 0
+      ? ` && (${kitIds.map((k) => `produto_kit_id = '${k}'`).join(' || ')})`
+      : ''
+  const recs = await pb.collection('produtos_kit_itens').getFullList<
+    ProdutoKitItem & {
+      expand?: {
+        produto_item_id?: {
+          codigo?: number
+          descricao?: string
+          controla_estoque?: boolean
+        }
+      }
+    }
+  >({
+    filter: `ativo = true${filtroIds}`,
+    expand: 'produto_item_id',
+    fields:
+      'produto_kit_id,produto_item_id,quantidade,expand.produto_item_id.codigo,expand.produto_item_id.descricao,expand.produto_item_id.controla_estoque',
+    batch: 1000,
+    requestKey: null,
+  })
+  for (const r of recs) {
+    const item = r.expand?.produto_item_id
+    const lista = mapa.get(r.produto_kit_id) || []
+    lista.push({
+      produto_item_id: r.produto_item_id,
+      quantidade: Number(r.quantidade) > 0 ? Number(r.quantidade) : 1,
+      controla_estoque: item?.controla_estoque !== false,
+      codigo: item?.codigo,
+      descricao: item?.descricao,
+    })
+    mapa.set(r.produto_kit_id, lista)
+  }
+  return mapa
+}
+
+/**
+ * Disponível de um kit a partir de um mapa produto -> saldo: menor floor(saldo/qtd) entre os
+ * itens que controlam estoque. Kit sem composição = 0.
+ */
+export function disponivelKitPorSaldos(
+  comp: ItemComposicao[] | undefined,
+  saldoDe: (produtoId: string) => number,
+): number {
+  if (!comp || comp.length === 0) return 0
+  let menor = Infinity
+  for (const c of comp) {
+    if (!c.controla_estoque) continue
+    menor = Math.min(menor, Math.floor(saldoDe(c.produto_item_id) / c.quantidade))
+  }
+  return menor === Infinity ? 0 : Math.max(0, menor)
+}
+
+export interface ResultadoConversaoKit {
+  kit: Produto
+  /** Saldos que passaram para o produto base, por empresa (em kits). */
+  saldosMovidos: { empresa_id: string; kits: number; unidadesBase: number }[]
+}
+
+/**
+ * Converte um produto que hoje é um kit montado pela loja (ex.: Uniplus "KIT 03UN FITA")
+ * em tipo Kit, mantendo o mesmo código (anúncios e SKUs continuam valendo):
+ *  1. o saldo do produto em cada loja passa para o produto base (5 kits = 15 un. do base),
+ *     com ajuste de saída no kit e ajuste de entrada no base, na mesma operação;
+ *  2. o produto vira tipo Kit (unidade KIT, sem estoque próprio);
+ *  3. a composição recebe o base x quantidade.
+ */
+export async function converterProdutoEmKit(
+  produtoId: string,
+  baseId: string,
+  quantidade: number,
+): Promise<ResultadoConversaoKit> {
+  const qtd = Number(quantidade)
+  if (!Number.isInteger(qtd) || qtd < 2 || qtd > 10000) {
+    throw new Error('Informe quantas unidades do produto base o kit tem (inteiro a partir de 2).')
+  }
+  if (produtoId === baseId) throw new Error('Escolha outro produto como base do kit.')
+  const [produto, base] = await Promise.all([
+    obterProdutoPorId(produtoId),
+    obterProdutoPorId(baseId),
+  ])
+  if (produto.tipo !== 'Produto')
+    throw new Error('Só um produto do tipo Produto pode ser convertido.')
+  if (base.tipo !== 'Produto') throw new Error('O produto base precisa ser do tipo Produto.')
+  if (!base.ativo) throw new Error(`O produto base #${base.codigo} está inativo. Ative-o antes.`)
+  const dif = diferencasDeTributacao(produto, base)
+  if (dif.length > 0) {
+    throw new Error(
+      `O produto base #${base.codigo} tem tributação diferente deste produto (${dif.join(', ')}). ` +
+        'Acerte o fiscal antes de converter.',
+    )
+  }
+  const usadoEmKits = await pb.collection('produtos_kit_itens').getList(1, 1, {
+    filter: pb.filter('produto_item_id = {:p} && ativo = true', { p: produtoId }),
+    requestKey: null,
+  })
+  if (usadoEmKits.totalItems > 0) {
+    throw new Error('Este produto já é item de outro kit e não pode virar kit.')
+  }
+  const unidadeKit = await obterUnidadeKitId()
+
+  // 1. Saldo do kit passa para o produto base
+  const saldos = await pb
+    .collection('estoque_saldos')
+    .getFullList<{ empresa_id: string; quantidade: number; custo_medio: number }>({
+      filter: pb.filter('produto_id = {:p}', { p: produtoId }),
+      fields: 'empresa_id,quantidade,custo_medio',
+      requestKey: null,
+    })
+  const porEmpresa = new Map<string, { q: number; custo: number }>()
+  for (const s of saldos) {
+    const atual = porEmpresa.get(s.empresa_id) || { q: 0, custo: 0 }
+    atual.q += Number(s.quantidade) || 0
+    if (Number(s.custo_medio) > 0) atual.custo = Number(s.custo_medio)
+    porEmpresa.set(s.empresa_id, atual)
+  }
+  const comSaldo = [...porEmpresa.entries()].filter(([, v]) => Math.abs(v.q) > 0.0001)
+  if (comSaldo.length > 0 && !produto.ativo) {
+    throw new Error(
+      `O produto #${produto.codigo} está inativo e tem saldo. Ative-o para converter e mover o saldo.`,
+    )
+  }
+
+  const saldosMovidos: ResultadoConversaoKit['saldosMovidos'] = []
+  const motivo = `Conversão do produto #${produto.codigo} em kit (${qtd} x #${base.codigo})`
+  for (const [empresaId, v] of comSaldo) {
+    const kits = Math.abs(v.q)
+    const saiDoKit = v.q > 0
+    await movimentarEstoque([
+      {
+        empresa_id: empresaId,
+        produto_id: produtoId,
+        tipo: saiDoKit ? 'Saída' : 'Entrada',
+        origem: saiDoKit ? 'AJUSTE_SAIDA' : 'AJUSTE_ENTRADA',
+        quantidade: kits,
+        documento_tipo: 'Conversão em kit',
+        documento_id: produtoId,
+        motivo,
+      },
+      {
+        empresa_id: empresaId,
+        produto_id: baseId,
+        tipo: saiDoKit ? 'Entrada' : 'Saída',
+        origem: saiDoKit ? 'AJUSTE_ENTRADA' : 'AJUSTE_SAIDA',
+        quantidade: Math.round(kits * qtd * 10000) / 10000,
+        ...(saiDoKit && v.custo > 0
+          ? { custo_unitario: Math.round((v.custo / qtd) * 10000) / 10000 }
+          : {}),
+        documento_tipo: 'Conversão em kit',
+        documento_id: produtoId,
+        motivo,
+      },
+    ])
+    saldosMovidos.push({
+      empresa_id: empresaId,
+      kits: v.q,
+      unidadesBase: Math.round(v.q * qtd * 10000) / 10000,
+    })
+  }
+
+  // 2. Vira tipo Kit (mesmo código)
+  const kit = await salvarProduto({
+    ...produto,
+    tipo: 'Kit',
+    unidade_id: unidadeKit,
+    unidade_tributavel_id: unidadeKit,
+    fator_conversao_tributavel: 1,
+    controla_estoque: false,
+    controla_lote_validade: false,
+    estoque_minimo: 0,
+    estoque_maximo: 0,
+    expand: undefined,
+  })
+
+  // 3. Composição (desativa uma composição antiga, se houver)
+  const antigos = await pb.collection('produtos_kit_itens').getFullList<ProdutoKitItem>({
+    filter: pb.filter('produto_kit_id = {:k} && ativo = true', { k: produtoId }),
+    requestKey: null,
+  })
+  for (const a of antigos) await pb.collection('produtos_kit_itens').update(a.id, { ativo: false })
+  await pb.collection('produtos_kit_itens').create({
+    ativo: true,
+    produto_kit_id: produtoId,
+    produto_item_id: baseId,
+    quantidade: qtd,
+    created_by: pb.authStore.record?.id || null,
+    updated_by: pb.authStore.record?.id || null,
+  })
+
+  return { kit, saldosMovidos }
 }

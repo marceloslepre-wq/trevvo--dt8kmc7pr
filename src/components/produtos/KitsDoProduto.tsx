@@ -16,9 +16,11 @@ import {
 } from '@/components/ui/dialog'
 import { useToast } from '@/hooks/use-toast'
 import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
+import { SelectProduto } from '@/components/SelectProduto'
 import {
   KitDoProduto,
   calcularDisponivelDoKit,
+  converterProdutoEmKit,
   criarKitDoProduto,
   listarKitsDoProduto,
   sugerirDescricaoKit,
@@ -52,6 +54,9 @@ export const KitsDoProduto: React.FC<KitsDoProdutoProps> = ({
   const [carregando, setCarregando] = useState(true)
   const [aberto, setAberto] = useState(false)
   const [salvando, setSalvando] = useState(false)
+  const [convAberto, setConvAberto] = useState(false)
+  const [convBase, setConvBase] = useState('')
+  const [convQtd, setConvQtd] = useState('')
   const [form, setForm] = useState({
     quantidade: '',
     descricao: '',
@@ -128,6 +133,38 @@ export const KitsDoProduto: React.FC<KitsDoProdutoProps> = ({
     } catch (err) {
       toast({
         title: 'Não foi possível criar o kit',
+        description: err instanceof Error ? err.message : '',
+        variant: 'destructive',
+      })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const nomeEmpresa = (id: string) => {
+    const e = empresas.find((x) => x.id === id)
+    return e ? e.nome_fantasia || e.razao_social : 'loja'
+  }
+
+  const converter = async () => {
+    setSalvando(true)
+    try {
+      const r = await converterProdutoEmKit(produtoId, convBase, parseInt(convQtd, 10))
+      const movidos = r.saldosMovidos
+        .map((m) => `${nomeEmpresa(m.empresa_id)}: ${m.kits} kit(s) = ${m.unidadesBase} un.`)
+        .join('; ')
+      toast({
+        title: `Produto #${r.kit.codigo} agora é um kit`,
+        description: movidos
+          ? `Saldo passado para o produto base: ${movidos}.`
+          : 'Não havia saldo para mover.',
+      })
+      setConvAberto(false)
+      // O tipo mudou: recarrega a página para mostrar as abas do kit
+      navigate(0)
+    } catch (err) {
+      toast({
+        title: 'Não foi possível converter',
         description: err instanceof Error ? err.message : '',
         variant: 'destructive',
       })
@@ -229,7 +266,72 @@ export const KitsDoProduto: React.FC<KitsDoProdutoProps> = ({
             </table>
           </div>
         )}
+
+        {podeCriar && !carregando && kits.length === 0 && (
+          <div className="border-t border-slate-100 pt-3 flex items-center justify-between gap-4">
+            <p className="text-[11px] text-slate-500">
+              Este produto é um kit montado pela loja (ex.: veio do Uniplus como &quot;KIT 03UN
+              ...&quot;, com código e estoque próprios)? Converta em kit mantendo o mesmo código: o
+              saldo dele passa para o produto base.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs shrink-0"
+              onClick={() => {
+                setConvBase('')
+                setConvQtd('')
+                setConvAberto(true)
+              }}
+            >
+              Converter este produto em kit
+            </Button>
+          </div>
+        )}
       </CardContent>
+
+      <Dialog open={convAberto} onOpenChange={(v) => !salvando && setConvAberto(v)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Converter em kit</DialogTitle>
+            <DialogDescription>
+              &quot;{descricao}&quot; vira um kit com o mesmo código, unidade KIT e sem estoque
+              próprio. O saldo dele em cada loja vira saldo do produto base (ex.: 5 kits de 3 = 15
+              un.), com ajuste no Kardex dos dois.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-xs">
+            <div className="space-y-1">
+              <Label>Produto base (o item avulso)</Label>
+              <SelectProduto
+                value={convBase}
+                onChange={(pid) => setConvBase(pid)}
+                filtroTipo="Produto"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Quantas unidades do produto base o kit tem</Label>
+              <Input
+                type="number"
+                min={2}
+                step={1}
+                value={convQtd}
+                onChange={(e) => setConvQtd(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConvAberto(false)} disabled={salvando}>
+              Cancelar
+            </Button>
+            <Button onClick={converter} disabled={salvando || !convBase || !convQtd}>
+              {salvando && <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />}
+              Converter
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={aberto} onOpenChange={(v) => !salvando && setAberto(v)}>
         <DialogContent className="sm:max-w-lg">
