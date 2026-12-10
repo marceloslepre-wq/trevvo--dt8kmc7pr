@@ -30,6 +30,7 @@ const dataBr = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().joi
 const ROTULO_ORIGEM: Record<string, { curto: string; longo: string }> = {
   api_mercadolivre: { curto: 'API', longo: 'lido do Mercado Livre pela integração' },
   api_amazon: { curto: 'API', longo: 'lido da Amazon pela integração' },
+  api_tiktok: { curto: 'API', longo: 'lido do TikTok Shop pela integração' },
   relatorio: { curto: 'rel.', longo: 'importado de relatório do marketplace' },
   manual: { curto: 'dig.', longo: 'digitado na aba Preços do produto' },
 }
