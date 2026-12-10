@@ -15,7 +15,7 @@ import { toast } from '@/hooks/use-toast'
  * Só leitura no marketplace.
  */
 
-type Marketplace = 'mercadolivre' | 'amazon'
+type Marketplace = 'mercadolivre' | 'amazon' | 'tiktok'
 
 interface Resumo {
   anuncios_lidos?: number
@@ -55,7 +55,11 @@ interface Automacao {
   progresso?: { fase: string; feitos: number; total: number } | null
 }
 
-const NOME: Record<Marketplace, string> = { mercadolivre: 'Mercado Livre', amazon: 'Amazon' }
+const NOME: Record<Marketplace, string> = {
+  mercadolivre: 'Mercado Livre',
+  amazon: 'Amazon',
+  tiktok: 'TikTok Shop',
+}
 
 const msgErro = (err: unknown) => {
   const e = err as { response?: { mensagem?: string; message?: string }; message?: string }
@@ -82,7 +86,10 @@ const corStatus: Record<string, string> = {
 }
 
 const FASE: Record<string, string> = {
-  listar: 'Listando anúncios',
+  listar: 'Listando anúncios e extratos',
+  transacoes: 'Lendo os extratos do TikTok',
+  pedidos: 'Lendo os itens dos pedidos',
+  calcular: 'Calculando',
   precos: 'Lendo preço, tarifa e frete',
   gravar: 'Gravando no Trevvo',
 }
@@ -189,7 +196,19 @@ export const AtualizacaoPrecosCanal: React.FC<{
           )}
         </CardTitle>
         <CardDescription>
-          {marketplace === 'amazon' ? (
+          {marketplace === 'tiktok' ? (
+            <>
+              Todo dia a partir das 6h o Trevvo lê os extratos do TikTok Shop dos últimos 30 dias
+              (API de Finanças) e grava no canal TikTok o preço vendido e o valor liquidado por
+              unidade (mediana dos pedidos, já sem comissão, taxas e frete), usados em{' '}
+              <Link to="/relatorios/margem-canais" className="text-blue-600 hover:underline">
+                Margem por Canal
+              </Link>
+              . Só entram pedidos já liquidados, de um único SKU e sem reembolso. O produto vem do
+              vínculo do anúncio ou do SKU igual à Referência. SKU sem venda no período fica como
+              está. Nada é alterado no TikTok.
+            </>
+          ) : marketplace === 'amazon' ? (
             <>
               Todo dia a partir das 6h o Trevvo lê as vendas da Amazon dos últimos 30 dias (API de
               Finanças) e grava no canal Amazon o preço vendido e o valor recebido por unidade
@@ -263,7 +282,7 @@ export const AtualizacaoPrecosCanal: React.FC<{
           <div className="space-y-1 text-slate-700">
             <p>
               Última atualização: {dataHora(auto.terminado_em)}.{' '}
-              {marketplace === 'amazon'
+              {marketplace !== 'mercadolivre'
                 ? `${resumo.pedidos_lidos || 0} pedidos lidos (${resumo.pedidos_usados || 0} usados no cálculo), ${resumo.skus_com_venda || 0} SKUs com venda,`
                 : `${resumo.anuncios_lidos || 0} anúncios lidos,`}{' '}
               {resumo.produtos_gravados || 0} produtos gravados ({resumo.alterados || 0} com valor
@@ -272,7 +291,7 @@ export const AtualizacaoPrecosCanal: React.FC<{
             </p>
             {(resumo.sem_produto || 0) > 0 && (
               <p className="text-amber-700">
-                {marketplace === 'amazon'
+                {marketplace !== 'mercadolivre'
                   ? `${resumo.sem_produto} SKUs com venda sem vínculo a produto do Trevvo.`
                   : `${resumo.sem_produto} anúncios/variações sem produto no Trevvo (SKU sem Referência igual e sem vínculo).`}{' '}
                 <button type="button" className="underline" onClick={() => setVerSkus((v) => !v)}>

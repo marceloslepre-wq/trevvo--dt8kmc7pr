@@ -141,7 +141,12 @@ export interface PrecoCanal {
   precos_atualizados_em?: string | null
 }
 
-export type OrigemPrecoCanal = 'api_mercadolivre' | 'api_amazon' | 'relatorio' | 'manual'
+export type OrigemPrecoCanal =
+  | 'api_mercadolivre'
+  | 'api_amazon'
+  | 'api_tiktok'
+  | 'relatorio'
+  | 'manual'
 
 export async function listarPrecosCanalDoProduto(produtoId: string): Promise<PrecoCanal[]> {
   return pb.collection('produtos_precos_canal').getFullList<PrecoCanal>({
