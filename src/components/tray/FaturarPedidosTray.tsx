@@ -23,6 +23,7 @@ import { finalizarVenda } from '@/services/vendas'
 import { consultarSituacaoNFe, emitirNFeVenda } from '@/services/fiscalIntegracao'
 import { registrarPendencia, resolverPendencias } from '@/services/integracaoPendencias'
 import { pedidosQueNaoPodemFaturar } from '@/services/tray'
+import { carregarComposicoes } from '@/services/kits'
 
 /** Canal vendido no site próprio (Loja virtual): NF-e sem intermediador (indIntermed 0). */
 const SEM_INTERMEDIADOR = 'proprio'
@@ -388,18 +389,48 @@ export const FaturarPedidosTray: React.FC<Props> = ({ empresaId }) => {
         quantidade: number
         descricao?: string
         expand?: {
-          produto_id?: { codigo?: string; descricao?: string; controla_estoque?: boolean }
+          produto_id?: {
+            codigo?: string
+            descricao?: string
+            controla_estoque?: boolean
+            tipo?: string
+          }
         }
       }>({
         filter: `venda_id = '${vendaId}'`,
         expand: 'produto_id',
         fields:
-          'produto_id,quantidade,descricao,expand.produto_id.codigo,expand.produto_id.descricao,expand.produto_id.controla_estoque',
+          'produto_id,quantidade,descricao,expand.produto_id.codigo,expand.produto_id.descricao,expand.produto_id.controla_estoque,expand.produto_id.tipo',
         requestKey: null,
       })
       const porProduto: Record<string, { qtd: number; nome: string }> = {}
+      // Kit: confere o saldo dos itens da composição (qtd do kit x qtd do item)
+      const composicoes = await carregarComposicoes(
+        itens.filter((it) => it.expand?.produto_id?.tipo === 'Kit').map((it) => it.produto_id),
+      )
       for (const it of itens) {
         const prod = it.expand?.produto_id
+        if (prod?.tipo === 'Kit') {
+          const comp = composicoes.get(it.produto_id) || []
+          if (comp.length === 0) {
+            porProduto[`kit_${it.produto_id}`] = {
+              qtd: Number(it.quantidade) || 1,
+              nome: `kit ${prod.codigo || ''} sem composição`,
+            }
+            continue
+          }
+          for (const c of comp) {
+            if (!c.controla_estoque) continue
+            if (!porProduto[c.produto_item_id]) {
+              porProduto[c.produto_item_id] = {
+                qtd: 0,
+                nome: `${c.codigo ? c.codigo + ' ' : ''}${c.descricao || ''}`.trim(),
+              }
+            }
+            porProduto[c.produto_item_id].qtd += (Number(it.quantidade) || 0) * c.quantidade
+          }
+          continue
+        }
         if (!it.produto_id || prod?.controla_estoque === false) continue
         const nome =
           `${prod?.codigo ? prod.codigo + ' ' : ''}${prod?.descricao || it.descricao || ''}`.trim()

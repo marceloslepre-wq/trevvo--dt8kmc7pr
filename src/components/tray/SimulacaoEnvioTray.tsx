@@ -18,6 +18,7 @@ import { useAssinanteId } from '@/hooks/useAssinanteId'
 import { useEmpresasAcessiveis } from '@/contexts/EmpresaContext'
 import { conferirProdutosTray, enviarParaTray, mensagemErroTray } from '@/services/tray'
 import { usePermissoes } from '@/contexts/PermissoesContext'
+import { carregarComposicoes, disponivelKitPorSaldos } from '@/services/kits'
 
 /**
  * SIMULAÇÃO (somente leitura) do envio de estoque e preço para a Tray.
@@ -195,6 +196,10 @@ export const SimulacaoEnvioTray: React.FC<Props> = ({ empresaId }) => {
           }),
       ])
 
+      // Kits: composição de todos os kits (o kit não tem saldo; a reserva de um kit
+      // em pedido em aberto desconta os itens)
+      const composicoes = await carregarComposicoes()
+
       // Reserva: itens de pedidos de venda em aberto desta loja (ainda não faturados)
       const itensReservados = await pb
         .collection('vendas_itens')
@@ -222,7 +227,16 @@ export const SimulacaoEnvioTray: React.FC<Props> = ({ empresaId }) => {
       }
       for (const it of itensReservados) {
         const q = Number(it.quantidade) || 0
-        if (it.produto_id && q > 0) {
+        if (!it.produto_id || !(q > 0)) continue
+        const comp = composicoes.get(it.produto_id)
+        if (comp && comp.length > 0) {
+          for (const c of comp) {
+            saldoBase.set(
+              c.produto_item_id,
+              (saldoBase.get(c.produto_item_id) || 0) - q * c.quantidade,
+            )
+          }
+        } else {
           saldoBase.set(it.produto_id, (saldoBase.get(it.produto_id) || 0) - q)
         }
       }
@@ -261,7 +275,12 @@ export const SimulacaoEnvioTray: React.FC<Props> = ({ empresaId }) => {
             continue
           }
           const unidades = v.unidades > 0 ? v.unidades : 1
-          const saldo = prod.ativo ? saldoBase.get(prod.id) || 0 : 0
+          const compKit = composicoes.get(prod.id)
+          const saldo = !prod.ativo
+            ? 0
+            : compKit
+              ? disponivelKitPorSaldos(compKit, (pid) => saldoBase.get(pid) || 0)
+              : saldoBase.get(prod.id) || 0
           const estoque = Math.max(0, Math.floor(saldo / unidades))
           const precoUnit = precoLoja.get(prod.id) ?? (Number(prod.preco_venda) || 0)
           const preco =
