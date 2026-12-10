@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [recarga 2026-12-10 — PRs 204 e 205 (kits: aba Kits no produto, venda, devolução e Tray)]
+
+- Rodada curta de publicação dos PRs 204 e 205 (kits), já sincronizados do GitHub main. Nenhuma lógica de código alterada — únicas escritas: entrada no CHANGELOG (esta) e set_env (não é arquivo de código).
+- `.env`/`set_env`: `VITE_POCKETBASE_URL` corrigida de shrd03 de volta para shrd00 (https://erp-de-gestao-comercial-24560.shrd00.internal.goskip.dev) — regressão padrão da sincronização GitHub→Skip (lições v0.0.694/v0.0.800); set_env é a fonte viva, escrita direta em .env bloqueada.
+- PR 205 CHEGOU no sync: os 5 hooks do kit têm na árvore o marcador novo E a marca de recarga `[recarga 2026-12-10]` no cabeçalho (nenhum hook precisou ser reescrito): estoque_movimentar.js (`toLowerCase() === 'kit'` linha 379; marca linha 2), vendas_operacoes.js (`baixasItem` linhas 499-665; marca linha 14), fiscal_devolucao_venda.js (`entradasDev` linhas 1371-1468; marca linha 1), tray_envio.js (`composicaoDoKit` linhas 476/622; marca linha 2 — versão antiga de 2026-12-01 substituída pelo sync) e tray_automacao.js (`compsKit` linhas 622-653; marca linha 3 — versão antiga de 2026-12-04 substituída pelo sync).
+- Backend reimplantado (deploy_backend, idempotente; sem migration nova no PR). Rotas dos 5 hooks confirmadas no backend vivo (list_backend_functions). Nenhuma rota chamada, nenhum dado alterado (regra da rodada).
+- QA (lint + typecheck + build) e commit desta rodada publicam a versão no Histórico; pendências: publish manual no Painel do Skip Cloud (trevvo.sholver.com.br) e conferir push ao GitHub (pods-manager timeout, padrão v0.0.753+).
+
 ## [recarga 2026-12-10 — PR 204 (kits: aba Kits no produto, venda, devolução e Tray)]
 
 - Rodada curta de publicação do PR 204 (kits), já sincronizado do GitHub main. Nenhuma lógica de código alterada — únicas escritas: entrada no CHANGELOG (esta) e set_env (não é arquivo de código).
