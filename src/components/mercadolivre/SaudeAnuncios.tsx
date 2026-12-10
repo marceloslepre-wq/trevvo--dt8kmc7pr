@@ -247,9 +247,7 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
                   <TableHead>Anúncio</TableHead>
                   <TableHead>Situação</TableHead>
                   <TableHead>Motivo e o que fazer</TableHead>
-                  {!semVendidos && (
-                    <TableHead className="text-right">Vendidos</TableHead>
-                  )}
+                  {!semVendidos && <TableHead className="text-right">Vendidos</TableHead>}
                   <TableHead className="text-right">Estoque {nomeCanal}</TableHead>
                   <TableHead className="text-right">Estoque Trevvo</TableHead>
                 </TableRow>
