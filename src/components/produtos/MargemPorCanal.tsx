@@ -217,7 +217,12 @@ export const MargemPorCanal: React.FC<MargemPorCanalProps> = ({
     const r = rascunho[canalId]
     if (!r) return
     const novoPreco = r.preco !== undefined ? paraNumero(r.preco) : salvo.preco
-    const novoRecebido = r.recebido !== undefined ? paraNumero(r.recebido) : salvo.recebido
+    // Preço mudou e o valor recebido não foi digitado junto: o recebido antigo era de outro
+    // preço (venda real/relatório/API). Limpa para a margem voltar a ser estimada pela
+    // comissão e despesas do canal até a próxima venda real no novo preço.
+    const precoMudou = r.preco !== undefined && novoPreco !== salvo.preco
+    const novoRecebido =
+      r.recebido !== undefined ? paraNumero(r.recebido) : precoMudou ? null : salvo.recebido
     if (novoPreco === salvo.preco && novoRecebido === salvo.recebido) return
     void gravar(canalId, { preco: novoPreco, recebido: novoRecebido })
   }
