@@ -11,6 +11,7 @@
  *
  * Funções de tenancy e numeração copiadas como funções locais no início de cada
  * callback para evitar require(`${__hooks}/...`) no runtime JSVM (Goja).
+ * [recarga 2026-12-10 — kits: finalizar baixa os itens da composição do kit]
  * (recarga: 2026-12-01 rodada 0167-vendas-separacao)
  * [recarga v0.0.761 — rodada de conferência] — sem alteração de lógica
  */
@@ -493,6 +494,53 @@ routerAdd(
             }
           }
 
+          // Kit (tipo "Kit"): não tem estoque próprio; baixa os itens da composição
+          // (qtd do kit x qtd do item). Demais produtos: baixa o próprio produto.
+          const baixasItem = []
+          if (String(prod.getString('tipo') || '').toLowerCase() === 'kit') {
+            const kitItensVenda = txApp.findRecordsByFilter(
+              'produtos_kit_itens',
+              `produto_kit_id = '${prodId}' && ativo = true`,
+              '',
+              0,
+              0,
+            )
+            if (kitItensVenda.length === 0) {
+              throw new Error(`O kit "${descProd}" não tem itens na composição.`)
+            }
+            for (let kx = 0; kx < kitItensVenda.length; kx++) {
+              const compRec = txApp.findRecordById(
+                'produtos',
+                kitItensVenda[kx].getString('produto_item_id'),
+              )
+              const compQtd = kitItensVenda[kx].getFloat('quantidade') || 1
+              baixasItem.push({
+                prod: compRec,
+                prodId: compRec.id,
+                qtd: Math.round(qtd * compQtd * 10000) / 10000,
+                loteId: '',
+                kitTexto: ` (kit #${prod.getInt('codigo') || ''})`,
+              })
+            }
+          } else {
+            baixasItem.push({
+              prod: prod,
+              prodId: prodId,
+              qtd: qtd,
+              loteId: item.getString('lote_id'),
+              kitTexto: '',
+            })
+          }
+
+          let custoTotalItem = 0
+          for (let bx = 0; bx < baixasItem.length; bx++) {
+          const prod = baixasItem[bx].prod
+          const prodId = baixasItem[bx].prodId
+          const qtd = baixasItem[bx].qtd
+          const descProd = prod.getString('descricao') || `Produto ${prodId}`
+          const controlaEstoque = prod.getBool('controla_estoque')
+          const controlaLote = prod.getBool('controla_lote_validade')
+
           // Movimentação de estoque se controla_estoque
           let custoMedioAtual = prod.getFloat('preco_custo') || 0
           let saldoAnterior = 0
@@ -532,7 +580,7 @@ routerAdd(
             // Alocação de lotes por FEFO se o produto controla lote
             const alocacoes = []
             if (controlaLote) {
-              const itemLoteId = item.getString('lote_id')
+              const itemLoteId = baixasItem[bx].loteId
               if (itemLoteId) {
                 const lRec = txApp.findRecordById('lotes', itemLoteId)
                 if (!lRec || !lRec.getBool('ativo')) {
@@ -614,7 +662,7 @@ routerAdd(
               mov.set('documento_tipo', 'Venda')
               mov.set('documento_id', vendaId)
               mov.set('documento_numero', String(docNumero))
-              mov.set('motivo', `Saída por Venda #${docNumero}`)
+              mov.set('motivo', `Saída por Venda #${docNumero}${baixasItem[bx].kitTexto}`)
               mov.set('usuario_id', userId)
               mov.set('estornado', false)
               mov.set('ativo', true)
@@ -625,10 +673,12 @@ routerAdd(
             }
           }
 
-          // Atualizar custo do item
-          const custoTotalItem = qtd * custoMedioAtual
+          custoTotalItem += qtd * custoMedioAtual
+          }
+
+          // Atualizar custo do item (kit = soma do custo dos itens)
           custoTotalAcumulado += custoTotalItem
-          item.set('custo_unitario', custoMedioAtual)
+          item.set('custo_unitario', qtd > 0 ? custoTotalItem / qtd : 0)
           item.set('custo_total', custoTotalItem)
           item.set('updated_by', userId)
           txApp.save(item)
