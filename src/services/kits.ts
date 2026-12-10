@@ -359,8 +359,65 @@ export function disponivelKitPorSaldos(
   return menor === Infinity ? 0 : Math.max(0, menor)
 }
 
+/** Campos fiscais que o kit herda do produto base na conversão. */
+const CAMPOS_FISCAIS_DO_BASE: (keyof Produto)[] = [
+  'perfil_tributario_id',
+  'ncm',
+  'ex_tipi',
+  'cest',
+  'origem',
+  'tipo_item_sped',
+  'codigo_genero',
+  'indicador_escala_relevante',
+  'cnpj_fabricante',
+  'c_benef',
+  'cfop_venda_interna',
+  'cfop_venda_interestadual',
+  'cfop_compra_interna',
+  'cfop_compra_interestadual',
+  'cst_icms',
+  'csosn',
+  'mod_bc_icms',
+  'aliquota_icms',
+  'reducao_bc_icms_percentual',
+  'aliquota_fcp',
+  'mod_bc_icms_st',
+  'mva_percentual',
+  'reducao_bc_icms_st_percentual',
+  'aliquota_icms_st',
+  'aliquota_fcp_st',
+  'percentual_diferimento',
+  'motivo_desoneracao',
+  'aliquota_icms_interestadual',
+  'cst_ipi_saida',
+  'cst_ipi_entrada',
+  'codigo_enquadramento_ipi',
+  'tipo_calculo_ipi',
+  'aliquota_ipi',
+  'valor_ipi_unidade',
+  'cst_pis_saida',
+  'cst_pis_entrada',
+  'aliquota_pis',
+  'cst_cofins_saida',
+  'cst_cofins_entrada',
+  'aliquota_cofins',
+  'tipo_calculo_pis_cofins',
+  'valor_pis_unidade',
+  'valor_cofins_unidade',
+  'natureza_receita_pis_cofins',
+  'cst_ibs_cbs',
+  'c_class_trib',
+  'aliquota_ibs_uf',
+  'aliquota_ibs_municipio',
+  'aliquota_cbs',
+  'reducao_ibs_cbs_percentual',
+  'fiscal_revisado',
+]
+
 export interface ResultadoConversaoKit {
   kit: Produto
+  /** Campos fiscais que eram diferentes do base e foram copiados dele (ex.: CEST, origem). */
+  fiscalAlterado: string[]
   /** Saldos que passaram para o produto base, por empresa (em kits). */
   saldosMovidos: { empresa_id: string; kits: number; unidadesBase: number }[]
 }
@@ -391,13 +448,15 @@ export async function converterProdutoEmKit(
     throw new Error('Só um produto do tipo Produto pode ser convertido.')
   if (base.tipo !== 'Produto') throw new Error('O produto base precisa ser do tipo Produto.')
   if (!base.ativo) throw new Error(`O produto base #${base.codigo} está inativo. Ative-o antes.`)
-  const dif = diferencasDeTributacao(produto, base)
-  if (dif.length > 0) {
-    throw new Error(
-      `O produto base #${base.codigo} tem tributação diferente deste produto (${dif.join(', ')}). ` +
-        'Acerte o fiscal antes de converter.',
-    )
+  // O fiscal do kit é sempre o do produto base (decisão de 08/12): na conversão ele é copiado
+  // do base, mesmo que o kit tenha vindo do Uniplus com NCM/CEST/origem diferentes ou vazios.
+  const fiscalDoBase: Partial<Produto> = {}
+  for (const campo of CAMPOS_FISCAIS_DO_BASE) {
+    ;(fiscalDoBase as Record<string, unknown>)[campo] = (
+      base as unknown as Record<string, unknown>
+    )[campo]
   }
+  const fiscalAlterado = diferencasDeTributacao(produto, base)
   const usadoEmKits = await pb.collection('produtos_kit_itens').getList(1, 1, {
     filter: pb.filter('produto_item_id = {:p} && ativo = true', { p: produtoId }),
     requestKey: null,
@@ -469,6 +528,7 @@ export async function converterProdutoEmKit(
   // 2. Vira tipo Kit (mesmo código)
   const kit = await salvarProduto({
     ...produto,
+    ...fiscalDoBase,
     tipo: 'Kit',
     unidade_id: unidadeKit,
     unidade_tributavel_id: unidadeKit,
@@ -495,5 +555,5 @@ export async function converterProdutoEmKit(
     updated_by: pb.authStore.record?.id || null,
   })
 
-  return { kit, saldosMovidos }
+  return { kit, saldosMovidos, fiscalAlterado }
 }
