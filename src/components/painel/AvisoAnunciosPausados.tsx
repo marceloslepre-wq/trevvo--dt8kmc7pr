@@ -14,10 +14,12 @@ const NOME_MARKETPLACE: Record<string, string> = {
   mercadolivre: 'Mercado Livre',
   shopee: 'Shopee',
   amazon: 'Amazon',
+  tiktok: 'TikTok Shop',
 }
 const ROTA_MARKETPLACE: Record<string, string> = {
   mercadolivre: '/configuracoes/mercado-livre',
   shopee: '/configuracoes/shopee',
+  tiktok: '/configuracoes/tiktok',
 }
 const SITUACOES: { chave: string; rotulo: string; classe: string; dica: string }[] = [
   {
