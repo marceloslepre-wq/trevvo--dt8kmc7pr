@@ -45,6 +45,10 @@
  * TikTok Shop: extratos (Finance 202309) dos últimos 30 dias -> settlement_amount por pedido;
  *   itens do pedido (Order 202309) -> SKU e preço pago; mesma regra da Amazon (mediana),
  *   produto pelo vínculo (produto/SKU do TikTok) ou SKU = Referência; origem 'api_tiktok'.
+ * Preço digitado na aba Preços (origem 'manual') mais novo que as vendas: Amazon e TikTok NÃO
+ *   gravam por cima com vendas do preço antigo. Só gravam quando há venda depois da mudança
+ *   no preço digitado (±1%): preço = digitado, recebido = mediana dessas vendas.
+ * [recarga 2026-12-10b — manual protegido em Amazon/TikTok; versao_hook manual-2026-12-10]
  * [recarga 2026-12-10 — TikTok Shop; versao_hook tiktok-2026-12-10]
  * [recarga 2026-12-09 — PR 195: Amazon Finances v2024-06-19, ML SKU repetido; versao_hook pr195]
  */
@@ -225,7 +229,7 @@ routerAdd(
       if (acao === 'estado') {
         return c.json(200, {
           sucesso: true,
-          versao_hook: 'tiktok-2026-12-10',
+          versao_hook: 'manual-2026-12-10',
           automacao: paraResposta(rec),
         })
       }
@@ -258,7 +262,7 @@ routerAdd(
       $app.save(rec)
       return c.json(200, {
         sucesso: true,
-        versao_hook: 'tiktok-2026-12-10',
+        versao_hook: 'manual-2026-12-10',
         automacao: paraResposta(rec),
       })
     } catch (err) {
@@ -690,6 +694,28 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
           reg.set('canal_id', est.canalId)
           est.novos = (est.novos || 0) + 1
         } else {
+          // Preço digitado na aba Preços depois das vendas lidas (Amazon/TikTok): não volta
+          // para o preço antigo. Só grava com vendas feitas depois, no preço digitado.
+          if (m.vs && reg.getString('origem') === 'manual') {
+            const pMan = Number(reg.get('preco')) || 0
+            const tolMan = Math.max(0.5, pMan * 0.01)
+            if (pMan > 0 && Math.abs(pMan - m.p) > tolMan) {
+              const quandoMan = dataMs(
+                String(reg.get('precos_atualizados_em') || '').replace(' ', 'T'),
+              )
+              const rNovo = []
+              for (let iv = 0; iv < m.vs.length; iv++) {
+                const vv = m.vs[iv]
+                if (vv[0] > quandoMan && Math.abs(vv[1] - pMan) <= tolMan) rNovo.push(vv[2])
+              }
+              if (rNovo.length === 0) {
+                est.mantidosManual = (est.mantidosManual || 0) + 1
+                continue
+              }
+              m.p = pMan
+              m.r = Number(mediana(rNovo).toFixed(2))
+            }
+          }
           const pAnt = Number(reg.get('preco')) || 0
           const rAnt = Number(reg.get('valor_recebido')) || 0
           if (Math.abs(pAnt - m.p) > 0.009 || Math.abs(rAnt - m.r) > 0.009) {
@@ -961,6 +987,17 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
     return { p: atual, r: mediana(ru), n: ru.length, d: ord[0].d }
   }
 
+  // Até 15 vendas mais recentes como [data ms, preço unitário, recebido unitário], para a
+  // regra do preço digitado em gravarCanal.
+  function vendasCompactas(vendas) {
+    const ord = (vendas || []).slice().sort((a, b) => b.d - a.d)
+    const saida = []
+    for (let i = 0; i < ord.length && i < 15; i++) {
+      saida.push([ord[i].d, Number(ord[i].pu.toFixed(2)), Number(ord[i].ru.toFixed(2))])
+    }
+    return saida
+  }
+
   // Avança a rodada da Amazon (vendas dos últimos 30 dias). Devolve true quando terminou.
   function avancarAmazon(rec, est) {
     const empresaId = rec.getString('empresa_id')
@@ -1081,6 +1118,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
             u: unidades,
             an: sku,
             at: esc.d,
+            vs: vendasCompactas(vendasSku[sku]),
           }
         } else {
           atual.u = unidades
@@ -1426,7 +1464,14 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         const atual = est.melhores[produtoId]
         const unidades = (atual ? atual.u : 0) + (vendidas[skuId] || 0)
         if (!atual || esc.d > atual.at) {
-          est.melhores[produtoId] = { p: pv, r: r, u: unidades, an: rotulo, at: esc.d }
+          est.melhores[produtoId] = {
+            p: pv,
+            r: r,
+            u: unidades,
+            an: rotulo,
+            at: esc.d,
+            vs: vendasCompactas(vendasSku[skuId]),
+          }
         } else {
           atual.u = unidades
         }
@@ -1627,6 +1672,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
             produtos_gravados: est.gravados || 0,
             novos: est.novos || 0,
             alterados: est.alterados || 0,
+            mantidos_preco_digitado: est.mantidosManual || 0,
             sem_produto: est.semProdutoTotal || 0,
             skus_sem_produto: sem.slice(0, 60).map((s) => ({ sku: s, anuncio: est.semProduto[s] })),
             diferencas: diferencasParaResumo(est),
