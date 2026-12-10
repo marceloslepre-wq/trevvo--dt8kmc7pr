@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { toast } from '@/hooks/use-toast'
 import SaudeAnuncios from '@/components/mercadolivre/SaudeAnuncios'
+import AtualizacaoPrecosCanal from '@/components/canais/AtualizacaoPrecosCanal'
 import { useEmpresaAtiva } from '@/contexts/EmpresaContext'
 import {
   StatusTikTok,
@@ -317,6 +318,13 @@ export const TikTokPage: React.FC = () => {
           </Card>
 
           {situacao === 'Conectada' && <SaudeAnuncios empresaId={empresaId} marketplace="tiktok" />}
+          {situacao === 'Conectada' && (
+            <AtualizacaoPrecosCanal
+              key={`auto-precos-tiktok-${empresaId}`}
+              empresaId={empresaId}
+              marketplace="tiktok"
+            />
+          )}
 
           <Card>
             <CardHeader>

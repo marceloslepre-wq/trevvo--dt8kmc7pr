@@ -42,6 +42,10 @@
  *
  * ATENÇÃO JSVM (Goja): nenhuma função no topo do arquivo; helpers DENTRO dos callbacks; sem
  * spread de objetos; sem parâmetros de caminho na rota. Tokens nunca vão para o log.
+ * TikTok Shop: extratos (Finance 202309) dos últimos 30 dias -> settlement_amount por pedido;
+ *   itens do pedido (Order 202309) -> SKU e preço pago; mesma regra da Amazon (mediana),
+ *   produto pelo vínculo (produto/SKU do TikTok) ou SKU = Referência; origem 'api_tiktok'.
+ * [recarga 2026-12-10 — TikTok Shop; versao_hook tiktok-2026-12-10]
  * [recarga 2026-12-09 — PR 195: Amazon Finances v2024-06-19, ML SKU repetido; versao_hook pr195]
  */
 
@@ -56,7 +60,7 @@ routerAdd(
         mensagem: 'Autenticação obrigatória.',
       })
 
-    const MARKETPLACES = ['mercadolivre', 'amazon']
+    const MARKETPLACES = ['mercadolivre', 'amazon', 'tiktok']
 
     function idValido(v) {
       return typeof v === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(v)
@@ -221,7 +225,7 @@ routerAdd(
       if (acao === 'estado') {
         return c.json(200, {
           sucesso: true,
-          versao_hook: 'pr195-2026-12-09',
+          versao_hook: 'tiktok-2026-12-10',
           automacao: paraResposta(rec),
         })
       }
@@ -254,7 +258,7 @@ routerAdd(
       $app.save(rec)
       return c.json(200, {
         sucesso: true,
-        versao_hook: 'pr195-2026-12-09',
+        versao_hook: 'tiktok-2026-12-10',
         automacao: paraResposta(rec),
       })
     } catch (err) {
@@ -1092,6 +1096,351 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
     return false
   }
 
+  // ---------------- TikTok Shop ----------------
+
+  function segredosTikTok() {
+    const s = { appKey: ler('TIKTOK_APP_KEY'), appSecret: ler('TIKTOK_APP_SECRET') }
+    if (!s.appKey || !s.appSecret) {
+      throw new Error('Segredos TIKTOK_APP_KEY/TIKTOK_APP_SECRET não configurados.')
+    }
+    return s
+  }
+
+  // Conta conectada da empresa com access token válido (renova com menos de 1 hora).
+  function contaTikTok(seg, empresaId) {
+    let conta = null
+    try {
+      const recs = $app.findRecordsByFilter(
+        'tiktok_contas',
+        'empresa_id = {:e}',
+        '-created',
+        1,
+        0,
+        { e: empresaId },
+      )
+      if (recs && recs.length > 0) conta = recs[0]
+    } catch (_) {}
+    if (!conta || conta.getString('status') !== 'Conectada' || !conta.getString('refresh_token')) {
+      throw new Error('Nenhuma loja do TikTok Shop conectada nesta empresa.')
+    }
+    if (!conta.getString('loja_cipher')) {
+      throw new Error('Clique em "Testar conexão" na página do TikTok Shop antes de atualizar.')
+    }
+    const expira = new Date(conta.getString('token_expira_em') || 0).getTime()
+    if (conta.getString('access_token') && expira > Date.now() + 60 * 60 * 1000) {
+      return { token: conta.getString('access_token'), cipher: conta.getString('loja_cipher') }
+    }
+    // Nunca registrar esta URL em log (leva o segredo e o refresh_token).
+    const res = $http.send({
+      method: 'GET',
+      url:
+        'https://auth.tiktok-shops.com/api/v2/token/refresh?app_key=' +
+        encodeURIComponent(seg.appKey) +
+        '&app_secret=' +
+        encodeURIComponent(seg.appSecret) +
+        '&refresh_token=' +
+        encodeURIComponent(conta.getString('refresh_token')) +
+        '&grant_type=refresh_token',
+      timeout: 20,
+    })
+    const d = lerJson(res)
+    const dados = (d && d.data) || {}
+    if (res.statusCode !== 200 || d.code !== 0 || !dados.access_token) {
+      throw new Error('O TikTok recusou a renovação do acesso (HTTP ' + res.statusCode + ').')
+    }
+    conta.set('access_token', dados.access_token)
+    if (dados.refresh_token) conta.set('refresh_token', dados.refresh_token)
+    const n = parseInt(dados.access_token_expire_in, 10) || 0
+    conta.set(
+      'token_expira_em',
+      n > 1000000000
+        ? new Date(n * 1000).toISOString()
+        : new Date(Date.now() + (n || 7 * 24 * 3600) * 1000).toISOString(),
+    )
+    conta.set('ultima_renovacao_em', new Date().toISOString())
+    conta.set('ultimo_erro', '')
+    $app.save(conta)
+    return { token: dados.access_token, cipher: conta.getString('loja_cipher') }
+  }
+
+  // GET assinado na API do TikTok Shop (mesma assinatura de tiktok_conexao.js).
+  function chamarTikTok(seg, acesso, caminho, params) {
+    const p = {}
+    const chaves0 = Object.keys(params || {})
+    for (let i = 0; i < chaves0.length; i++) p[chaves0[i]] = String(params[chaves0[i]])
+    p.app_key = seg.appKey
+    p.shop_cipher = acesso.cipher
+    p.timestamp = String(Math.floor(Date.now() / 1000))
+    const chaves = Object.keys(p).sort()
+    let base = seg.appSecret + caminho
+    for (let i = 0; i < chaves.length; i++) base += chaves[i] + p[chaves[i]]
+    base += seg.appSecret
+    const sign = $security.hs256(base, seg.appSecret)
+    const qs = []
+    for (let i = 0; i < chaves.length; i++) {
+      qs.push(encodeURIComponent(chaves[i]) + '=' + encodeURIComponent(p[chaves[i]]))
+    }
+    qs.push('sign=' + sign)
+    const esperas = [0, 2000, 5000]
+    let res = null
+    for (let t = 0; t < esperas.length; t++) {
+      if (esperas[t]) sleep(esperas[t])
+      try {
+        res = $http.send({
+          method: 'GET',
+          url: 'https://open-api.tiktokglobalshop.com' + caminho + '?' + qs.join('&'),
+          headers: {
+            'x-tts-access-token': acesso.token,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          timeout: 30,
+        })
+      } catch (_) {
+        res = null
+      }
+      if (res && res.statusCode !== 429 && res.statusCode < 500) break
+    }
+    const dados = res ? lerJson(res) : {}
+    if (!res || res.statusCode !== 200 || dados.code !== 0) {
+      throw new Error(
+        'Falha ao ler ' +
+          caminho.replace(/\/[0-9]{10,}/g, '/…') +
+          ' no TikTok (HTTP ' +
+          (res ? res.statusCode : 0) +
+          (dados.code !== undefined ? ', código ' + dados.code : '') +
+          (dados.message ? ': ' + dados.message : '') +
+          ').',
+      )
+    }
+    return dados.data || {}
+  }
+
+  function numero(v) {
+    const n = Number(v)
+    return isNaN(n) ? 0 : n
+  }
+
+  // Avança a rodada do TikTok Shop (pedidos liquidados nos últimos 30 dias). Valor recebido =
+  // settlement_amount do pedido (já sem comissão, taxas e frete), igual ao extrato do TikTok.
+  // Devolve true quando terminou.
+  function avancarTikTok(rec, est) {
+    const empresaId = rec.getString('empresa_id')
+    const assinanteId = rec.getString('assinante_id')
+    if (!est.canalId) {
+      est.canalId = canalDoMarketplace(assinanteId, empresaId, /tik\s*tok/i)
+      if (!est.canalId) {
+        throw new Error(
+          'Cadastre em "Canais de venda (margem)" um canal TikTok Shop ligado a esta empresa.',
+        )
+      }
+    }
+    if (!est.diag) est.diag = { tipos: {}, campos_transacao: [], campos_item: [] }
+    const seg = segredosTikTok()
+
+    // 1) Extratos (statements) dos últimos 30 dias.
+    if (est.fase === 'listar') {
+      const acesso = contaTikTok(seg, empresaId)
+      if (!est.desde) est.desde = Math.floor(Date.now() / 1000) - 30 * 24 * 3600
+      if (!est.extratos) est.extratos = []
+      while (est.fase === 'listar' && !tempoAcabou()) {
+        const params = {
+          statement_time_ge: est.desde,
+          statement_time_lt: Math.floor(Date.now() / 1000),
+          page_size: 100,
+          sort_field: 'statement_time',
+        }
+        if (est.proximo) params.page_token = est.proximo
+        const d = chamarTikTok(seg, acesso, '/finance/202309/statements', params)
+        const lista = d.statements || []
+        for (let i = 0; i < lista.length; i++) {
+          const id = String(lista[i].id || '')
+          if (id && est.extratos.indexOf(id) < 0) est.extratos.push(id)
+        }
+        est.proximo = String(d.next_page_token || '')
+        if (!est.proximo || lista.length === 0) {
+          est.fase = 'transacoes'
+          est.extPos = 0
+          est.proximo = ''
+        }
+      }
+    }
+
+    // 2) Transações de cada extrato: valor liquidado por pedido.
+    if (est.fase === 'transacoes') {
+      const acesso = contaTikTok(seg, empresaId)
+      if (!est.pedidos) est.pedidos = {}
+      while (est.fase === 'transacoes' && !tempoAcabou()) {
+        if (est.extPos >= est.extratos.length) {
+          est.fase = 'pedidos'
+          est.ids = Object.keys(est.pedidos)
+          est.pos = 0
+          break
+        }
+        const extId = est.extratos[est.extPos]
+        const params = { page_size: 100, sort_field: 'order_create_time' }
+        if (est.proximo) params.page_token = est.proximo
+        const d = chamarTikTok(
+          seg,
+          acesso,
+          '/finance/202309/statements/' + extId + '/statement_transactions',
+          params,
+        )
+        const lista = d.statement_transactions || []
+        for (let i = 0; i < lista.length; i++) {
+          const tx = lista[i] || {}
+          if (est.diag.campos_transacao.length === 0) est.diag.campos_transacao = Object.keys(tx)
+          const tipo = String(tx.type || '')
+          est.diag.tipos[tipo] = (est.diag.tipos[tipo] || 0) + 1
+          const pedidoId = String(tx.order_id || '')
+          if (!pedidoId) continue
+          let p = est.pedidos[pedidoId]
+          if (!p) {
+            p = { t: 0, r: 0 }
+            est.pedidos[pedidoId] = p
+          }
+          // Só a liquidação da venda; reembolso ou ajuste no pedido tira o pedido da conta.
+          if (tipo && tipo !== 'ORDER') {
+            p.r = 1
+            continue
+          }
+          p.t += numero(tx.settlement_amount)
+        }
+        est.proximo = String(d.next_page_token || '')
+        if (!est.proximo || lista.length === 0) {
+          est.extPos++
+          est.proximo = ''
+        }
+      }
+    }
+
+    // 3) Itens dos pedidos (50 por chamada): SKU, preço pago e data.
+    if (est.fase === 'pedidos') {
+      const acesso = contaTikTok(seg, empresaId)
+      while (est.fase === 'pedidos' && !tempoAcabou()) {
+        if (est.pos >= est.ids.length) {
+          est.fase = 'calcular'
+          break
+        }
+        const lote = []
+        while (lote.length < 50 && est.pos < est.ids.length) {
+          const id = est.ids[est.pos]
+          est.pos++
+          if (!est.pedidos[id].r) lote.push(id)
+        }
+        if (lote.length === 0) continue
+        const d = chamarTikTok(seg, acesso, '/order/202309/orders', { ids: lote.join(',') })
+        const ordens = d.orders || []
+        for (let i = 0; i < ordens.length; i++) {
+          const o = ordens[i] || {}
+          const p = est.pedidos[String(o.id || '')]
+          if (!p) continue
+          if (/cancel/i.test(String(o.status || ''))) p.r = 1
+          p.d = (parseInt(o.create_time, 10) || 0) * 1000
+          p.s = {}
+          p.q = 0
+          p.v = 0
+          const itens = o.line_items || []
+          for (let k = 0; k < itens.length; k++) {
+            const it = itens[k] || {}
+            if (est.diag.campos_item.length === 0) est.diag.campos_item = Object.keys(it)
+            // Cada line_item do TikTok é uma unidade.
+            const skuId = String(it.sku_id || '')
+            if (!skuId) continue
+            if (!p.s[skuId]) {
+              p.s[skuId] = {
+                n: 0,
+                sku: String(it.seller_sku || '').trim(),
+                prod: String(it.product_id || ''),
+                nome: String(it.product_name || '').slice(0, 60),
+              }
+            }
+            p.s[skuId].n++
+            p.q++
+            p.v += numero(it.sale_price)
+          }
+        }
+      }
+    }
+
+    // 4) Por SKU: só pedidos de um SKU, sem reembolso/cancelamento.
+    if (est.fase === 'calcular') {
+      const vendasSku = {}
+      const vendidas = {}
+      const infoSku = {}
+      const ids = Object.keys(est.pedidos || {})
+      let usados = 0
+      for (let i = 0; i < ids.length; i++) {
+        const p = est.pedidos[ids[i]]
+        if (!p.s) continue
+        const skus = Object.keys(p.s)
+        for (let k = 0; k < skus.length; k++) {
+          vendidas[skus[k]] = (vendidas[skus[k]] || 0) + p.s[skus[k]].n
+          infoSku[skus[k]] = p.s[skus[k]]
+        }
+        if (skus.length !== 1 || p.q <= 0 || p.r || !(p.v > 0) || !(p.t > 0)) continue
+        usados++
+        const skuId = skus[0]
+        if (!vendasSku[skuId]) vendasSku[skuId] = []
+        vendasSku[skuId].push({ d: p.d || 0, pu: p.v / p.q, ru: p.t / p.q })
+      }
+      est.pedidosLidos = ids.length
+      est.pedidosUsados = usados
+      est.melhores = {}
+      est.semProduto = {}
+      const cache = {}
+      const skuIds = Object.keys(vendasSku)
+      est.skusComVenda = skuIds.length
+      for (let i = 0; i < skuIds.length; i++) {
+        const skuId = skuIds[i]
+        const info = infoSku[skuId] || {}
+        const esc = escolherPrecoRecebido(vendasSku[skuId])
+        if (!esc) continue
+        const r = Number(esc.r.toFixed(2))
+        const pv = Number(esc.p.toFixed(2))
+        if (!(r > 0) || !(pv > 0)) continue
+        let produtoId = ''
+        try {
+          const v = $app.findRecordsByFilter(
+            'produtos_vinculos_anuncios',
+            "empresa_id = {:e} && marketplace = 'tiktok' && anuncio_id = {:a} && variacao_id = {:v}",
+            '',
+            1,
+            0,
+            { e: empresaId, a: info.prod || '', v: skuId },
+          )
+          if (v && v.length > 0) produtoId = v[0].getString('produto_id')
+        } catch (_) {}
+        if (!produtoId && info.sku) {
+          const cands = produtosDoSku(assinanteId, info.sku, cache)
+          if (cands.length === 1) produtoId = cands[0].id
+        }
+        const rotulo = info.sku || skuId
+        if (!produtoId) {
+          if (Object.keys(est.semProduto).length < 300) {
+            est.semProduto[rotulo] = info.nome || info.prod || skuId
+          }
+          est.semProdutoTotal = (est.semProdutoTotal || 0) + 1
+          continue
+        }
+        const atual = est.melhores[produtoId]
+        const unidades = (atual ? atual.u : 0) + (vendidas[skuId] || 0)
+        if (!atual || esc.d > atual.at) {
+          est.melhores[produtoId] = { p: pv, r: r, u: unidades, an: rotulo, at: esc.d }
+        } else {
+          atual.u = unidades
+        }
+      }
+      est.pedidos = {}
+      est.ids = []
+      est.fase = 'gravar'
+      est.gravPos = 0
+    }
+
+    if (est.fase === 'gravar') return gravarCanal(assinanteId, est, 'api_tiktok')
+    return false
+  }
+
   // Avança a rodada do Mercado Livre. Devolve true quando terminou.
   function avancarML(rec, est) {
     const empresaId = rec.getString('empresa_id')
@@ -1224,7 +1573,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
     for (let i = 0; i < recs.length && !tempoAcabou(); i++) {
       const rec = recs[i]
       const marketplace = rec.getString('marketplace')
-      if (marketplace !== 'mercadolivre' && marketplace !== 'amazon') continue
+      if (['mercadolivre', 'amazon', 'tiktok'].indexOf(marketplace) < 0) continue
       let status = rec.getString('status')
 
       // Rodada travada (mais de 6 horas) vira erro.
@@ -1261,7 +1610,12 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
 
       const est = lerEstado(rec)
       try {
-        const terminou = marketplace === 'amazon' ? avancarAmazon(rec, est) : avancarML(rec, est)
+        const terminou =
+          marketplace === 'amazon'
+            ? avancarAmazon(rec, est)
+            : marketplace === 'tiktok'
+              ? avancarTikTok(rec, est)
+              : avancarML(rec, est)
         if (terminou) {
           const sem = Object.keys(est.semProduto || {})
           rec.set('status', 'Concluída')
@@ -1279,6 +1633,10 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
             erros: est.erros || 0,
           }
           // Amazon: o que a API devolveu (para conferir a regra na primeira rodada).
+          if (marketplace === 'tiktok') {
+            resumo.extratos_lidos = (est.extratos || []).length
+            resumo.diagnostico = est.diag || {}
+          }
           if (marketplace === 'amazon') {
             resumo.pedidos_incompletos = est.incompletos || 0
             resumo.diagnostico = est.diag || {}
