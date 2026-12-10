@@ -14,6 +14,13 @@ export interface CanalMargem {
   comissao_percentual?: number | null
   taxa_fixa?: number | null
   despesas_percentual?: number | null
+  /**
+   * Faixa de preço (ex.: TikTok Shop): abaixo deste preço valem comissao_abaixo_limite e
+   * taxa_fixa_abaixo_limite; a partir dele, comissao_percentual e taxa_fixa. 0 = sem faixa.
+   */
+  preco_limite_faixa?: number | null
+  comissao_abaixo_limite?: number | null
+  taxa_fixa_abaixo_limite?: number | null
   /** Regra de preço do canal: preço da empresa do canal + X% (como na Tray). */
   acrescimo_percentual?: number | null
   ordem?: number | null
@@ -46,6 +53,9 @@ export async function salvarCanalMargem(
     comissao_percentual: Number(canal.comissao_percentual) || 0,
     taxa_fixa: Number(canal.taxa_fixa) || 0,
     despesas_percentual: Number(canal.despesas_percentual) || 0,
+    preco_limite_faixa: Number(canal.preco_limite_faixa) || 0,
+    comissao_abaixo_limite: Number(canal.comissao_abaixo_limite) || 0,
+    taxa_fixa_abaixo_limite: Number(canal.taxa_fixa_abaixo_limite) || 0,
     acrescimo_percentual: Number(canal.acrescimo_percentual) || 0,
     ordem: Number(canal.ordem) || 0,
     ativo: canal.ativo !== false,
@@ -185,7 +195,30 @@ export interface ResultadoMargemCanal {
   aliquotaIcmsUsada: number
 }
 
-function fatoresCanal(canal: CanalMargem, impostos: ImpostosVendaPerfil) {
+/** true quando o canal tem faixa de preço e o preço fica abaixo do limite. */
+export function usaFaixaAbaixo(canal: CanalMargem, preco: number): boolean {
+  const limite = Number(canal.preco_limite_faixa) || 0
+  return limite > 0 && (Number(preco) || 0) < limite
+}
+
+/** Comissão (%) e taxa fixa (R$) que valem para o preço, respeitando a faixa do canal. */
+export function comissaoETaxaDoCanal(
+  canal: CanalMargem,
+  preco: number,
+): { comissaoPct: number; taxaFixa: number } {
+  if (usaFaixaAbaixo(canal, preco)) {
+    return {
+      comissaoPct: Number(canal.comissao_abaixo_limite) || 0,
+      taxaFixa: Number(canal.taxa_fixa_abaixo_limite) || 0,
+    }
+  }
+  return {
+    comissaoPct: Number(canal.comissao_percentual) || 0,
+    taxaFixa: Number(canal.taxa_fixa) || 0,
+  }
+}
+
+function fatoresCanal(canal: CanalMargem, impostos: ImpostosVendaPerfil, preco: number) {
   // ICMS fixo do canal (ex.: 1,1% COMPETE) só vale para produto que paga ICMS na venda;
   // ST, isento ou não tributado ficam com ICMS 0 em qualquer canal.
   const aliqIcms = !impostos.tributaIcms
@@ -196,9 +229,10 @@ function fatoresCanal(canal: CanalMargem, impostos: ImpostosVendaPerfil) {
   const reducao = canal.modo_icms === 'perfil' ? impostos.reducaoBcIcms : 0
   const a = ((1 - reducao / 100) * aliqIcms) / 100 // ICMS como fração do preço
   const c = impostos.aliquotaPisCofins / 100 // PIS/COFINS sobre (preço − ICMS)
-  const com = (Number(canal.comissao_percentual) || 0) / 100
+  const { comissaoPct, taxaFixa } = comissaoETaxaDoCanal(canal, preco)
+  const com = comissaoPct / 100
   const desp = (Number(canal.despesas_percentual) || 0) / 100
-  const taxa = Number(canal.taxa_fixa) || 0
+  const taxa = taxaFixa
   return { aliqIcms, a, c, com, desp, taxa }
 }
 
@@ -210,8 +244,8 @@ export function calcularMargemCanal(
   impostos: ImpostosVendaPerfil,
   valorRecebido?: number | null,
 ): ResultadoMargemCanal {
-  const { aliqIcms, a, c, com, desp, taxa } = fatoresCanal(canal, impostos)
   const p = Number(preco) || 0
+  const { aliqIcms, a, c, com, desp, taxa } = fatoresCanal(canal, impostos, p)
   // Impostos sempre sobre o preço (valor da nota), nunca sobre o valor recebido
   const icms = p * a
   const pisCofins = (p - icms) * c
@@ -250,9 +284,22 @@ export function precoParaMargemCanal(
   canal: CanalMargem,
   impostos: ImpostosVendaPerfil,
 ): number | null {
-  const { a, c, com, desp, taxa } = fatoresCanal(canal, impostos)
   const m = (Number(margemDesejada) || 0) / 100
-  const divisor = 1 - a - c * (1 - a) - com - desp - m
-  if (divisor <= 0) return null
-  return Number((((Number(custo) || 0) + taxa) / divisor).toFixed(2))
+  const k = Number(custo) || 0
+  const precoNaFaixa = (precoRef: number): number | null => {
+    const { a, c, com, desp, taxa } = fatoresCanal(canal, impostos, precoRef)
+    const divisor = 1 - a - c * (1 - a) - com - desp - m
+    if (divisor <= 0) return null
+    return Number(((k + taxa) / divisor).toFixed(2))
+  }
+  const limite = Number(canal.preco_limite_faixa) || 0
+  // Faixa de cima (preço >= limite)
+  const acima = precoNaFaixa(Math.max(limite, 1e9))
+  if (limite <= 0) return acima
+  if (acima !== null && acima >= limite) return acima
+  // Resultado ficou abaixo do limite: recalcula com a comissão/taxa da faixa de baixo
+  const abaixo = precoNaFaixa(0)
+  if (abaixo !== null && abaixo < limite) return abaixo
+  // Abaixo do limite não fecha, mas no limite a faixa de cima já dá a margem
+  return acima !== null ? limite : null
 }

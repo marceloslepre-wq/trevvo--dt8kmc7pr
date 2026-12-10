@@ -19,6 +19,8 @@ import {
   listarCanaisMargem,
   obterImpostosVendaDoPerfil,
   precoParaMargemCanal,
+  comissaoETaxaDoCanal,
+  usaFaixaAbaixo,
 } from '@/services/canaisMargem'
 import { listarPrecosCanalDoProduto, salvarPrecoCanal } from '@/services/precosEmpresa'
 import {
@@ -577,11 +579,14 @@ export const MargemPorCanal: React.FC<MargemPorCanalProps> = ({
                       <div className="text-[10px] text-slate-400">
                         ICMS {pct(r.aliquotaIcmsUsada)}
                         {canal.modo_icms === 'perfil' ? ' (perfil)' : ''}
-                        {!r.recebidoInformado && Number(canal.comissao_percentual) > 0
-                          ? ` · comissão ${pct(Number(canal.comissao_percentual))}`
+                        {!r.recebidoInformado && comissaoETaxaDoCanal(canal, r.preco).comissaoPct > 0
+                          ? ` · comissão ${pct(comissaoETaxaDoCanal(canal, r.preco).comissaoPct)}`
                           : ''}
-                        {!r.recebidoInformado && Number(canal.taxa_fixa) > 0
-                          ? ` · taxa ${brl(Number(canal.taxa_fixa))}`
+                        {!r.recebidoInformado && comissaoETaxaDoCanal(canal, r.preco).taxaFixa > 0
+                          ? ` · taxa ${brl(comissaoETaxaDoCanal(canal, r.preco).taxaFixa)}`
+                          : ''}
+                        {!r.recebidoInformado && usaFaixaAbaixo(canal, r.preco)
+                          ? ` (faixa abaixo de ${brl(Number(canal.preco_limite_faixa))})`
                           : ''}
                       </div>
                     </td>

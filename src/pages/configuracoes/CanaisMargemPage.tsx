@@ -83,6 +83,9 @@ export default function CanaisMargemPage() {
         comissao_percentual: 0,
         taxa_fixa: 0,
         despesas_percentual: 0,
+        preco_limite_faixa: 0,
+        comissao_abaixo_limite: 0,
+        taxa_fixa_abaixo_limite: 0,
         ordem: prev.length + 1,
         ativo: true,
       },
@@ -159,7 +162,9 @@ export default function CanaisMargemPage() {
             (zero para ST/isentos); &quot;fixo&quot; usa o percentual informado (ex.: 1,1% de carga
             efetiva com COMPETE-ES). PIS/COFINS sempre vêm do perfil do produto. O preço no canal é
             o preço da loja do canal mais o acréscimo (como a regra de precificação da Tray); cada
-            produto pode ter preço próprio e valor recebido no canal, na aba Preços.
+            produto pode ter preço próprio e valor recebido no canal, na aba Preços. Canais com
+            taxa por faixa de preço (ex.: TikTok Shop: 6% + R$ 6 a partir de R$ 50, 10% + R$ 4
+            abaixo, mais 6% de frete em Despesas) usam o preço limite e as colunas &quot;abaixo&quot;.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -186,6 +191,18 @@ export default function CanaisMargemPage() {
                     <th className="py-2 px-2 w-20">Comissão %</th>
                     <th className="py-2 px-2 w-24">Taxa fixa R$</th>
                     <th className="py-2 px-2 w-20">Despesas %</th>
+                    <th
+                      className="py-2 px-2 w-20"
+                      title="Preço a partir do qual valem Comissão % e Taxa fixa. Abaixo dele valem as duas colunas seguintes. 0 = sem faixa."
+                    >
+                      Faixa: preço limite R$
+                    </th>
+                    <th className="py-2 px-2 w-20" title="Comissão quando o preço fica abaixo do limite">
+                      Comissão abaixo %
+                    </th>
+                    <th className="py-2 px-2 w-24" title="Taxa fixa quando o preço fica abaixo do limite">
+                      Taxa fixa abaixo R$
+                    </th>
                     <th className="py-2 px-2 w-14">Ativo</th>
                     <th className="py-2 pl-2 w-10"></th>
                   </tr>
@@ -283,6 +300,36 @@ export default function CanaisMargemPage() {
                           value={num(l.despesas_percentual)}
                           disabled={!podeEditar}
                           onChange={(e) => alterar(idx, 'despesas_percentual', e.target.value)}
+                          className="h-8 text-xs"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <Input
+                          type="number"
+                          step="0.01"
+                          value={num(l.preco_limite_faixa)}
+                          disabled={!podeEditar}
+                          onChange={(e) => alterar(idx, 'preco_limite_faixa', e.target.value)}
+                          className="h-8 text-xs"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <Input
+                          type="number"
+                          step="0.01"
+                          value={num(l.comissao_abaixo_limite)}
+                          disabled={!podeEditar || !(Number(l.preco_limite_faixa) > 0)}
+                          onChange={(e) => alterar(idx, 'comissao_abaixo_limite', e.target.value)}
+                          className="h-8 text-xs"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <Input
+                          type="number"
+                          step="0.01"
+                          value={num(l.taxa_fixa_abaixo_limite)}
+                          disabled={!podeEditar || !(Number(l.preco_limite_faixa) > 0)}
+                          onChange={(e) => alterar(idx, 'taxa_fixa_abaixo_limite', e.target.value)}
                           className="h-8 text-xs"
                         />
                       </td>

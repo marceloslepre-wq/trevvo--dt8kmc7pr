@@ -12707,6 +12707,24 @@
           "system": false
         },
         {
+          "name": "preco_limite_faixa",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "comissao_abaixo_limite",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "taxa_fixa_abaixo_limite",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
           "name": "ordem",
           "type": "number",
           "required": false,
