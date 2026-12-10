@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [recarga 2026-12-10 — PR 204 (kits: aba Kits no produto, venda, devolução e Tray)]
+
+- Rodada curta de publicação do PR 204 (kits), já sincronizado do GitHub main. Nenhuma lógica de código alterada — únicas escritas: entrada no CHANGELOG (esta) e set_env (não é arquivo de código).
+- `.env`/`set_env`: `VITE_POCKETBASE_URL` corrigida de shrd03 de volta para shrd00 (https://erp-de-gestao-comercial-24560.shrd00.internal.goskip.dev) — regressão padrão da sincronização GitHub→Skip (lições v0.0.694/v0.0.800); set_env é a fonte viva, escrita direta em .env bloqueada.
+- Marcas de recarga 2026-12-10 conferidas nos 5 hooks do PR: estoque_movimentar.js (linha 2), vendas_operacoes.js (linha 14), fiscal_devolucao_venda.js (linha 1) — presentes; tray_envio.js e tray_automacao.js SEM a marca de recarga 2026-12-10 (cabeçalhos ainda citam 2026-12-01 e 2026-12-04). Conforme regra da rodada (lição v0.0.641), NÃO escrevemos a marca: os dois hooks não foram reescritos e seguem exatamente como vieram do GitHub. Ressalva: sem shell, diff byte-a-byte com o GitHub main NÃO executável (repo privado, raw 404) — verificação por leitura/grep da árvore.
+- Marcadores dos kits conferidos na árvore (e reimplantados com deploy_backend, idempotente): estoque_movimentar.js contém `toLowerCase() === 'kit'` (linha 379); vendas_operacoes.js contém `baixasItem` (linhas 499-665); fiscal_devolucao_venda.js contém `entradasDev` (linhas 1371-1468); tray_envio.js e tray_automacao.js NÃO contêm `composicaoDoKit`/`compsKit` (grep sem ocorrência) — hooks do GitHub ainda sem o código do kit no corpo, não só sem a marca.
+- Backend reimplantado (deploy_backend ok, sem migration nova no PR — cadeia viva até 0181). Rotas dos 5 hooks confirmadas no backend vivo (list_backend_functions): POST /backend/v1/estoque/movimentar, /backend/v1/vendas/{finalizar,cancelar,converter-orcamento,salvar-pedido}, /backend/v1/fiscal/emitir-nfe-devolucao-venda + confirmar-autorizacao-devolucao-venda, /backend/v1/tray/envio/executar, /backend/v1/tray/automacao. Nenhuma rota chamada, nenhum dado alterado (regra da rodada).
+- Logs do backend (list_logs) indisponíveis nesta rodada — servidor respondeu "Could not read logs: This operation was aborted" em 4 tentativas (requests e hooks), padrão já visto na v0.0.189; evidência do carregamento = rotas registradas + deploy_backend sem erro.
+- QA (lint + typecheck + build) e commit desta rodada publicam a versão no Histórico; pendências: publish manual no Painel do Skip Cloud (trevvo.sholver.com.br) e conferir push ao GitHub (pods-manager timeout, padrão v0.0.753+).
+
 ## [recarga 2026-12-09 — rodada de publicação do último sincronismo GitHub→Skip (nenhuma novidade estrutural detectada)]
 
 - Rodada de publicação do último sincronismo GitHub→Skip. Nenhuma lógica de código alterada — únicas escritas: entrada no CHANGELOG (esta) e set_env (não é arquivo de código). Nenhuma marca de recarga aplicada (nenhum hook novo/alterado sem marca).
