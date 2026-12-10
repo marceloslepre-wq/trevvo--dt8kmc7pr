@@ -1,4 +1,5 @@
 /**
+ * [recarga 2026-12-10 — kits: tipo "Kit" passa a expandir a composição]
  * Hook do serviço central de movimentação de estoque
  * Endpoint: POST /estoque/movimentar
  *
@@ -374,7 +375,8 @@ routerAdd('POST', '/backend/v1/estoque/movimentar', (c) => {
         const controlaEstoque = prod.getBool('controla_estoque')
         const controlaLote = prod.getBool('controla_lote_validade')
 
-        if (tipoProduto === 'kit') {
+        // O cadastro grava "Kit" (maiúsculo); antes comparava 'kit' e o kit nunca era expandido.
+        if (String(tipoProduto || '').toLowerCase() === 'kit') {
           // Explode itens do kit
           const kitItens = txApp.findRecordsByFilter(
             'produtos_kit_itens',
