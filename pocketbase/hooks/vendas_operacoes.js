@@ -534,146 +534,146 @@ routerAdd(
 
           let custoTotalItem = 0
           for (let bx = 0; bx < baixasItem.length; bx++) {
-          const prod = baixasItem[bx].prod
-          const prodId = baixasItem[bx].prodId
-          const qtd = baixasItem[bx].qtd
-          const descProd = prod.getString('descricao') || `Produto ${prodId}`
-          const controlaEstoque = prod.getBool('controla_estoque')
-          const controlaLote = prod.getBool('controla_lote_validade')
+            const prod = baixasItem[bx].prod
+            const prodId = baixasItem[bx].prodId
+            const qtd = baixasItem[bx].qtd
+            const descProd = prod.getString('descricao') || `Produto ${prodId}`
+            const controlaEstoque = prod.getBool('controla_estoque')
+            const controlaLote = prod.getBool('controla_lote_validade')
 
-          // Movimentação de estoque se controla_estoque
-          let custoMedioAtual = prod.getFloat('preco_custo') || 0
-          let saldoAnterior = 0
-          let saldoRec = null
+            // Movimentação de estoque se controla_estoque
+            let custoMedioAtual = prod.getFloat('preco_custo') || 0
+            let saldoAnterior = 0
+            let saldoRec = null
 
-          const saldosExistentes = txApp.findRecordsByFilter(
-            'estoque_saldos',
-            `empresa_id = '${empresaId}' && produto_id = '${prodId}'`,
-            '',
-            1,
-            0,
-          )
+            const saldosExistentes = txApp.findRecordsByFilter(
+              'estoque_saldos',
+              `empresa_id = '${empresaId}' && produto_id = '${prodId}'`,
+              '',
+              1,
+              0,
+            )
 
-          if (saldosExistentes.length > 0) {
-            saldoRec = saldosExistentes[0]
-            saldoAnterior = saldoRec.getFloat('quantidade') || 0
-            custoMedioAtual = saldoRec.getFloat('custo_medio') || custoMedioAtual
-          } else if (controlaEstoque) {
-            saldoRec = new Record(saldosCol)
-            saldoRec.set('empresa_id', empresaId)
-            saldoRec.set('produto_id', prodId)
-            saldoRec.set('quantidade', 0)
-            saldoRec.set('custo_medio', custoMedioAtual)
-            saldoRec.set('valor_total', 0)
-            saldoRec.set('ativo', true)
-            saldoRec.set('created_by', userId)
-          }
-
-          if (controlaEstoque) {
-            const saldoPosterior = saldoAnterior - qtd
-            if (saldoPosterior < 0 && !permiteVenderSemEstoque) {
-              throw new Error(
-                `Produto "${descProd}": saldo insuficiente (${saldoAnterior.toFixed(4)}) para atender a venda de ${qtd.toFixed(4)}. Empresa bloqueia venda sem estoque.`,
-              )
+            if (saldosExistentes.length > 0) {
+              saldoRec = saldosExistentes[0]
+              saldoAnterior = saldoRec.getFloat('quantidade') || 0
+              custoMedioAtual = saldoRec.getFloat('custo_medio') || custoMedioAtual
+            } else if (controlaEstoque) {
+              saldoRec = new Record(saldosCol)
+              saldoRec.set('empresa_id', empresaId)
+              saldoRec.set('produto_id', prodId)
+              saldoRec.set('quantidade', 0)
+              saldoRec.set('custo_medio', custoMedioAtual)
+              saldoRec.set('valor_total', 0)
+              saldoRec.set('ativo', true)
+              saldoRec.set('created_by', userId)
             }
 
-            // Alocação de lotes por FEFO se o produto controla lote
-            const alocacoes = []
-            if (controlaLote) {
-              const itemLoteId = baixasItem[bx].loteId
-              if (itemLoteId) {
-                const lRec = txApp.findRecordById('lotes', itemLoteId)
-                if (!lRec || !lRec.getBool('ativo')) {
-                  throw new Error(
-                    `Lote informado para o produto "${descProd}" não encontrado ou inativo.`,
-                  )
-                }
-                const sLote = lRec.getFloat('quantidade') || 0
-                if (sLote < qtd && !permiteVenderSemEstoque) {
-                  throw new Error(
-                    `Lote ${lRec.getString('numero_lote')} tem saldo insuficiente (${sLote.toFixed(4)}) para a quantidade de ${qtd.toFixed(4)}.`,
-                  )
-                }
-                lRec.set('quantidade', sLote - qtd)
-                lRec.set('updated_by', userId)
-                txApp.save(lRec)
-                alocacoes.push({ lote_id: lRec.id, qtd })
-              } else {
-                // FEFO automático
-                const lotesDisponiveis = txApp.findRecordsByFilter(
-                  'lotes',
-                  `empresa_id = '${empresaId}' && produto_id = '${prodId}' && ativo = true && quantidade > 0`,
-                  'data_validade,created',
+            if (controlaEstoque) {
+              const saldoPosterior = saldoAnterior - qtd
+              if (saldoPosterior < 0 && !permiteVenderSemEstoque) {
+                throw new Error(
+                  `Produto "${descProd}": saldo insuficiente (${saldoAnterior.toFixed(4)}) para atender a venda de ${qtd.toFixed(4)}. Empresa bloqueia venda sem estoque.`,
                 )
-                if (lotesDisponiveis.length === 0 && !permiteVenderSemEstoque) {
-                  throw new Error(
-                    `Produto "${descProd}": nenhum lote com saldo disponível para atender a saída.`,
-                  )
-                }
+              }
 
-                let qtdRestante = qtd
-                for (let li = 0; li < lotesDisponiveis.length && qtdRestante > 0; li++) {
-                  const lRec = lotesDisponiveis[li]
+              // Alocação de lotes por FEFO se o produto controla lote
+              const alocacoes = []
+              if (controlaLote) {
+                const itemLoteId = baixasItem[bx].loteId
+                if (itemLoteId) {
+                  const lRec = txApp.findRecordById('lotes', itemLoteId)
+                  if (!lRec || !lRec.getBool('ativo')) {
+                    throw new Error(
+                      `Lote informado para o produto "${descProd}" não encontrado ou inativo.`,
+                    )
+                  }
                   const sLote = lRec.getFloat('quantidade') || 0
-                  const descLote = Math.min(sLote, qtdRestante)
-                  lRec.set('quantidade', sLote - descLote)
+                  if (sLote < qtd && !permiteVenderSemEstoque) {
+                    throw new Error(
+                      `Lote ${lRec.getString('numero_lote')} tem saldo insuficiente (${sLote.toFixed(4)}) para a quantidade de ${qtd.toFixed(4)}.`,
+                    )
+                  }
+                  lRec.set('quantidade', sLote - qtd)
                   lRec.set('updated_by', userId)
                   txApp.save(lRec)
-                  alocacoes.push({ lote_id: lRec.id, qtd: descLote })
-                  qtdRestante -= descLote
-                }
-
-                if (qtdRestante > 0.0001 && !permiteVenderSemEstoque) {
-                  throw new Error(
-                    `Produto "${descProd}": saldo insuficiente nos lotes (${qtd - qtdRestante} atendido de ${qtd}).`,
+                  alocacoes.push({ lote_id: lRec.id, qtd })
+                } else {
+                  // FEFO automático
+                  const lotesDisponiveis = txApp.findRecordsByFilter(
+                    'lotes',
+                    `empresa_id = '${empresaId}' && produto_id = '${prodId}' && ativo = true && quantidade > 0`,
+                    'data_validade,created',
                   )
+                  if (lotesDisponiveis.length === 0 && !permiteVenderSemEstoque) {
+                    throw new Error(
+                      `Produto "${descProd}": nenhum lote com saldo disponível para atender a saída.`,
+                    )
+                  }
+
+                  let qtdRestante = qtd
+                  for (let li = 0; li < lotesDisponiveis.length && qtdRestante > 0; li++) {
+                    const lRec = lotesDisponiveis[li]
+                    const sLote = lRec.getFloat('quantidade') || 0
+                    const descLote = Math.min(sLote, qtdRestante)
+                    lRec.set('quantidade', sLote - descLote)
+                    lRec.set('updated_by', userId)
+                    txApp.save(lRec)
+                    alocacoes.push({ lote_id: lRec.id, qtd: descLote })
+                    qtdRestante -= descLote
+                  }
+
+                  if (qtdRestante > 0.0001 && !permiteVenderSemEstoque) {
+                    throw new Error(
+                      `Produto "${descProd}": saldo insuficiente nos lotes (${qtd - qtdRestante} atendido de ${qtd}).`,
+                    )
+                  }
                 }
+              } else {
+                alocacoes.push({ lote_id: '', qtd })
               }
-            } else {
-              alocacoes.push({ lote_id: '', qtd })
+
+              // Atualiza saldo consolidado
+              saldoRec.set('quantidade', saldoPosterior)
+              saldoRec.set('valor_total', Math.max(0, saldoPosterior * custoMedioAtual))
+              saldoRec.set('data_ultima_saida', new Date().toISOString())
+              saldoRec.set('updated_by', userId)
+              txApp.save(saldoRec)
+
+              // Gravar movimentos Kardex
+              let saldoLinha = saldoAnterior
+              for (let a = 0; a < alocacoes.length; a++) {
+                const aloc = alocacoes[a]
+                const saldoPosLinha = saldoLinha - aloc.qtd
+                const mov = new Record(movsCol)
+                mov.set('empresa_id', empresaId)
+                mov.set('produto_id', prodId)
+                mov.set('data_movimento', new Date().toISOString())
+                mov.set('tipo', 'Saída')
+                mov.set('origem', 'VENDA')
+                mov.set('quantidade', aloc.qtd)
+                mov.set('custo_unitario', custoMedioAtual)
+                mov.set('valor_total', aloc.qtd * custoMedioAtual)
+                mov.set('saldo_anterior', saldoLinha)
+                mov.set('saldo_posterior', saldoPosLinha)
+                mov.set('custo_medio_anterior', custoMedioAtual)
+                mov.set('custo_medio_posterior', custoMedioAtual)
+                if (aloc.lote_id) mov.set('lote_id', aloc.lote_id)
+                mov.set('documento_tipo', 'Venda')
+                mov.set('documento_id', vendaId)
+                mov.set('documento_numero', String(docNumero))
+                mov.set('motivo', `Saída por Venda #${docNumero}${baixasItem[bx].kitTexto}`)
+                mov.set('usuario_id', userId)
+                mov.set('estornado', false)
+                mov.set('ativo', true)
+                mov.set('created_by', userId)
+                mov.set('updated_by', userId)
+                txApp.save(mov)
+                saldoLinha = saldoPosLinha
+              }
             }
 
-            // Atualiza saldo consolidado
-            saldoRec.set('quantidade', saldoPosterior)
-            saldoRec.set('valor_total', Math.max(0, saldoPosterior * custoMedioAtual))
-            saldoRec.set('data_ultima_saida', new Date().toISOString())
-            saldoRec.set('updated_by', userId)
-            txApp.save(saldoRec)
-
-            // Gravar movimentos Kardex
-            let saldoLinha = saldoAnterior
-            for (let a = 0; a < alocacoes.length; a++) {
-              const aloc = alocacoes[a]
-              const saldoPosLinha = saldoLinha - aloc.qtd
-              const mov = new Record(movsCol)
-              mov.set('empresa_id', empresaId)
-              mov.set('produto_id', prodId)
-              mov.set('data_movimento', new Date().toISOString())
-              mov.set('tipo', 'Saída')
-              mov.set('origem', 'VENDA')
-              mov.set('quantidade', aloc.qtd)
-              mov.set('custo_unitario', custoMedioAtual)
-              mov.set('valor_total', aloc.qtd * custoMedioAtual)
-              mov.set('saldo_anterior', saldoLinha)
-              mov.set('saldo_posterior', saldoPosLinha)
-              mov.set('custo_medio_anterior', custoMedioAtual)
-              mov.set('custo_medio_posterior', custoMedioAtual)
-              if (aloc.lote_id) mov.set('lote_id', aloc.lote_id)
-              mov.set('documento_tipo', 'Venda')
-              mov.set('documento_id', vendaId)
-              mov.set('documento_numero', String(docNumero))
-              mov.set('motivo', `Saída por Venda #${docNumero}${baixasItem[bx].kitTexto}`)
-              mov.set('usuario_id', userId)
-              mov.set('estornado', false)
-              mov.set('ativo', true)
-              mov.set('created_by', userId)
-              mov.set('updated_by', userId)
-              txApp.save(mov)
-              saldoLinha = saldoPosLinha
-            }
-          }
-
-          custoTotalItem += qtd * custoMedioAtual
+            custoTotalItem += qtd * custoMedioAtual
           }
 
           // Atualizar custo do item (kit = soma do custo dos itens)
