@@ -23,8 +23,8 @@ import {
 
 interface Props {
   empresaId: string
-  /** 'mercadolivre' (padrão), 'shopee' ou 'amazon'. */
-  marketplace?: 'mercadolivre' | 'shopee' | 'amazon'
+  /** 'mercadolivre' (padrão), 'shopee', 'amazon' ou 'tiktok'. */
+  marketplace?: 'mercadolivre' | 'shopee' | 'amazon' | 'tiktok'
 }
 
 const SITUACOES = [
@@ -55,7 +55,16 @@ function corSituacao(s: string): 'destructive' | 'default' | 'secondary' {
  * Somente leitura: nada é alterado no Mercado Livre.
  */
 export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'mercadolivre' }) => {
-  const nomeCanal = marketplace === 'amazon' ? 'Amazon' : marketplace === 'shopee' ? 'Shopee' : 'ML'
+  const nomeCanal =
+    marketplace === 'amazon'
+      ? 'Amazon'
+      : marketplace === 'shopee'
+        ? 'Shopee'
+        : marketplace === 'tiktok'
+          ? 'TikTok'
+          : 'ML'
+  // Sem vendidos por anúncio na API (Amazon e TikTok): ordena pelo que trava venda e pelo saldo.
+  const semVendidos = marketplace === 'amazon' || marketplace === 'tiktok'
   const [linhas, setLinhas] = useState<AnuncioComProblema[]>([])
   const [execucao, setExecucao] = useState<ExecucaoSaude | null>(null)
   const [carregando, setCarregando] = useState(true)
@@ -125,7 +134,7 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
 
   const visiveis = useMemo(() => {
     const lista = filtro === 'Todas' ? linhas : linhas.filter((l) => l.situacao === filtro)
-    if (marketplace !== 'amazon') return lista
+    if (!semVendidos) return lista
     // Amazon (sem vendidos por anúncio): primeiro o que trava venda, depois o maior saldo
     // no Trevvo, que é o que mais custa venda perdida.
     const peso = (s: string) => (s === 'Cadastro recusado' ? 1 : 0)
@@ -135,7 +144,7 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
         (a, b) =>
           peso(a.situacao) - peso(b.situacao) || (b.estoque_trevvo || 0) - (a.estoque_trevvo || 0),
       )
-  }, [linhas, filtro, marketplace])
+  }, [linhas, filtro, semVendidos])
 
   return (
     <Card ref={cartaoRef} id="saude-anuncios">
@@ -151,6 +160,15 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
             Trevvo nesta empresa. O produto de cada anúncio vem do vínculo pelo SKU da Amazon
             (vínculos não são criados automáticos, porque os SKUs da Amazon não seguem o código do
             Trevvo). Nada é alterado na Amazon nem na Tray.
+          </CardDescription>
+        ) : marketplace === 'tiktok' ? (
+          <CardDescription>
+            Todo dia às 6h o Trevvo confere os anúncios do TikTok Shop e lista os reprovados na
+            análise, os desativados ou congelados pelo TikTok, os desativados pelo vendedor e os sem
+            estoque no TikTok que têm saldo no Trevvo nesta empresa. Anúncios de produtos suspensos
+            no Trevvo não entram. Na mesma conferência, o Trevvo cria o vínculo do anúncio com o
+            produto quando o SKU do vendedor é o código (ou a referência) do produto (vínculos já
+            existentes não mudam). Nada é alterado no TikTok nem na Tray.
           </CardDescription>
         ) : marketplace === 'shopee' ? (
           <CardDescription>
@@ -229,7 +247,7 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
                   <TableHead>Anúncio</TableHead>
                   <TableHead>Situação</TableHead>
                   <TableHead>Motivo e o que fazer</TableHead>
-                  {marketplace !== 'amazon' && (
+                  {!semVendidos && (
                     <TableHead className="text-right">Vendidos</TableHead>
                   )}
                   <TableHead className="text-right">Estoque {nomeCanal}</TableHead>
@@ -268,7 +286,7 @@ export const SaudeAnuncios: React.FC<Props> = ({ empresaId, marketplace = 'merca
                       <div>{l.motivo}</div>
                       <div className="mt-1 text-muted-foreground">{l.acao_sugerida}</div>
                     </TableCell>
-                    {marketplace !== 'amazon' && (
+                    {!semVendidos && (
                       <TableCell className="text-right">{l.vendidos || 0}</TableCell>
                     )}
                     <TableCell className="text-right">{l.estoque_canal || 0}</TableCell>
