@@ -51,6 +51,17 @@ export interface CelulaMargem {
   atualizadoEm: string
   /** Dados gravados há mais de DIAS_DADOS_ANTIGOS dias. */
   antigo: boolean
+  /** Canal de marketplace (tem comissão/taxa/despesas) sem nada gravado: produto sem anúncio. */
+  semAnuncio: boolean
+}
+
+/** Canal com comissão, taxa ou despesas = marketplace: sem dado gravado, não há anúncio. */
+export function canalExigeAnuncio(canal: CanalMargem): boolean {
+  return (
+    (Number(canal.comissao_percentual) || 0) > 0 ||
+    (Number(canal.taxa_fixa) || 0) > 0 ||
+    (Number(canal.despesas_percentual) || 0) > 0
+  )
 }
 
 /** Preço/valor recebido gravado há mais que isto é marcado como antigo no relatório. */
@@ -252,12 +263,15 @@ export async function carregarBaseMargens(params: {
       const temDados = !!g && (precoGravado !== null || recebido !== null)
       const atualizadoEm = temDados ? g?.precos_atualizados_em || g?.updated || '' : ''
       const tempo = atualizadoEm ? new Date(atualizadoEm.replace(' ', 'T')).getTime() : NaN
+      const semAnuncio = !temDados && canalExigeAnuncio(canal)
       celulas[canalId] = {
         canalId,
         temDados,
         precoProprio: precoGravado !== null,
         r,
-        faixa: produto.custo > 0 && preco > 0 ? faixaMargem(r.margemSobreRecebido) : null,
+        faixa:
+          !semAnuncio && produto.custo > 0 && preco > 0 ? faixaMargem(r.margemSobreRecebido) : null,
+        semAnuncio,
         unidades,
         faturamento,
         vendasEm: g?.vendas_atualizadas_em || '',

@@ -28,6 +28,10 @@ interface Resumo {
   pedidos_lidos?: number
   pedidos_usados?: number
   skus_com_venda?: number
+  mantidos_preco_digitado?: number
+  limpos?: number
+  /** Versão do código que fez a rodada (para conferir se o Skip recarregou o hook). */
+  versao?: string
   diferencas?: {
     codigo: string
     nome: string
@@ -99,21 +103,25 @@ export const AtualizacaoPrecosCanal: React.FC<{
   marketplace: Marketplace
 }> = ({ empresaId, marketplace }) => {
   const [auto, setAuto] = useState<Automacao | null>(null)
+  const [versaoHook, setVersaoHook] = useState('')
   const [carregando, setCarregando] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [verSkus, setVerSkus] = useState(false)
 
   const chamar = useCallback(
     async (acao: 'estado' | 'salvar' | 'executar_agora', ativo?: boolean) => {
-      const r = await pb.send<{ sucesso: boolean; automacao: Automacao; mensagem?: string }>(
-        '/backend/v1/precos-canal/automacao',
-        {
-          method: 'POST',
-          body: { empresa_id: empresaId, marketplace, acao, ativo },
-          requestKey: null,
-        },
-      )
+      const r = await pb.send<{
+        sucesso: boolean
+        automacao: Automacao
+        mensagem?: string
+        versao_hook?: string
+      }>('/backend/v1/precos-canal/automacao', {
+        method: 'POST',
+        body: { empresa_id: empresaId, marketplace, acao, ativo },
+        requestKey: null,
+      })
       setAuto(r.automacao)
+      if (r.versao_hook) setVersaoHook(r.versao_hook)
       return r
     },
     [empresaId, marketplace],
@@ -288,6 +296,14 @@ export const AtualizacaoPrecosCanal: React.FC<{
               {resumo.produtos_gravados || 0} produtos gravados ({resumo.alterados || 0} com valor
               diferente do anterior, {resumo.novos || 0} novos no canal).
               {resumo.erros ? ` ${resumo.erros} leituras com falha.` : ''}
+              {resumo.mantidos_preco_digitado
+                ? ` ${resumo.mantidos_preco_digitado} com preço digitado mantido (sem venda no preço novo).`
+                : ''}
+              {resumo.limpos ? ` ${resumo.limpos} zerados (SKU de outro produto).` : ''}
+            </p>
+            <p className="text-[11px] text-slate-400">
+              Rodada feita pela versão {resumo.versao || 'antiga (antes de 11/12)'}
+              {versaoHook ? ` · servidor agora: ${versaoHook}` : ''}
             </p>
             {(resumo.sem_produto || 0) > 0 && (
               <p className="text-amber-700">

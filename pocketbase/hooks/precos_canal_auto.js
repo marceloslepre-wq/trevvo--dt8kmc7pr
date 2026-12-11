@@ -48,6 +48,9 @@
  * Preço digitado na aba Preços (origem 'manual') mais novo que as vendas: Amazon e TikTok NÃO
  *   gravam por cima com vendas do preço antigo. Só gravam quando há venda depois da mudança
  *   no preço digitado (±1%): preço = digitado, recebido = mediana dessas vendas.
+ * Mercado Livre: produto de um anúncio cuja leitura falhou (envio/tarifa) não é mais zerado
+ *   como "SKU repetido de outro produto" (est.casados).
+ * [recarga 2026-12-11 — ML casados + versão no resumo; versao_hook ml-casados-2026-12-11]
  * [recarga 2026-12-10b — manual protegido em Amazon/TikTok; versao_hook manual-2026-12-10]
  * [recarga 2026-12-10 — TikTok Shop; versao_hook tiktok-2026-12-10]
  * [recarga 2026-12-09 — PR 195: Amazon Finances v2024-06-19, ML SKU repetido; versao_hook pr195]
@@ -229,7 +232,7 @@ routerAdd(
       if (acao === 'estado') {
         return c.json(200, {
           sucesso: true,
-          versao_hook: 'manual-2026-12-10',
+          versao_hook: 'ml-casados-2026-12-11',
           automacao: paraResposta(rec),
         })
       }
@@ -262,7 +265,7 @@ routerAdd(
       $app.save(rec)
       return c.json(200, {
         sucesso: true,
-        versao_hook: 'manual-2026-12-10',
+        versao_hook: 'ml-casados-2026-12-11',
         automacao: paraResposta(rec),
       })
     } catch (err) {
@@ -540,6 +543,33 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
       const sp = chamarML('/items/' + itemId + '/sale_price?context=channel_marketplace', ctx.token)
       if (sp.status === 200 && sp.dados && Number(sp.dados.amount) > 0) {
         precoAtual = Number(sp.dados.amount)
+      }
+    }
+
+    // Produtos deste anúncio (vínculo ou SKU + título), marcados antes de qualquer leitura que
+    // possa falhar: assim o limparAntigos não zera um produto só porque a leitura do envio ou
+    // da tarifa do anúncio dele falhou nesta rodada.
+    {
+      const skuPre =
+        skuDosAtributos(item.attributes) || String(item.seller_custom_field || '').trim()
+      const vincPre = vinculosDoAnuncio(ctx.empresaId, itemId)
+      const listaPre = []
+      if (variacoes.length === 0) listaPre.push({ vid: '', sku: skuPre })
+      for (let v = 0; v < variacoes.length; v++) {
+        const va = variacoes[v] || {}
+        const skuVa = skuDosAtributos(va.attributes) || String(va.seller_custom_field || '').trim()
+        listaPre.push({ vid: String(va.id || ''), sku: skuVa || skuPre })
+      }
+      if (!est.casados) est.casados = {}
+      for (let a = 0; a < listaPre.length; a++) {
+        let prods = vincPre[listaPre[a].vid] || vincPre[''] || []
+        if (prods.length === 0) {
+          prods = escolherPorTitulo(
+            produtosDoSku(ctx.assinanteId, listaPre[a].sku, caches.sku),
+            item.title,
+          )
+        }
+        for (let k = 0; k < prods.length; k++) est.casados[prods[k]] = 1
       }
     }
 
@@ -1588,6 +1618,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
       const produtoId = ids[est.limparPos]
       est.limparPos++
       if (est.melhores && est.melhores[produtoId]) continue
+      if (est.casados && est.casados[produtoId]) continue
       try {
         const reg = $app.findFirstRecordByFilter(
           'produtos_precos_canal',
@@ -1673,6 +1704,8 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
             novos: est.novos || 0,
             alterados: est.alterados || 0,
             mantidos_preco_digitado: est.mantidosManual || 0,
+            limpos: est.limpos || 0,
+            versao: 'ml-casados-2026-12-11',
             sem_produto: est.semProdutoTotal || 0,
             skus_sem_produto: sem.slice(0, 60).map((s) => ({ sku: s, anuncio: est.semProduto[s] })),
             diferencas: diferencasParaResumo(est),
