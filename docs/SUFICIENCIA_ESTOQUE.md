@@ -39,3 +39,13 @@ Responda sempre e somente com JSON válido no formato pedido na mensagem, com ex
 
 O Trevvo limita a quantidade do agente ao dobro da maior sugestão calculada (mais 5). A quantidade do agente é
 só sugestão: o comprador edita, aceita ou não, e gera os pedidos em Rascunho (um por fornecedor).
+
+## Correções 11/12/2026
+
+- Filtros (componente comum `FiltrosRelatorio`): as listas de opções (grupos, categorias, marcas,
+  produtos, fornecedores...) carregam em paralelo e cada uma sozinha. Antes, fornecedores só
+  carregava depois dos 6 mil+ produtos (~38 s) e a busca mostrava "Nenhum item encontrado".
+  Produtos agora vêm só com os campos da lista. Enquanto carrega, a lista mostra "Carregando a lista...".
+- Tela: depois da primeira carga, mudar qualquer filtro (empresa, período, grupo, categoria, marca,
+  fornecedor, produto, dias, prazo) atualiza o relatório sozinho (0,8 s depois), sem depender do botão.
+- Hook: produtos e fornecedores filtrados pelo assinante das empresas consultadas.

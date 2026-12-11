@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -132,6 +132,37 @@ export const SuficienciaEstoquePage: React.FC = () => {
       carregar()
     }
   }, [filtros.empresas_ids, carregouInicial, carregar])
+
+  // Depois da primeira carga, qualquer mudança de filtro (empresas, período, grupo,
+  // categoria, marca, fornecedor, produto, dias, prazo) atualiza o relatório sozinha,
+  // para a tabela nunca ficar mostrando o resultado de outro filtro.
+  const chaveFiltros = JSON.stringify([
+    filtros.empresas_ids || [],
+    filtros.periodo?.dataInicio || '',
+    filtros.periodo?.dataFim || '',
+    filtros.grupos_ids || [],
+    filtros.categorias_ids || [],
+    filtros.marcas_ids || [],
+    filtros.fornecedores_produto_ids || [],
+    filtros.produtos_ids || [],
+    diasCobertura,
+    prazoEntrega,
+  ])
+  const ultimaChave = useRef<string | null>(null)
+  useEffect(() => {
+    if (!carregouInicial) return
+    if (ultimaChave.current === null) {
+      ultimaChave.current = chaveFiltros
+      return
+    }
+    if (ultimaChave.current === chaveFiltros) return
+    const t = setTimeout(() => {
+      ultimaChave.current = chaveFiltros
+      carregar()
+    }, 800)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveFiltros, carregouInicial])
 
   const quantidadeDe = useCallback(
     (p: ItemSuficiencia) => {
