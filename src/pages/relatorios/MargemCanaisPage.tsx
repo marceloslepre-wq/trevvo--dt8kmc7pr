@@ -83,6 +83,8 @@ export const MargemCanaisPage: React.FC = () => {
   const [busca, setBusca] = useState('')
   const [soComVenda, setSoComVenda] = useState(false)
   const [incluirAtivos, setIncluirAtivos] = useState(false)
+  /** Produtos suspensos (inativos no cadastro) ficam fora da lista e das contagens. */
+  const [mostrarSuspensos, setMostrarSuspensos] = useState(false)
   const [limite, setLimite] = useState(POR_PAGINA)
 
   const setParam = (chave: string, valor: string) => {
@@ -158,7 +160,10 @@ export const MargemCanaisPage: React.FC = () => {
     void ler('marcas', 'id,nome').then(setMarcas)
   }, [])
 
-  const resumo = useMemo(() => (base ? resumirPorCanal(base) : []), [base])
+  const resumo = useMemo(
+    () => (base ? resumirPorCanal(base, { somenteAtivos: !mostrarSuspensos }) : []),
+    [base, mostrarSuspensos],
+  )
   const canaisVisiveis = useMemo(
     () => (base ? base.canais.filter((c) => !canalId || c.id === canalId) : []),
     [base, canalId],
@@ -184,6 +189,7 @@ export const MargemCanaisPage: React.FC = () => {
     const termo = busca.trim().toLowerCase()
     const lista = base.linhas.filter((l) => {
       const p = l.produto
+      if (!mostrarSuspensos && !p.ativo) return false
       if (grupoId && p.grupoId !== grupoId) return false
       if (categoriaId && p.categoriaId !== categoriaId) return false
       if (marcaId && p.marcaId !== marcaId) return false
@@ -224,6 +230,7 @@ export const MargemCanaisPage: React.FC = () => {
     marcaId,
     canalId,
     incluirAtivos,
+    mostrarSuspensos,
     soComVenda,
     faixa,
     ordem,
@@ -522,6 +529,17 @@ export const MargemCanaisPage: React.FC = () => {
           />
           Incluir ativos sem preço no canal
         </label>
+        <label
+          className="flex items-center gap-1.5 text-xs text-slate-600"
+          title="Produtos suspensos (Ativo desligado no cadastro) ficam fora da lista e das contagens dos canais"
+        >
+          <input
+            type="checkbox"
+            checked={mostrarSuspensos}
+            onChange={(e) => setMostrarSuspensos(e.target.checked)}
+          />
+          Mostrar suspensos
+        </label>
       </div>
 
       {carregando && !base ? (
@@ -559,7 +577,14 @@ export const MargemCanaisPage: React.FC = () => {
                     {l.produto.codigo}
                   </td>
                   <td className="p-2 overflow-hidden">
-                    <div className="font-medium text-slate-800 truncate">{l.produto.descricao}</div>
+                    <div className="font-medium text-slate-800 truncate">
+                      {!l.produto.ativo && (
+                        <span className="mr-1 rounded bg-slate-200 px-1 text-[10px] font-semibold text-slate-600">
+                          suspenso
+                        </span>
+                      )}
+                      {l.produto.descricao}
+                    </div>
                     {!l.produto.ativo && (
                       <span className="text-[10px] text-slate-400">inativo</span>
                     )}
