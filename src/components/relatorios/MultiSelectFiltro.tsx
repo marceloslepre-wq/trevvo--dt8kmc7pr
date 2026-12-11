@@ -26,6 +26,8 @@ export interface MultiSelectFiltroProps {
   className?: string
   icone?: React.ComponentType<{ className?: string; size?: number }>
   buscaPlaceholder?: string
+  /** Lista ainda carregando: mostra "Carregando..." em vez de "Nenhum item encontrado". */
+  carregando?: boolean
 }
 
 export const MultiSelectFiltro: React.FC<MultiSelectFiltroProps> = ({
@@ -38,6 +40,7 @@ export const MultiSelectFiltro: React.FC<MultiSelectFiltroProps> = ({
   className,
   icone: Icone,
   buscaPlaceholder = 'Pesquisar...',
+  carregando = false,
 }) => {
   const [aberto, setAberto] = useState(false)
   const [busca, setBusca] = useState('')
@@ -175,7 +178,11 @@ export const MultiSelectFiltro: React.FC<MultiSelectFiltroProps> = ({
           {/* Lista de Opções */}
           <div className="max-h-56 overflow-y-auto space-y-0.5 text-xs">
             {opcoesFiltradas.length === 0 ? (
-              <div className="py-4 text-center text-slate-400 text-xs">Nenhum item encontrado</div>
+              <div className="py-4 text-center text-slate-400 text-xs">
+                {carregando && opcoes.length === 0
+                  ? 'Carregando a lista...'
+                  : 'Nenhum item encontrado'}
+              </div>
             ) : (
               opcoesFiltradas.slice(0, LIMITE_LISTA).map((op) => {
                 const selecionado = valoresSelecionados.includes(op.id)

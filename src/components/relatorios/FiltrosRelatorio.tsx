@@ -123,6 +123,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
   const [opcoesMarcas, setOpcoesMarcas] = useState<ItemOpcaoFiltro[]>([])
   const [opcoesProdutos, setOpcoesProdutos] = useState<ItemOpcaoFiltro[]>([])
   const [opcoesFornecedores, setOpcoesFornecedores] = useState<ItemOpcaoFiltro[]>([])
+  const [carregandoOpcoes, setCarregandoOpcoes] = useState(false)
   const [opcoesClientes, setOpcoesClientes] = useState<ItemOpcaoFiltro[]>([])
   const [opcoesVendedores, setOpcoesVendedores] = useState<ItemOpcaoFiltro[]>([])
   const [opcoesOperadoresCaixa, setOpcoesOperadoresCaixa] = useState<ItemOpcaoFiltro[]>([])
@@ -196,213 +197,274 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
   useEffect(() => {
     let ativo = true
     async function carregarDadosFiltros() {
-      try {
-        // Grupos e Categorias
-        if (usaFiltro('produto_grupos_categorias')) {
-          const gList = await pb.collection('grupos').getFullList({
-            filter: 'ativo = true',
-            sort: 'codigo,nome',
-            requestKey: null,
-          })
-          const cList = await pb.collection('categorias').getFullList({
-            filter: 'ativo = true',
-            sort: 'codigo,nome',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesGrupos(
-              gList.map((g) => ({
-                id: g.id,
-                label: `${g.codigo ? `[${g.codigo}] ` : ''}${g.nome}`,
-              })),
-            )
-            setOpcoesCategorias(
-              cList.map((c) => ({
-                id: c.id,
-                label: `${c.codigo ? `[${c.codigo}] ` : ''}${c.nome}`,
-                grupoId: c.grupo_id,
-              })),
-            )
-          }
+      // Cada lista carrega sozinha e em paralelo: uma lista lenta ou com erro
+      // (ex.: milhares de produtos) não segura mais as outras (ex.: fornecedores).
+      const carregarOpcao = async (nome: string, fn: () => Promise<void>) => {
+        try {
+          await fn()
+        } catch (err) {
+          console.error(`Erro ao carregar a lista de filtro "${nome}":`, err)
         }
-
-        // Marcas
-        if (usaFiltro('produto_marcas')) {
-          const mList = await pb.collection('marcas').getFullList({
-            filter: 'ativo = true',
-            sort: 'nome',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesMarcas(mList.map((m) => ({ id: m.id, label: m.nome })))
-          }
-        }
-
-        // Produtos (código, descrição, código de barras)
-        if (usaFiltro('produto_produtos')) {
-          const pList = await pb.collection('produtos').getFullList({
-            sort: 'descricao',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesProdutos(
-              pList.map((p) => ({
-                id: p.id,
-                label: `${p.codigo ? `[${p.codigo}] ` : ''}${p.descricao}`,
-                sublabel: p.codigo_barras || p.gtin || '',
-              })),
-            )
-          }
-        }
-
-        // Fornecedores
-        if (usaFiltro('pessoas_fornecedores') || usaFiltro('produto_fornecedores')) {
-          const fList = await pb.collection('fornecedores').getFullList({
-            filter: 'ativo = true',
-            sort: 'nome_fantasia,razao_social',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesFornecedores(
-              fList.map((f) => ({
-                id: f.id,
-                label: f.nome_fantasia || f.razao_social,
-                sublabel: f.cnpj || '',
-              })),
-            )
-          }
-        }
-
-        // Clientes
-        if (usaFiltro('pessoas_clientes')) {
-          const cList = await pb.collection('clientes').getFullList({
-            sort: 'nome_razao_social,nome_fantasia',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesClientes(
-              cList.map((c) => ({
-                id: c.id,
-                label: c.nome_razao_social || c.nome_fantasia || 'Cliente',
-                sublabel: c.cpf_cnpj || `${c.cidade || ''}/${c.uf || ''}`,
-              })),
-            )
-          }
-        }
-
-        // Vendedores e Operadores de Caixa (usuários ativos)
-        if (usaFiltro('pessoas_vendedores') || usaFiltro('pessoas_operadores_caixa')) {
-          const uList = await pb.collection('usuarios').getFullList({
-            filter: 'ativo = true',
-            sort: 'nome',
-            requestKey: null,
-          })
-          if (ativo) {
-            const itens = uList.map((u) => ({ id: u.id, label: u.nome, sublabel: u.email }))
-            setOpcoesVendedores(itens)
-            setOpcoesOperadoresCaixa(itens)
-          }
-        }
-
-        // Formas de Pagamento
-        if (usaFiltro('vendas_formas_pagamento')) {
-          const fpList = await pb.collection('formas_pagamento').getFullList({
-            filter: 'ativo = true',
-            sort: 'descricao',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesFormasPagamento(
-              fpList.map((fp) => ({ id: fp.id, label: fp.descricao, sublabel: fp.tipo })),
-            )
-          }
-        }
-
-        // Terminais do PDV
-        if (usaFiltro('vendas_terminais_pdv')) {
-          const tList = await pb.collection('pdv_terminais').getFullList({
-            filter: 'ativo = true',
-            sort: 'nome',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesTerminais(
-              tList.map((t) => ({ id: t.id, label: t.nome, sublabel: `IP: ${t.ip || '-'}` })),
-            )
-          }
-        }
-
-        // Intermediadores
-        if (usaFiltro('vendas_intermediadores')) {
-          const iList = await pb.collection('intermediadores').getFullList({
-            filter: 'ativo = true',
-            sort: 'nome',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesIntermediadores(
-              iList.map((i) => ({ id: i.id, label: i.nome, sublabel: i.cnpj })),
-            )
-          }
-        }
-
-        // Plano de Contas
-        if (usaFiltro('financeiro_plano_contas')) {
-          const pcList = await pb.collection('plano_contas').getFullList({
-            filter: 'ativo = true',
-            sort: 'codigo',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesPlanoContas(
-              pcList.map((pc) => ({
-                id: pc.id,
-                label: `${pc.codigo} - ${pc.descricao}`,
-                sublabel: `${pc.natureza} (${pc.tipo})`,
-                contaPaiId: pc.conta_pai_id,
-                natureza: pc.natureza,
-              })),
-            )
-          }
-        }
-
-        // Centros de Custo
-        if (usaFiltro('financeiro_centros_custo')) {
-          const ccList = await pb.collection('centros_custo').getFullList({
-            filter: 'ativo = true',
-            sort: 'codigo,nome',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesCentrosCusto(
-              ccList.map((cc) => ({
-                id: cc.id,
-                label: `${cc.codigo ? `[${cc.codigo}] ` : ''}${cc.nome}`,
-              })),
-            )
-          }
-        }
-
-        // Contas Financeiras
-        if (usaFiltro('financeiro_contas_financeiras')) {
-          const cfList = await pb.collection('contas_financeiras').getFullList({
-            filter: 'ativo = true',
-            sort: 'nome',
-            requestKey: null,
-          })
-          if (ativo) {
-            setOpcoesContasFinanceiras(
-              cfList.map((cf) => ({
-                id: cf.id,
-                label: cf.nome,
-                sublabel: cf.tipo,
-              })),
-            )
-          }
-        }
-      } catch (err) {
-        console.error('Erro ao carregar dados dos filtros declarados:', err)
       }
+      const tarefas: Promise<void>[] = []
+      setCarregandoOpcoes(true)
+      // Grupos e Categorias
+      if (usaFiltro('produto_grupos_categorias')) {
+        tarefas.push(
+          carregarOpcao('Grupos e Categorias', async () => {
+            const gList = await pb.collection('grupos').getFullList({
+              filter: 'ativo = true',
+              sort: 'codigo,nome',
+              requestKey: null,
+            })
+            const cList = await pb.collection('categorias').getFullList({
+              filter: 'ativo = true',
+              sort: 'codigo,nome',
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesGrupos(
+                gList.map((g) => ({
+                  id: g.id,
+                  label: `${g.codigo ? `[${g.codigo}] ` : ''}${g.nome}`,
+                })),
+              )
+              setOpcoesCategorias(
+                cList.map((c) => ({
+                  id: c.id,
+                  label: `${c.codigo ? `[${c.codigo}] ` : ''}${c.nome}`,
+                  grupoId: c.grupo_id,
+                })),
+              )
+            }
+          }),
+        )
+      }
+
+      // Marcas
+      if (usaFiltro('produto_marcas')) {
+        tarefas.push(
+          carregarOpcao('Marcas', async () => {
+            const mList = await pb.collection('marcas').getFullList({
+              filter: 'ativo = true',
+              sort: 'nome',
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesMarcas(mList.map((m) => ({ id: m.id, label: m.nome })))
+            }
+          }),
+        )
+      }
+
+      // Produtos (código, descrição, código de barras)
+      if (usaFiltro('produto_produtos')) {
+        tarefas.push(
+          carregarOpcao('Produtos (código, descrição, código de barras)', async () => {
+            const pList = await pb.collection('produtos').getFullList({
+              sort: 'descricao',
+              // Só os campos da lista: com milhares de produtos, o registro inteiro
+              // deixava a carga lenta (dezenas de segundos).
+              fields: 'id,codigo,descricao,codigo_barras,gtin',
+              batch: 2000,
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesProdutos(
+                pList.map((p) => ({
+                  id: p.id,
+                  label: `${p.codigo ? `[${p.codigo}] ` : ''}${p.descricao}`,
+                  sublabel: p.codigo_barras || p.gtin || '',
+                })),
+              )
+            }
+          }),
+        )
+      }
+
+      // Fornecedores
+      if (usaFiltro('pessoas_fornecedores') || usaFiltro('produto_fornecedores')) {
+        tarefas.push(
+          carregarOpcao('Fornecedores', async () => {
+            const fList = await pb.collection('fornecedores').getFullList({
+              filter: 'ativo = true',
+              sort: 'nome_fantasia,razao_social',
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesFornecedores(
+                fList.map((f) => ({
+                  id: f.id,
+                  label: f.nome_fantasia || f.razao_social,
+                  sublabel: f.cnpj || '',
+                })),
+              )
+            }
+          }),
+        )
+      }
+
+      // Clientes
+      if (usaFiltro('pessoas_clientes')) {
+        tarefas.push(
+          carregarOpcao('Clientes', async () => {
+            const cList = await pb.collection('clientes').getFullList({
+              sort: 'nome_razao_social,nome_fantasia',
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesClientes(
+                cList.map((c) => ({
+                  id: c.id,
+                  label: c.nome_razao_social || c.nome_fantasia || 'Cliente',
+                  sublabel: c.cpf_cnpj || `${c.cidade || ''}/${c.uf || ''}`,
+                })),
+              )
+            }
+          }),
+        )
+      }
+
+      // Vendedores e Operadores de Caixa (usuários ativos)
+      if (usaFiltro('pessoas_vendedores') || usaFiltro('pessoas_operadores_caixa')) {
+        tarefas.push(
+          carregarOpcao('Vendedores e Operadores de Caixa (usuários ativos)', async () => {
+            const uList = await pb.collection('usuarios').getFullList({
+              filter: 'ativo = true',
+              sort: 'nome',
+              requestKey: null,
+            })
+            if (ativo) {
+              const itens = uList.map((u) => ({ id: u.id, label: u.nome, sublabel: u.email }))
+              setOpcoesVendedores(itens)
+              setOpcoesOperadoresCaixa(itens)
+            }
+          }),
+        )
+      }
+
+      // Formas de Pagamento
+      if (usaFiltro('vendas_formas_pagamento')) {
+        tarefas.push(
+          carregarOpcao('Formas de Pagamento', async () => {
+            const fpList = await pb.collection('formas_pagamento').getFullList({
+              filter: 'ativo = true',
+              sort: 'descricao',
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesFormasPagamento(
+                fpList.map((fp) => ({ id: fp.id, label: fp.descricao, sublabel: fp.tipo })),
+              )
+            }
+          }),
+        )
+      }
+
+      // Terminais do PDV
+      if (usaFiltro('vendas_terminais_pdv')) {
+        tarefas.push(
+          carregarOpcao('Terminais do PDV', async () => {
+            const tList = await pb.collection('pdv_terminais').getFullList({
+              filter: 'ativo = true',
+              sort: 'nome',
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesTerminais(
+                tList.map((t) => ({ id: t.id, label: t.nome, sublabel: `IP: ${t.ip || '-'}` })),
+              )
+            }
+          }),
+        )
+      }
+
+      // Intermediadores
+      if (usaFiltro('vendas_intermediadores')) {
+        tarefas.push(
+          carregarOpcao('Intermediadores', async () => {
+            const iList = await pb.collection('intermediadores').getFullList({
+              filter: 'ativo = true',
+              sort: 'nome',
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesIntermediadores(
+                iList.map((i) => ({ id: i.id, label: i.nome, sublabel: i.cnpj })),
+              )
+            }
+          }),
+        )
+      }
+
+      // Plano de Contas
+      if (usaFiltro('financeiro_plano_contas')) {
+        tarefas.push(
+          carregarOpcao('Plano de Contas', async () => {
+            const pcList = await pb.collection('plano_contas').getFullList({
+              filter: 'ativo = true',
+              sort: 'codigo',
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesPlanoContas(
+                pcList.map((pc) => ({
+                  id: pc.id,
+                  label: `${pc.codigo} - ${pc.descricao}`,
+                  sublabel: `${pc.natureza} (${pc.tipo})`,
+                  contaPaiId: pc.conta_pai_id,
+                  natureza: pc.natureza,
+                })),
+              )
+            }
+          }),
+        )
+      }
+
+      // Centros de Custo
+      if (usaFiltro('financeiro_centros_custo')) {
+        tarefas.push(
+          carregarOpcao('Centros de Custo', async () => {
+            const ccList = await pb.collection('centros_custo').getFullList({
+              filter: 'ativo = true',
+              sort: 'codigo,nome',
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesCentrosCusto(
+                ccList.map((cc) => ({
+                  id: cc.id,
+                  label: `${cc.codigo ? `[${cc.codigo}] ` : ''}${cc.nome}`,
+                })),
+              )
+            }
+          }),
+        )
+      }
+
+      // Contas Financeiras
+      if (usaFiltro('financeiro_contas_financeiras')) {
+        tarefas.push(
+          carregarOpcao('Contas Financeiras', async () => {
+            const cfList = await pb.collection('contas_financeiras').getFullList({
+              filter: 'ativo = true',
+              sort: 'nome',
+              requestKey: null,
+            })
+            if (ativo) {
+              setOpcoesContasFinanceiras(
+                cfList.map((cf) => ({
+                  id: cf.id,
+                  label: cf.nome,
+                  sublabel: cf.tipo,
+                })),
+              )
+            }
+          }),
+        )
+      }
+      await Promise.all(tarefas)
+      if (ativo) setCarregandoOpcoes(false)
     }
 
     carregarDadosFiltros()
@@ -1088,6 +1150,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                           usaFiltro('produtos_grupos')) && (
                           <>
                             <MultiSelectFiltro
+                              carregando={carregandoOpcoes}
                               label={
                                 usaFiltro('produto_grupos_categorias')
                                   ? 'Grupos (marcar o grupo marca as categorias)'
@@ -1100,6 +1163,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                             />
                             {usaFiltro('produto_grupos_categorias') && (
                               <MultiSelectFiltro
+                                carregando={carregandoOpcoes}
                                 label="Categorias"
                                 opcoes={opcoesCategorias}
                                 valoresSelecionados={filtros.categorias_ids || []}
@@ -1111,6 +1175,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('produto_marcas') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Marcas"
                             opcoes={opcoesMarcas}
                             valoresSelecionados={filtros.marcas_ids || []}
@@ -1120,6 +1185,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {(usaFiltro('produto_produtos') || usaFiltro('produtos_especificos')) && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Produto (código, descrição, barras)"
                             opcoes={opcoesProdutos}
                             valoresSelecionados={filtros.produtos_ids || []}
@@ -1129,6 +1195,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('produto_fornecedores') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Fornecedor do Produto"
                             opcoes={opcoesFornecedores}
                             valoresSelecionados={filtros.fornecedores_produto_ids || []}
@@ -1138,6 +1205,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('produto_situacao') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Situação do Produto"
                             opcoes={opcoesSituacaoProduto}
                             valoresSelecionados={filtros.situacao_produto || []}
@@ -1185,6 +1253,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                         {usaFiltro('pessoas_clientes') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Cliente"
                             opcoes={opcoesClientes}
                             valoresSelecionados={filtros.clientes_ids || []}
@@ -1194,6 +1263,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('pessoas_fornecedores') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Fornecedor"
                             opcoes={opcoesFornecedores}
                             valoresSelecionados={filtros.fornecedores_ids || []}
@@ -1203,6 +1273,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('pessoas_vendedores') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Vendedor"
                             opcoes={opcoesVendedores}
                             valoresSelecionados={filtros.vendedores_ids || []}
@@ -1212,6 +1283,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('pessoas_operadores_caixa') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Operador de Caixa"
                             opcoes={opcoesOperadoresCaixa}
                             valoresSelecionados={filtros.operadores_caixa_ids || []}
@@ -1221,6 +1293,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('pessoas_cliente_ufs') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="UF do Cliente"
                             opcoes={opcoesUfsBrasil}
                             valoresSelecionados={filtros.cliente_ufs || []}
@@ -1246,6 +1319,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                         {usaFiltro('vendas_tipos') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Tipo de Venda"
                             opcoes={opcoesTiposVenda}
                             valoresSelecionados={filtros.vendas_tipos || []}
@@ -1259,6 +1333,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('vendas_status') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Status da Venda"
                             opcoes={opcoesStatusVenda}
                             valoresSelecionados={filtros.vendas_status || []}
@@ -1267,6 +1342,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('vendas_formas_pagamento') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Forma de Pagamento"
                             opcoes={opcoesFormasPagamento}
                             valoresSelecionados={filtros.formas_pagamento_ids || []}
@@ -1276,6 +1352,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('vendas_terminais_pdv') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Terminal do PDV"
                             opcoes={opcoesTerminais}
                             valoresSelecionados={filtros.terminais_pdv_ids || []}
@@ -1285,6 +1362,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('vendas_intermediadores') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Intermediador / Marketplace"
                             opcoes={opcoesIntermediadores}
                             valoresSelecionados={filtros.intermediadores_ids || []}
@@ -1332,6 +1410,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                         {usaFiltro('fiscal_modelos') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Modelo do Documento"
                             opcoes={opcoesModelosFiscais}
                             valoresSelecionados={filtros.fiscal_modelos || []}
@@ -1342,6 +1421,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('fiscal_situacoes_nota') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Situação da Nota"
                             opcoes={opcoesSituacoesNota}
                             valoresSelecionados={filtros.fiscal_situacoes_nota || []}
@@ -1350,6 +1430,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('fiscal_ufs_destino') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="UF de Destino"
                             opcoes={opcoesUfsBrasil}
                             valoresSelecionados={filtros.fiscal_ufs_destino || []}
@@ -1374,6 +1455,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                         {usaFiltro('financeiro_plano_contas') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Plano de Contas (marcar sintética marca analíticas)"
                             opcoes={opcoesPlanoContas}
                             valoresSelecionados={filtros.plano_contas_ids || []}
@@ -1383,6 +1465,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('financeiro_centros_custo') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Centro de Custo"
                             opcoes={opcoesCentrosCusto}
                             valoresSelecionados={filtros.centros_custo_ids || []}
@@ -1392,6 +1475,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('financeiro_contas_financeiras') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Conta Financeira / Caixa"
                             opcoes={opcoesContasFinanceiras}
                             valoresSelecionados={filtros.contas_financeiras_ids || []}
@@ -1401,6 +1485,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('financeiro_situacoes_titulo') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Situação do Título"
                             opcoes={opcoesSituacoesTitulo}
                             valoresSelecionados={filtros.situacoes_titulo || []}
@@ -1409,6 +1494,7 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                         )}
                         {usaFiltro('financeiro_origens_titulo') && (
                           <MultiSelectFiltro
+                            carregando={carregandoOpcoes}
                             label="Origem do Título"
                             opcoes={opcoesOrigensTitulo}
                             valoresSelecionados={filtros.origens_titulo || []}

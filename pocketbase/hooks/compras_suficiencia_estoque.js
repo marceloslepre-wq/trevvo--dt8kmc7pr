@@ -1,6 +1,6 @@
 // @ts-check
 /// <reference path="../types.d.ts" />
-// [recarga 2026-12-06 v0.0.792 — rodada de conferência + recommit após v0.0.789 não publicada]
+// [recarga 2026-12-11 — filtros por assinante (produtos/fornecedores) na Suficiência de Estoque]
 
 /**
  * Compras > Suficiência de Estoque
@@ -370,6 +370,16 @@ routerAdd('POST', '/backend/v1/compras/suficiencia-estoque', (c) => {
     ? f.produtos_ids.map(String).filter(Boolean)
     : []
 
+  // Assinante das empresas consultadas (todas já validadas acima como do mesmo assinante).
+  // Produtos e fornecedores são cadastros por assinante: sem este filtro, itens de outros
+  // assinantes com estoque mínimo entrariam na lista.
+  let assinanteConsulta = ''
+  try {
+    const empRef = $app.findRecordById('empresas', empresasIds[0])
+    assinanteConsulta = empRef ? empRef.getString('assinante_id') : ''
+  } catch (_) {}
+  const filtroAssinante = assinanteConsulta ? " && assinante_id = '" + assinanteConsulta + "'" : ''
+
   // ---------- Cadastros auxiliares ----------
   const nomesPorId = (colecao, campo, limite) => {
     const mapa = new Map()
@@ -385,7 +395,13 @@ routerAdd('POST', '/backend/v1/compras/suficiencia-estoque', (c) => {
   const mapaUnidades = nomesPorId('unidades_medida', 'sigla', 500)
   const mapaFornecedores = new Map()
   try {
-    const fnRecs = $app.findRecordsByFilter('fornecedores', 'ativo = true', '', 5000, 0)
+    const fnRecs = $app.findRecordsByFilter(
+      'fornecedores',
+      'ativo = true' + filtroAssinante,
+      '',
+      5000,
+      0,
+    )
     for (let i = 0; i < fnRecs.length; i++) {
       const fn = fnRecs[i]
       mapaFornecedores.set(
@@ -400,7 +416,7 @@ routerAdd('POST', '/backend/v1/compras/suficiencia-estoque', (c) => {
   try {
     const recs = $app.findRecordsByFilter(
       'produtos',
-      'ativo = true && controla_estoque = true',
+      'ativo = true && controla_estoque = true' + filtroAssinante,
       'descricao',
       15000,
       0,
