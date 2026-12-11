@@ -86,7 +86,7 @@ export function ModalEmitirNFe({ open, onOpenChange, venda, onSucesso }: ModalEm
   // Estado de envio e acompanhamento
   const [emitindo, setEmitindo] = useState(false)
   const [progressoEnvio, setProgressoEnvio] = useState<string | null>(null)
-  const [segundosRestantes, setSegundosRestantes] = useState<number>(30)
+  const [segundosRestantes, setSegundosRestantes] = useState<number>(90)
 
   // Local destino e consumidor final
   const [localDestinoTexto, setLocalDestinoTexto] = useState('')
@@ -284,7 +284,7 @@ export function ModalEmitirNFe({ open, onOpenChange, venda, onSucesso }: ModalEm
 
   const exigeIntermediador = ['2', '3', '9'].includes(presencaComprador)
 
-  // Envio e acompanhamento por até 30 segundos a cada 3s
+  // Envio e acompanhamento por até 90 segundos a cada 3s
   const handleTransmitirNFe = async () => {
     if (!venda) return
 
@@ -345,15 +345,17 @@ export function ModalEmitirNFe({ open, onOpenChange, venda, onSucesso }: ModalEm
 
       const docId = respEnvio.documento_id
 
-      // Acompanhamento por até 30 segundos consultando a cada 3 segundos
+      // Acompanhamento por até 90 segundos consultando a cada 3 segundos (a SEFAZ às vezes
+      // demora mais de 30 s; antes a tela desistia cedo e a nota ficava "Processando").
       setProgressoEnvio('NF-e transmitida. Consultando autorização na SEFAZ...')
       let tentativas = 0
-      const maxTentativas = 10 // 10 * 3s = 30s
+      const maxTentativas = 30 // 30 * 3s = 90s
       let finalizado = false
+      let ultimoErroConsulta = ''
 
       const interval = setInterval(async () => {
         tentativas++
-        setSegundosRestantes(Math.max(0, 30 - tentativas * 3))
+        setSegundosRestantes(Math.max(0, 90 - tentativas * 3))
 
         try {
           const sit = await consultarSituacaoNFe({ documento_id: docId, venda_id: venda.id })
@@ -399,8 +401,11 @@ export function ModalEmitirNFe({ open, onOpenChange, venda, onSucesso }: ModalEm
             if (onSucesso) onSucesso()
             return
           }
-        } catch (_) {
-          // Segue tentando até esgotar o prazo
+          ultimoErroConsulta = ''
+        } catch (errConsulta: any) {
+          // Segue tentando até esgotar o prazo, mas guarda o motivo para mostrar no fim
+          ultimoErroConsulta =
+            errConsulta?.data?.message || errConsulta?.message || 'falha ao consultar'
         }
 
         if (tentativas >= maxTentativas && !finalizado) {
@@ -409,8 +414,9 @@ export function ModalEmitirNFe({ open, onOpenChange, venda, onSucesso }: ModalEm
           setProgressoEnvio(null)
           toast({
             title: 'NF-e em Processamento',
-            description:
-              'A SEFAZ ainda está processando o lote da nota. O status fica "Processando" e pode ser consultado a qualquer momento no botão "Consultar situação".',
+            description: ultimoErroConsulta
+              ? `Não foi possível consultar a situação da nota (${ultimoErroConsulta}). Ela pode já estar autorizada: não emita de novo, use o botão "Consultar situação" em alguns minutos.`
+              : 'A SEFAZ ainda está processando a nota. Não emita de novo: use o botão "Consultar situação" em alguns minutos.',
           })
           onOpenChange(false)
           if (onSucesso) onSucesso()
