@@ -50,6 +50,10 @@
  *   no preço digitado (±1%): preço = digitado, recebido = mediana dessas vendas.
  * Mercado Livre: produto de um anúncio cuja leitura falhou (envio/tarifa) não é mais zerado
  *   como "SKU repetido de outro produto" (est.casados).
+ * Mercado Livre: anúncio que falhou na leitura (lote, envio, tarifa) é lido de novo, um a um,
+ *   no fim da rodada; erros contados são só os que falharam também na segunda leitura. Sem
+ *   anúncio ilegível, nada é zerado por SKU repetido.
+ * [recarga 2026-12-11b — ML segunda leitura; versao_hook ml-releitura-2026-12-11]
  * [recarga 2026-12-11 — ML casados + versão no resumo; versao_hook ml-casados-2026-12-11]
  * [recarga 2026-12-10b — manual protegido em Amazon/TikTok; versao_hook manual-2026-12-10]
  * [recarga 2026-12-10 — TikTok Shop; versao_hook tiktok-2026-12-10]
@@ -232,7 +236,7 @@ routerAdd(
       if (acao === 'estado') {
         return c.json(200, {
           sucesso: true,
-          versao_hook: 'ml-casados-2026-12-11',
+          versao_hook: 'ml-releitura-2026-12-11',
           automacao: paraResposta(rec),
         })
       }
@@ -265,7 +269,7 @@ routerAdd(
       $app.save(rec)
       return c.json(200, {
         sucesso: true,
-        versao_hook: 'ml-casados-2026-12-11',
+        versao_hook: 'ml-releitura-2026-12-11',
         automacao: paraResposta(rec),
       })
     } catch (err) {
@@ -517,6 +521,13 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
     return mapa
   }
 
+  // Anúncio para ler de novo no fim da rodada (falha na primeira leitura).
+  function repetirDepois(est, itemId) {
+    if (est.fase !== 'precos' || !itemId) return
+    if (!est.repetir) est.repetir = []
+    if (est.repetir.indexOf(itemId) < 0) est.repetir.push(itemId)
+  }
+
   function contarErro(est, tipo, n) {
     est.erros = (est.erros || 0) + n
     if (!est.errosTipo) est.errosTipo = {}
@@ -586,6 +597,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         envio = Number(cov.list_cost) || 0
       } else {
         contarErro(est, 'envio', 1)
+        repetirDepois(est, itemId)
         return
       }
     }
@@ -666,6 +678,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
       }
       if (tarifa === null) {
         contarErro(est, 'tarifa', 1)
+        repetirDepois(est, itemId)
         continue
       }
       const recebido = Number((alvo.preco - tarifa - envio).toFixed(2))
@@ -1574,18 +1587,26 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
     while (est.fase === 'precos' && !tempoAcabou()) {
       const lote = est.ids.slice(est.pos, est.pos + 20)
       if (lote.length === 0) {
-        est.fase = 'gravar'
+        // Falhas da primeira leitura: lê de novo, um a um. Os erros passam a contar só o
+        // que falhar também agora.
+        est.primeiraLeitura = { erros: est.erros || 0, tipos: est.errosTipo || {} }
+        est.erros = 0
+        est.errosTipo = {}
+        est.fase = (est.repetir || []).length > 0 ? 'repetir' : 'gravar'
+        est.repPos = 0
         est.gravPos = 0
         break
       }
       const r = chamarML('/items?ids=' + lote.join(',') + '&include_attributes=all', ctx.token)
       if (r.status !== 200 || !r.dados || r.dados.length === undefined) {
-        contarErro(est, 'lote', lote.length)
+        contarErro(est, 'lote_http_' + r.status, lote.length)
+        for (let i = 0; i < lote.length; i++) repetirDepois(est, lote[i])
       } else {
         for (let i = 0; i < r.dados.length; i++) {
           const ent = r.dados[i] || {}
           if (ent.code !== 200 || !ent.body) {
-            contarErro(est, 'anuncio', 1)
+            contarErro(est, 'anuncio_http_' + ent.code, 1)
+            repetirDepois(est, lote[i])
             continue
           }
           try {
@@ -1596,6 +1617,28 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
         }
       }
       est.pos += lote.length
+    }
+
+    // 2b. Segunda leitura dos anúncios que falharam.
+    while (est.fase === 'repetir' && !tempoAcabou()) {
+      const itemId = (est.repetir || [])[est.repPos || 0]
+      if (!itemId) {
+        est.fase = 'gravar'
+        est.gravPos = 0
+        break
+      }
+      est.repPos = (est.repPos || 0) + 1
+      const r1 = chamarML('/items/' + itemId + '?include_attributes=all', ctx.token)
+      if (r1.status !== 200 || !r1.dados || !r1.dados.id) {
+        contarErro(est, 'anuncio_http_' + r1.status, 1)
+        est.ilegiveis = (est.ilegiveis || 0) + 1
+        continue
+      }
+      try {
+        processarItemML(r1.dados, ctx, est, caches)
+      } catch (eItem) {
+        contarErro(est, 'processar', 1)
+      }
     }
 
     // 3. Grava no canal do Mercado Livre.
@@ -1611,6 +1654,8 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
   // Zera o valor do Mercado Livre dos produtos que só recebiam por SKU repetido e não são de
   // nenhum anúncio (a margem volta para a regra do canal). Devolve true quando terminou.
   function limparAntigos(est, origem) {
+    // Algum anúncio não pôde ser lido: pode ser justamente o do produto; não zera ninguém.
+    if ((est.ilegiveis || 0) > 0) return true
     const ids = Object.keys(est.excluidos || {})
     if (!est.limparPos) est.limparPos = 0
     while (est.limparPos < ids.length) {
@@ -1705,7 +1750,7 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
             alterados: est.alterados || 0,
             mantidos_preco_digitado: est.mantidosManual || 0,
             limpos: est.limpos || 0,
-            versao: 'ml-casados-2026-12-11',
+            versao: 'ml-releitura-2026-12-11',
             sem_produto: est.semProdutoTotal || 0,
             skus_sem_produto: sem.slice(0, 60).map((s) => ({ sku: s, anuncio: est.semProduto[s] })),
             diferencas: diferencasParaResumo(est),
@@ -1727,6 +1772,8 @@ cronAdd('precos_canal_auto', '*/2 * * * *', () => {
               .map((s) => ({ sku: s, anuncio: est.ambiguos[s] }))
             resumo.limpos_sem_anuncio = est.limpos || 0
             resumo.erros_por_tipo = est.errosTipo || {}
+            resumo.repetidos = (est.repetir || []).length
+            resumo.primeira_leitura = est.primeiraLeitura || null
           }
           let txt = JSON.stringify(resumo)
           if (txt.length > 19000) {
