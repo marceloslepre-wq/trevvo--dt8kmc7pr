@@ -821,13 +821,21 @@ export async function cancelarPedidoCompra(
 }
 
 /**
- * Duplicar pedido: cria novo Rascunho copiando cabeçalho e itens
+ * Duplicar pedido: cria novo Rascunho copiando cabeçalho e itens.
+ * `empresaAtivaId` é a filial onde o novo pedido será criado. Quando for diferente da filial
+ * do pedido de origem (ação "Copiar para outra filial"), a observação registra a filial de origem.
  */
 export async function duplicarPedidoCompra(
   pedidoId: string,
   empresaAtivaId: string,
 ): Promise<PedidoCompraCompleto> {
   const pedido = await obterPedidoCompraPorId(pedidoId)
+  const outraFilial = pedido.empresa_id !== empresaAtivaId
+  const nomeFilialOrigem =
+    pedido.expand?.empresa_id?.nome_fantasia || pedido.expand?.empresa_id?.razao_social || ''
+  const marcaOrigem = outraFilial
+    ? `[Copiado do pedido #${pedido.numero}${nomeFilialOrigem ? ` da filial ${nomeFilialOrigem}` : ''}]`
+    : `[Duplicado do pedido #${pedido.numero}]`
 
   const novaDataEmissao = new Date().toISOString().slice(0, 10)
 
@@ -846,9 +854,7 @@ export async function duplicarPedidoCompra(
     valor_ipi: pedido.valor_ipi,
     valor_icms_st: pedido.valor_icms_st,
     valor_total: pedido.valor_total,
-    observacao: pedido.observacao
-      ? `[Duplicado do pedido #${pedido.numero}] ${pedido.observacao}`
-      : `[Duplicado do pedido #${pedido.numero}]`,
+    observacao: pedido.observacao ? `${marcaOrigem} ${pedido.observacao}` : marcaOrigem,
     observacao_fornecedor: pedido.observacao_fornecedor || '',
     ativo: true,
     created_by: pb.authStore.record?.id || null,
@@ -882,8 +888,9 @@ export async function duplicarPedidoCompra(
     registro_id: novoPedido.id,
     empresa_id: empresaAtivaId,
     valores_depois: {
-      acao_fluxo: 'DUPLICACAO',
+      acao_fluxo: outraFilial ? 'COPIA_OUTRA_FILIAL' : 'DUPLICACAO',
       pedido_origem_id: pedido.id,
+      pedido_origem_empresa_id: pedido.empresa_id,
       pedido_origem_numero: pedido.numero,
       novo_numero: novoPedido.numero,
     },
