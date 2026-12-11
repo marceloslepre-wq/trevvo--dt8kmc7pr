@@ -1,3 +1,4 @@
+// [recarga 2026-12-11 — devolução: 'ainda em processamento' não é rejeição; consulta antes de reenviar]
 // [recarga 2026-12-10 — kits: devolução de kit volta os itens da composição]
 // reenvio 9.8r2
 // [recarga 2026-12-03 — empacotamento do hook fiscal_devolucao_venda] (rodada de conferência v0.0.757: leitura integral, nenhuma lógica alterada)
@@ -1210,6 +1211,44 @@ routerAdd(
     devolucaoRec.set('documento_fiscal_id', docRec.id)
     $app.save(devolucaoRec)
 
+    // Reenvio ("Tentar de novo") de nota já transmitida: a mesma referência ainda pode estar em
+    // processamento (ou já autorizada) na Focus. Reenviar faz a Focus responder "A nota fiscal
+    // ainda está em processamento", que antes era gravado como Rejeitada. Consulta primeiro.
+    if (docsExistentes && docsExistentes.length > 0) {
+      try {
+        const resPrevDev = $http.send({
+          method: 'GET',
+          url: `${baseUrl}/nfe/${encodeURIComponent(refFocus)}`,
+          headers: { Authorization: 'Basic ' + encodeBase64(token + ':') },
+          timeout: 30,
+        })
+        let jsonPrevDev = null
+        try {
+          jsonPrevDev = JSON.parse(resPrevDev.raw || '')
+        } catch (_) {}
+        const stPrevDev = (jsonPrevDev && jsonPrevDev.status) || ''
+        if (
+          (resPrevDev.statusCode || 0) < 400 &&
+          (stPrevDev === 'processando_autorizacao' || stPrevDev === 'autorizado')
+        ) {
+          docRec.set('status', 'Processando')
+          docRec.set('status_sefaz', 'processando_autorizacao')
+          docRec.set('mensagem_sefaz', 'NF-e de devolução já enviada. Consultando autorização.')
+          $app.save(docRec)
+          devolucaoRec.set('documento_fiscal_status', '')
+          $app.save(devolucaoRec)
+          return c.json(200, {
+            sucesso: true,
+            status: 'Processando',
+            documento_id: docRec.id,
+            referencia: refFocus,
+            total_devolvido: totValorTotal,
+            message: 'NF-e de devolução já enviada à SEFAZ. Consultando autorização...',
+          })
+        }
+      } catch (_) {}
+    }
+
     // Transmitir para Focus NFe: POST /nfe?ref={ref}
     const urlEnvio = `${baseUrl}/nfe?ref=${encodeURIComponent(refFocus)}`
     const authHeader = 'Basic ' + encodeBase64(token + ':')
@@ -1250,6 +1289,21 @@ routerAdd(
         msgErro = jsonResp.erros
           .map((e) => (e.campo ? `${e.campo}: ${e.mensagem}` : e.mensagem))
           .join('; ')
+      }
+      // "Ainda em processamento" não é rejeição: a nota já está na SEFAZ; a tela acompanha.
+      if (/em processamento/i.test(String(msgErro || ''))) {
+        docRec.set('status', 'Processando')
+        docRec.set('status_sefaz', 'processando_autorizacao')
+        docRec.set('mensagem_sefaz', 'NF-e de devolução em processamento na SEFAZ.')
+        $app.save(docRec)
+        return c.json(200, {
+          sucesso: true,
+          status: 'Processando',
+          documento_id: docRec.id,
+          referencia: refFocus,
+          total_devolvido: totValorTotal,
+          message: 'NF-e de devolução em processamento na SEFAZ. Aguarde a autorização.',
+        })
       }
       docRec.set('status', 'Rejeitada')
       docRec.set('mensagem_sefaz', msgErro)
