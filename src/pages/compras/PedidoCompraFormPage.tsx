@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   ShieldX,
   Hourglass,
+  ArrowRightLeft,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,6 +30,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
@@ -91,7 +93,7 @@ interface ItemLinhaGrade extends NovoItemPedidoCompraInput {
 export const PedidoCompraFormPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const isEdicao = Boolean(id && id !== 'novo')
-  const { empresaAtiva } = useEmpresaAtiva()
+  const { empresaAtiva, empresas, selecionarEmpresa, bloqueioTrocaEmpresa } = useEmpresaAtiva()
   const { pode, administrador } = usePermissoes()
   const { toast } = useToast()
   const navigate = useNavigate()
@@ -132,10 +134,25 @@ export const PedidoCompraFormPage: React.FC = () => {
   const [parcelasPrevistas, setParcelasPrevistas] = useState<ParcelaPrevista[]>([])
   const [parcelasEditadas, setParcelasEditadas] = useState(false)
 
+  // Copiar para outra filial
+  const [modalCopiarFilialAberto, setModalCopiarFilialAberto] = useState(false)
+  const [filialDestinoId, setFilialDestinoId] = useState('')
+  const [cancelarOriginalAoCopiar, setCancelarOriginalAoCopiar] = useState(true)
+  const [copiandoFilial, setCopiandoFilial] = useState(false)
+
   // Aprovação
   const [modalReprovarAberto, setModalReprovarAberto] = useState(false)
   const [motivoReprovacao, setMotivoReprovacao] = useState('')
   const [decidindo, setDecidindo] = useState(false)
+
+  // Filial DONA do pedido (pode ser diferente da filial escolhida no cabeçalho)
+  const empresaDoPedido = pedidoOriginal?.expand?.empresa_id || empresaAtiva
+  const nomeEmpresa = (e?: { nome_fantasia?: string; razao_social?: string } | null) =>
+    e?.nome_fantasia || e?.razao_social || ''
+  const filialDiferenteDoCabecalho = Boolean(
+    pedidoOriginal && empresaAtiva?.id && pedidoOriginal.empresa_id !== empresaAtiva.id,
+  )
+  const filiaisDestino = empresas.filter((e) => e.id !== pedidoOriginal?.empresa_id)
 
   // Status atual
   const statusAtual: StatusPedidoCompra = pedidoOriginal ? pedidoOriginal.status : 'Rascunho'
@@ -218,8 +235,10 @@ export const PedidoCompraFormPage: React.FC = () => {
           ped.itens.map(async (it) => {
             let saldoAtual = 0
             try {
-              if (empresaAtiva?.id) {
-                const s = await obterSaldoAtual(empresaAtiva.id, it.produto_id)
+              // Saldo da filial DONA do pedido (não da filial do cabeçalho)
+              const empresaSaldoId = ped.empresa_id || empresaAtiva?.id
+              if (empresaSaldoId) {
+                const s = await obterSaldoAtual(empresaSaldoId, it.produto_id)
                 saldoAtual = s.quantidade
               }
             } catch {
@@ -330,8 +349,9 @@ export const PedidoCompraFormPage: React.FC = () => {
     // Busca saldo atual na empresa ativa
     let saldoAtual = 0
     try {
-      if (empresaAtiva?.id) {
-        const s = await obterSaldoAtual(empresaAtiva.id, prod.id)
+      const empresaSaldoId = pedidoOriginal?.empresa_id || empresaAtiva?.id
+      if (empresaSaldoId) {
+        const s = await obterSaldoAtual(empresaSaldoId, prod.id)
         saldoAtual = s.quantidade
       }
     } catch {
@@ -641,7 +661,8 @@ export const PedidoCompraFormPage: React.FC = () => {
   const handleDuplicar = async () => {
     if (!pedidoOriginal || !empresaAtiva?.id) return
     try {
-      const duplicado = await duplicarPedidoCompra(pedidoOriginal.id, empresaAtiva.id)
+      // Duplicar mantém a filial do pedido; para mudar de filial use "Copiar para outra filial"
+      const duplicado = await duplicarPedidoCompra(pedidoOriginal.id, pedidoOriginal.empresa_id)
       toast({
         title: 'Pedido duplicado',
         description: `Novo Pedido #${duplicado.numero} criado como Rascunho.`,
@@ -653,6 +674,55 @@ export const PedidoCompraFormPage: React.FC = () => {
         description: err instanceof Error ? err.message : 'Falha na duplicação',
         variant: 'destructive',
       })
+    }
+  }
+
+  const abrirCopiarFilial = () => {
+    setFilialDestinoId(
+      filialDiferenteDoCabecalho && empresaAtiva?.id ? empresaAtiva.id : filiaisDestino[0]?.id || '',
+    )
+    setCancelarOriginalAoCopiar(isRascunho || aguardandoAprovacao)
+    setModalCopiarFilialAberto(true)
+  }
+
+  const handleCopiarParaFilial = async () => {
+    if (!pedidoOriginal || !filialDestinoId) return
+    const destino = empresas.find((e) => e.id === filialDestinoId)
+    if (!destino) return
+    setCopiandoFilial(true)
+    try {
+      const novo = await duplicarPedidoCompra(pedidoOriginal.id, destino.id)
+      let avisoCancelamento = ''
+      if (cancelarOriginalAoCopiar) {
+        try {
+          await cancelarPedidoCompra(
+            pedidoOriginal.id,
+            pedidoOriginal.empresa_id,
+            `Copiado para a filial ${nomeEmpresa(destino)} como Pedido #${novo.numero}`,
+          )
+          avisoCancelamento = ` O Pedido #${pedidoOriginal.numero} foi cancelado.`
+        } catch (errCanc: unknown) {
+          avisoCancelamento = ` Não foi possível cancelar o Pedido #${pedidoOriginal.numero}: ${
+            errCanc instanceof Error ? errCanc.message : 'erro'
+          }`
+        }
+      }
+      setModalCopiarFilialAberto(false)
+      // Leva o cabeçalho para a filial de destino, onde o novo pedido aparece na lista
+      if (!bloqueioTrocaEmpresa && empresaAtiva?.id !== destino.id) selecionarEmpresa(destino.id)
+      toast({
+        title: 'Pedido copiado para outra filial',
+        description: `Novo Pedido #${novo.numero} criado como Rascunho em ${nomeEmpresa(destino)}.${avisoCancelamento}`,
+      })
+      navigate(`/compras/pedidos/${novo.id}`)
+    } catch (err: unknown) {
+      toast({
+        title: 'Erro ao copiar para outra filial',
+        description: err instanceof Error ? err.message : 'Falha na cópia',
+        variant: 'destructive',
+      })
+    } finally {
+      setCopiandoFilial(false)
     }
   }
 
@@ -693,15 +763,15 @@ export const PedidoCompraFormPage: React.FC = () => {
         <div className="border-b-2 border-black pb-4 mb-4 flex justify-between items-start">
           <div>
             <h1 className="text-xl font-bold uppercase">
-              {empresaAtiva?.razao_social || 'EMPRESA'}
+              {empresaDoPedido?.razao_social || 'EMPRESA'}
             </h1>
             <p className="text-xs">
-              CNPJ: {empresaAtiva?.cnpj || '-'} | Inscrição Estadual:{' '}
-              {empresaAtiva?.inscricao_estadual || '-'}
+              CNPJ: {empresaDoPedido?.cnpj || '-'} | Inscrição Estadual:{' '}
+              {empresaDoPedido?.inscricao_estadual || '-'}
             </p>
             <p className="text-xs">
-              {empresaAtiva?.logradouro}, {empresaAtiva?.numero} - {empresaAtiva?.municipio}/
-              {empresaAtiva?.uf}
+              {empresaDoPedido?.logradouro}, {empresaDoPedido?.numero} - {empresaDoPedido?.municipio}/
+              {empresaDoPedido?.uf}
             </p>
           </div>
           <div className="text-right">
@@ -892,8 +962,16 @@ export const PedidoCompraFormPage: React.FC = () => {
               )}
             </div>
             <p className="text-sm text-slate-500 mt-0.5">
-              Filial: <strong>{empresaAtiva?.nome_fantasia || empresaAtiva?.razao_social}</strong>
+              Filial: <strong>{nomeEmpresa(empresaDoPedido)}</strong>
             </p>
+            {filialDiferenteDoCabecalho && (
+              <p className="mt-1 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 inline-flex items-center gap-1">
+                <AlertCircle className="h-3.5 w-3.5" />
+                Este pedido é da filial {nomeEmpresa(empresaDoPedido)}. O cabeçalho está em{' '}
+                {nomeEmpresa(empresaAtiva)}. Para levá-lo para outra filial, use "Copiar para outra
+                filial".
+              </p>
+            )}
           </div>
         </div>
 
@@ -924,6 +1002,20 @@ export const PedidoCompraFormPage: React.FC = () => {
             >
               <Copy className="h-4 w-4 mr-1.5 text-slate-500" />
               Duplicar
+            </Button>
+          )}
+
+          {/* Copiar para outra filial (pedido lançado na filial errada) */}
+          {isEdicao && pode('compras', 'criar') && filiaisDestino.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={abrirCopiarFilial}
+              className="text-xs h-9 text-slate-700"
+            >
+              <ArrowRightLeft className="h-4 w-4 mr-1.5 text-slate-500" />
+              Copiar para outra filial
             </Button>
           )}
 
@@ -1688,6 +1780,68 @@ export const PedidoCompraFormPage: React.FC = () => {
               disabled={decidindo || !motivoReprovacao.trim()}
             >
               {decidindo ? 'Reprovando...' : 'Confirmar Reprovação'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Copiar para outra filial */}
+      <Dialog open={modalCopiarFilialAberto} onOpenChange={setModalCopiarFilialAberto}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Copiar pedido para outra filial</DialogTitle>
+            <DialogDescription>
+              Cria um novo pedido em Rascunho na filial escolhida, com o mesmo fornecedor, condição,
+              itens, quantidades e custos do Pedido #{pedidoOriginal?.numero} (
+              {nomeEmpresa(empresaDoPedido)}). O saldo de cada item passa a ser o da nova filial.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">Filial de destino</Label>
+              <Select value={filialDestinoId} onValueChange={setFilialDestinoId}>
+                <SelectTrigger className="text-xs">
+                  <SelectValue placeholder="Escolha a filial" />
+                </SelectTrigger>
+                <SelectContent>
+                  {filiaisDestino.map((e) => (
+                    <SelectItem key={e.id} value={e.id} className="text-xs">
+                      {nomeEmpresa(e)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {!isImutavel && (
+              <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                <Checkbox
+                  checked={cancelarOriginalAoCopiar}
+                  onCheckedChange={(v) => setCancelarOriginalAoCopiar(v === true)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Cancelar o Pedido #{pedidoOriginal?.numero} da filial{' '}
+                  {nomeEmpresa(empresaDoPedido)} depois de copiar (o motivo é preenchido
+                  automaticamente).
+                </span>
+              </label>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setModalCopiarFilialAberto(false)}
+              disabled={copiandoFilial}
+            >
+              Voltar
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleCopiarParaFilial}
+              disabled={copiandoFilial || !filialDestinoId}
+            >
+              {copiandoFilial ? 'Copiando...' : 'Copiar pedido'}
             </Button>
           </DialogFooter>
         </DialogContent>
