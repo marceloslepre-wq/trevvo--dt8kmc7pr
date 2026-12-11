@@ -581,6 +581,14 @@ export const MargemCanaisPage: React.FC = () => {
                   </td>
                   {canaisVisiveis.map((c) => {
                     const cel = l.celulas[c.id as string]
+                    if (cel?.semAnuncio)
+                      return (
+                        <td
+                          key={c.id}
+                          className="p-2"
+                          title="Sem anúncio neste canal (nada gravado de preço ou valor recebido)"
+                        />
+                      )
                     if (!cel || cel.r.preco <= 0)
                       return (
                         <td key={c.id} className="p-2 text-right text-slate-300 overflow-hidden">
