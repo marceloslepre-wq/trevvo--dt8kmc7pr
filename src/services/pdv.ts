@@ -8,6 +8,7 @@ import type { Produto } from '@/services/produtos'
 import type { Cliente } from '@/services/clientes'
 import type { ConfigVendasEmpresa } from '@/services/configVendas'
 import { decodificarEtiquetaBalanca, ResultadoLeituraBalanca } from '@/services/balanca'
+import { variantesGtin, filtroGtinVariantes } from '@/lib/gtinVariantes'
 
 export interface ItemCarrinhoPDV {
   tempId: string
@@ -304,10 +305,13 @@ export function interpretarEntradaPDV(
   const numCodigo = isNum ? Number(termoCodigo) : null
 
   // 3a. GTIN exato (GTIN ou GTIN tributável)
+  // aceita 12x13 e 13x14 dígitos (zero à esquerda)
+  const variantes = variantesGtin(termoCodigo)
+  if (variantes.length === 0) variantes.push(termoUpper)
   let achado = produtos.find(
     (p) =>
-      (p.gtin && p.gtin.trim().toUpperCase() === termoUpper) ||
-      (p.gtin_tributavel && p.gtin_tributavel.trim().toUpperCase() === termoUpper),
+      (p.gtin && variantes.includes(p.gtin.trim().toUpperCase())) ||
+      (p.gtin_tributavel && variantes.includes(p.gtin_tributavel.trim().toUpperCase())),
   )
 
   // 3b. Código interno
@@ -356,9 +360,10 @@ export async function consultarProdutoPorCodigoNoServidorPDV(
   if (!t) return null
 
   const isNum = !isNaN(Number(t))
+  const fGtin = filtroGtinVariantes(t) || `(gtin = '${t}' || gtin_tributavel = '${t}')`
   const filtroCodigo = isNum
-    ? `(gtin = '${t}' || gtin_tributavel = '${t}' || referencia = '${t}' || codigo = ${Number(t)})`
-    : `(gtin = '${t}' || gtin_tributavel = '${t}' || referencia = '${t}')`
+    ? `(${fGtin} || referencia = '${t}' || codigo = ${Number(t)})`
+    : `(${fGtin} || referencia = '${t}')`
 
   try {
     const res = await pb.collection('produtos').getList<Produto>(1, 1, {

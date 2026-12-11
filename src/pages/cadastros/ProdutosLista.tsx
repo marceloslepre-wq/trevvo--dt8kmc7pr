@@ -126,6 +126,7 @@ export const ProdutosLista: React.FC = () => {
   const [filtroFornecedor, setFiltroFornecedor] = useState('todos')
   const [filtroSituacao, setFiltroSituacao] = useState<'todos' | 'ativos' | 'inativos'>('ativos')
   const [filtroSemNcm, setFiltroSemNcm] = useState(() => searchParams.get('sem_ncm') === 'true')
+  const [filtroSemGtin, setFiltroSemGtin] = useState(() => searchParams.get('sem_gtin') === 'true')
   const [filtroFiscalNaoRevisado, setFiltroFiscalNaoRevisado] = useState(
     () => searchParams.get('fiscal_nao_revisado') === 'true',
   )
@@ -239,6 +240,7 @@ export const ProdutosLista: React.FC = () => {
         fornecedor_id: filtroFornecedor,
         situacao: filtroSituacao,
         sem_ncm: filtroSemNcm,
+        sem_gtin: filtroSemGtin,
         fiscal_nao_revisado: filtroFiscalNaoRevisado,
         pagina,
         itensPorPagina: 20,
@@ -269,6 +271,7 @@ export const ProdutosLista: React.FC = () => {
     filtroFornecedor,
     filtroSituacao,
     filtroSemNcm,
+    filtroSemGtin,
     filtroFiscalNaoRevisado,
     pagina,
     ordenarPor,
@@ -318,6 +321,7 @@ export const ProdutosLista: React.FC = () => {
     setFiltroFornecedor('todos')
     setFiltroSituacao('ativos')
     setFiltroSemNcm(false)
+    setFiltroSemGtin(false)
     setFiltroFiscalNaoRevisado(false)
     setPagina(1)
   }
@@ -605,6 +609,7 @@ export const ProdutosLista: React.FC = () => {
     filtroFornecedor !== 'todos' ||
     filtroSituacao !== 'ativos' ||
     filtroSemNcm ||
+    filtroSemGtin ||
     filtroFiscalNaoRevisado
 
   return (
@@ -981,6 +986,19 @@ export const ProdutosLista: React.FC = () => {
                 className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
               />
               <span>Sem NCM</span>
+            </label>
+
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={filtroSemGtin}
+                onChange={(e) => {
+                  setFiltroSemGtin(e.target.checked)
+                  setPagina(1)
+                }}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>Sem GTIN/EAN</span>
             </label>
 
             <label className="flex items-center gap-1.5 cursor-pointer">

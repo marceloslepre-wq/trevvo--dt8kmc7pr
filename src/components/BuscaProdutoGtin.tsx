@@ -7,6 +7,7 @@ import { Produto, listarProdutos } from '@/services/produtos'
 import pb from '@/lib/pocketbase/client'
 import { useAssinanteId } from '@/hooks/useAssinanteId'
 import { AvisoProdutoInativo } from '@/components/AvisoProdutoInativo'
+import { filtroGtinVariantes } from '@/lib/gtinVariantes'
 
 export interface BuscaProdutoGtinProps {
   onSelecionarProduto: (produto: Produto, quantidade?: number) => void
@@ -108,9 +109,11 @@ export const BuscaProdutoGtin: React.FC<BuscaProdutoGtinProps> = ({
         // Tenta achar por GTIN exato
         let encontrado: Produto | null = null
         try {
+          // GTIN ou GTIN tributável, aceitando 12x13 e 13x14 dígitos (zero à esquerda)
+          const filtroGtin = filtroGtinVariantes(codigoLimpo) || `gtin = '${codigoLimpo}'`
           const gtinFilter = assinanteId
-            ? `gtin = '${codigoLimpo}' && ativo = true && assinante_id = '${assinanteId}'`
-            : `gtin = '${codigoLimpo}' && ativo = true`
+            ? `${filtroGtin} && ativo = true && assinante_id = '${assinanteId}'`
+            : `${filtroGtin} && ativo = true`
           const porGtin = await pb.collection('produtos').getList<Produto>(1, 1, {
             filter: gtinFilter,
             expand: 'unidade_id,marca_id',
