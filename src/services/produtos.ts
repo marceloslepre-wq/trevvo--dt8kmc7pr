@@ -238,6 +238,7 @@ export interface ListarProdutosParams {
   tipo?: TipoProduto | 'todos'
   situacao?: 'todos' | 'ativos' | 'inativos'
   sem_ncm?: boolean
+  sem_gtin?: boolean
   fiscal_nao_revisado?: boolean
   criados_por_entrada_nota?: boolean
   pagina?: number
@@ -378,6 +379,11 @@ export async function listarProdutos(
   // Sem NCM
   if (params.sem_ncm) {
     condicoes.push("(ncm = '' || ncm = null)")
+  }
+
+  // Sem GTIN/EAN (vazio ou "SEM GTIN"): produto não é achado ao bipar o código de barras
+  if (params.sem_gtin) {
+    condicoes.push("(gtin = '' || gtin = null || gtin = 'SEM GTIN' || gtin = 'SEMGTIN')")
   }
 
   // Fiscal não revisado
