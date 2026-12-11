@@ -1,3 +1,4 @@
+// [recarga 2026-12-11 — modBC sempre informado no ICMS (rejeição 503 schema ICMS00)]
 // reenvio 9.8r3 — IBS/CBS no payload da NF-e (modelo 55) quando "Destacar IBS e CBS" (recarga: 2026-12-01; [recarga v0.0.747 — empacotamento hooks fiscais]; [recarga v0.0.758 — rodada de conferência; reempacotamento pós-falha de deploy]; [recarga v0.0.761 — inclusão no commit da rodada de conferência de vendas]; [recarga v0.0.762 — rodada de conferência de hooks fiscais])
 // ligado (mesma checagem da NFC-e em fiscal_nfce_emitir.js v0.0.270): grupo gIBSCBS
 // em cada item e valor_total_ibs/valor_total_cbs na nota, com CST/cClassTrib do
@@ -510,12 +511,14 @@ routerAdd(
       let payloadFocus = null
 
       try {
-        // (1) Procurar registro mais recente em documentos_fiscais para esta venda
+        // (1) Procurar registro mais recente em documentos_fiscais para esta venda.
+        // Nota Rejeitada NÃO é reaproveitada: o json antigo carregaria o mesmo erro mesmo depois
+        // de corrigido o cadastro/perfil. Reemitir monta tudo de novo com os dados atuais.
         const docsExistentes = $app.findRecordsByFilter(
           'documentos_fiscais',
           "venda_id = '" +
             vendaId +
-            "' && modelo = '55' && (status = 'Rascunho' || status = 'Processando' || status = 'Rejeitada')",
+            "' && modelo = '55' && (status = 'Rascunho' || status = 'Processando')",
           '-created',
           1,
           0,
@@ -2132,6 +2135,133 @@ routerAdd(
         )
       }
 
+      // Modalidade da BC do ICMS (modBC) sempre válida antes do envio. Sem ela (ou com valor
+      // fora de 0-3, ex.: texto gravado no perfil) a Focus omite modBC e a SEFAZ rejeita com
+      // "503:0 ... vBC not expected. Expected modBC" (ICMS00). Vale também para rascunho
+      // reaproveitado de json_enviado antigo (nota Rejeitada sendo reemitida).
+      try {
+        if (Array.isArray(payloadFocus.items)) {
+          for (let im = 0; im < payloadFocus.items.length; im++) {
+            const itemMod = payloadFocus.items[im]
+            if (!itemMod) continue
+            // CST 00/10/20/70: modBC é obrigatório no XML mesmo com base zero
+            const cstMod = String(itemMod.icms_situacao_tributaria || '')
+            const exigeModBc = ['00', '10', '20', '70'].indexOf(cstMod) >= 0
+            if (
+              exigeModBc ||
+              (itemMod.icms_base_calculo !== undefined && itemMod.icms_base_calculo !== null)
+            ) {
+              const digModBc = String(
+                itemMod.icms_modalidade_base_calculo === undefined ||
+                  itemMod.icms_modalidade_base_calculo === null
+                  ? ''
+                  : itemMod.icms_modalidade_base_calculo,
+              ).replace(/\D/g, '')
+              const numModBc = digModBc ? parseInt(digModBc, 10) : -1
+              itemMod.icms_modalidade_base_calculo =
+                numModBc >= 0 && numModBc <= 3 ? String(numModBc) : '3'
+            }
+            if (
+              itemMod.icms_base_calculo_st !== undefined &&
+              itemMod.icms_base_calculo_st !== null
+            ) {
+              const digModSt = String(
+                itemMod.icms_modalidade_base_calculo_st === undefined ||
+                  itemMod.icms_modalidade_base_calculo_st === null
+                  ? ''
+                  : itemMod.icms_modalidade_base_calculo_st,
+              ).replace(/\D/g, '')
+              const numModSt = digModSt ? parseInt(digModSt, 10) : -1
+              itemMod.icms_modalidade_base_calculo_st =
+                numModSt >= 0 && numModSt <= 6 ? String(numModSt) : '4'
+            }
+          }
+        }
+      } catch (eModBc) {
+        console.log(
+          '[emitir-nfe-venda] Aviso: falha ao conferir modBC: ' +
+            (eModBc && eModBc.message ? eModBc.message : String(eModBc)),
+        )
+      }
+
+      // NF-e desta venda já transmitida (Processando): reenviar a mesma referência faz a Focus
+      // responder "A nota fiscal ainda está em processamento". Consulta antes e, se ainda estiver
+      // em processamento ou já autorizada, devolve "Processando" para a tela acompanhar.
+      if (docRec.getString('status') === 'Processando') {
+        try {
+          const resPrev = $http.send({
+            method: 'GET',
+            url: `${baseUrl}/nfe/${encodeURIComponent(refFocus)}`,
+            headers: { Authorization: 'Basic ' + encodeBase64(token + ':') },
+            timeout: 30,
+          })
+          let jsonPrev = null
+          try {
+            jsonPrev = JSON.parse(resPrev.raw || '')
+          } catch (_) {}
+          const stPrev = (jsonPrev && jsonPrev.status) || ''
+          if (
+            (resPrev.statusCode || 0) < 400 &&
+            (stPrev === 'processando_autorizacao' || stPrev === 'autorizado')
+          ) {
+            return c.json(200, {
+              sucesso: true,
+              status: 'Processando',
+              documento_id: docRec.id,
+              referencia: refFocus,
+              message:
+                stPrev === 'autorizado'
+                  ? 'NF-e já autorizada na SEFAZ. Atualizando a situação...'
+                  : 'NF-e já enviada e ainda em processamento na SEFAZ. Aguardando autorização.',
+            })
+          }
+        } catch (_) {}
+      }
+
+      // ICMS tributado (CST 00/10/20/70) sem base ou sem alíquota: a Focus monta o ICMS00 sem
+      // modBC e a SEFAZ rejeita com erro de schema (503). Bloqueia ANTES de enviar e diz qual
+      // item corrigir (alíquota de ICMS do perfil tributário).
+      try {
+        if (Array.isArray(payloadFocus.items)) {
+          const itensSemIcms = []
+          for (let ic = 0; ic < payloadFocus.items.length; ic++) {
+            const itIc = payloadFocus.items[ic]
+            if (!itIc) continue
+            const cstIc = String(itIc.icms_situacao_tributaria || '')
+            if (['00', '10', '20', '70'].indexOf(cstIc) < 0) continue
+            const baseIc = Number(itIc.icms_base_calculo) || 0
+            const aliqIc = Number(itIc.icms_aliquota) || 0
+            if (baseIc <= 0 || aliqIc <= 0) {
+              itensSemIcms.push(
+                'item ' +
+                  (itIc.numero_item || ic + 1) +
+                  ' (' +
+                  String(itIc.codigo_produto || '') +
+                  ' ' +
+                  String(itIc.descricao || '').slice(0, 40) +
+                  ', CST ' +
+                  cstIc +
+                  ')',
+              )
+            }
+          }
+          if (itensSemIcms.length > 0) {
+            return c.json(400, {
+              sucesso: false,
+              message:
+                'NF-e não enviada: ' +
+                itensSemIcms.join('; ') +
+                ' com CST de ICMS tributado, mas sem alíquota de ICMS. Corrija a alíquota de ICMS no perfil tributário do produto (cenário desta venda) e emita de novo.',
+            })
+          }
+        }
+      } catch (eChkIcms) {
+        console.log(
+          '[emitir-nfe-venda] Aviso: falha ao conferir ICMS dos itens: ' +
+            (eChkIcms && eChkIcms.message ? eChkIcms.message : String(eChkIcms)),
+        )
+      }
+
       // 4. Enviar NF-e para Focus NFe: POST /nfe?ref={ref}
       const urlEnvio = `${baseUrl}/nfe?ref=${encodeURIComponent(refFocus)}`
       const authHeader = 'Basic ' + encodeBase64(token + ':')
@@ -2179,6 +2309,22 @@ routerAdd(
           msgErro = jsonResp.erros
             .map((e) => (e.campo ? `${e.campo}: ${e.mensagem}` : e.mensagem))
             .join('; ')
+        }
+        // "Ainda em processamento" não é rejeição: a nota já está na SEFAZ.
+        if (/em processamento/i.test(String(msgErro || ''))) {
+          docRec.set('status', 'Processando')
+          docRec.set('status_sefaz', 'processando_autorizacao')
+          docRec.set('mensagem_sefaz', 'NF-e em processamento na SEFAZ. Aguardando autorização.')
+          $app.save(docRec)
+          venda.set('documento_fiscal_id', docRec.id)
+          $app.save(venda)
+          return c.json(200, {
+            sucesso: true,
+            status: 'Processando',
+            documento_id: docRec.id,
+            referencia: refFocus,
+            message: 'NF-e em processamento na SEFAZ. Aguardando autorização.',
+          })
         }
         docRec.set('status', 'Rejeitada')
         docRec.set('status_sefaz', 'Rejeição')
