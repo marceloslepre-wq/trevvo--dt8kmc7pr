@@ -30,6 +30,8 @@ interface Resumo {
   skus_com_venda?: number
   mantidos_preco_digitado?: number
   limpos?: number
+  erros_por_tipo?: Record<string, number>
+  repetidos?: number
   /** Versão do código que fez a rodada (para conferir se o Skip recarregou o hook). */
   versao?: string
   diferencas?: {
@@ -95,6 +97,8 @@ const FASE: Record<string, string> = {
   pedidos: 'Lendo os itens dos pedidos',
   calcular: 'Calculando',
   precos: 'Lendo preço, tarifa e frete',
+  repetir: 'Lendo de novo os anúncios que falharam',
+  limpar: 'Conferindo SKUs repetidos',
   gravar: 'Gravando no Trevvo',
 }
 
@@ -295,7 +299,14 @@ export const AtualizacaoPrecosCanal: React.FC<{
                 : `${resumo.anuncios_lidos || 0} anúncios lidos,`}{' '}
               {resumo.produtos_gravados || 0} produtos gravados ({resumo.alterados || 0} com valor
               diferente do anterior, {resumo.novos || 0} novos no canal).
-              {resumo.erros ? ` ${resumo.erros} leituras com falha.` : ''}
+              {resumo.repetidos ? ` ${resumo.repetidos} anúncios lidos de novo.` : ''}
+              {resumo.erros
+                ? ` ${resumo.erros} leituras com falha (${Object.entries(
+                    resumo.erros_por_tipo || {},
+                  )
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join(', ')}).`
+                : ''}
               {resumo.mantidos_preco_digitado
                 ? ` ${resumo.mantidos_preco_digitado} com preço digitado mantido (sem venda no preço novo).`
                 : ''}
