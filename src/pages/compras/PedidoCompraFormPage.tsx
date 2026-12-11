@@ -679,7 +679,9 @@ export const PedidoCompraFormPage: React.FC = () => {
 
   const abrirCopiarFilial = () => {
     setFilialDestinoId(
-      filialDiferenteDoCabecalho && empresaAtiva?.id ? empresaAtiva.id : filiaisDestino[0]?.id || '',
+      filialDiferenteDoCabecalho && empresaAtiva?.id
+        ? empresaAtiva.id
+        : filiaisDestino[0]?.id || '',
     )
     setCancelarOriginalAoCopiar(isRascunho || aguardandoAprovacao)
     setModalCopiarFilialAberto(true)
@@ -770,8 +772,8 @@ export const PedidoCompraFormPage: React.FC = () => {
               {empresaDoPedido?.inscricao_estadual || '-'}
             </p>
             <p className="text-xs">
-              {empresaDoPedido?.logradouro}, {empresaDoPedido?.numero} - {empresaDoPedido?.municipio}/
-              {empresaDoPedido?.uf}
+              {empresaDoPedido?.logradouro}, {empresaDoPedido?.numero} -{' '}
+              {empresaDoPedido?.municipio}/{empresaDoPedido?.uf}
             </p>
           </div>
           <div className="text-right">
