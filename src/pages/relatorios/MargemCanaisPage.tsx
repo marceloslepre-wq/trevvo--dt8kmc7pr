@@ -298,7 +298,8 @@ export const MargemCanaisPage: React.FC = () => {
   const exportar = () => {
     if (!base) return
     const colunas = ['Código', 'Produto', 'Custo', 'Custo sem nota de entrada']
-    if (ordem === 'ultimas') colunas.push('Última venda', 'Canal da última venda', 'Preço praticado')
+    if (ordem === 'ultimas')
+      colunas.push('Última venda', 'Canal da última venda', 'Preço praticado')
     for (const c of canaisVisiveis) {
       const n = c.nome
       colunas.push(
@@ -569,11 +570,7 @@ export const MargemCanaisPage: React.FC = () => {
             </option>
           ))}
         </select>
-        <select
-          className={sel}
-          value={ordem}
-          onChange={(e) => mudarOrdem(e.target.value as Ordem)}
-        >
+        <select className={sel} value={ordem} onChange={(e) => mudarOrdem(e.target.value as Ordem)}>
           <option value="vendidos">Mais vendidos</option>
           <option value="ultimas">Últimas vendas</option>
           <option value="menor_margem">Menor margem</option>
