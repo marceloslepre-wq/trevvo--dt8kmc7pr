@@ -39,6 +39,9 @@ export interface Inventario {
   usuario_finalizacao_id?: string
   data_finalizacao?: string
   observacao?: string
+  /** 'Balanço' nos balanços (Estoque > Balanço); vazio nos inventários antigos. */
+  modo?: string
+  aplicado_em?: string
   ativo?: boolean
   created?: string
   updated?: string
@@ -122,7 +125,8 @@ export async function listarInventarios(params: {
   page?: number
   perPage?: number
 }) {
-  const conds: string[] = [`empresa_id = '${params.empresa_id}'`]
+  // Balanços (Estoque > Balanço) têm tela própria
+  const conds: string[] = [`empresa_id = '${params.empresa_id}'`, `modo != 'Balanço'`]
 
   if (params.status && params.status !== 'todos') {
     conds.push(`status = '${params.status}'`)

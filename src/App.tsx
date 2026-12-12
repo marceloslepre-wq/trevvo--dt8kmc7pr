@@ -70,6 +70,8 @@ import LotesValidadePage from '@/pages/estoque/LotesValidadePage'
 import TransferenciasListaPage from '@/pages/estoque/TransferenciasListaPage'
 import TransferenciaFormPage from '@/pages/estoque/TransferenciaFormPage'
 import InventariosListaPage from '@/pages/estoque/InventariosListaPage'
+import BalancosListaPage from '@/pages/estoque/BalancosListaPage'
+import BalancoDetalhePage from '@/pages/estoque/BalancoDetalhePage'
 import InventarioNovoPage from '@/pages/estoque/InventarioNovoPage'
 import InventarioDetalhePage from '@/pages/estoque/InventarioDetalhePage'
 import ClientesLista from '@/pages/cadastros/ClientesLista'
@@ -372,6 +374,8 @@ const App = () => (
                       element={<SuficienciaEstoquePage />}
                     />
                     <Route path="/estoque/sugestao-compra" element={<SugestaoCompraPage />} />
+                    <Route path="/estoque/balanco" element={<BalancosListaPage />} />
+                    <Route path="/estoque/balanco/:id" element={<BalancoDetalhePage />} />
                     <Route path="/estoque/inventarios" element={<InventariosListaPage />} />
                     <Route path="/estoque/inventarios/novo" element={<InventarioNovoPage />} />
                     <Route path="/estoque/inventarios/:id" element={<InventarioDetalhePage />} />
