@@ -45,10 +45,27 @@ const textoOrigem = (cel: CelulaMargem) => {
 }
 
 type FiltroFaixa = 'todas' | FaixaMargem | 'sem_custo'
-type Ordem = 'vendidos' | 'menor_margem' | 'faturamento' | 'codigo'
+type Ordem = 'vendidos' | 'ultimas' | 'menor_margem' | 'faturamento' | 'codigo'
 type Opcao = { id: string; nome: string; grupo_id?: string }
 
 const POR_PAGINA = 200
+/** Janela padrão de "Últimas vendas" quando o período ainda não foi escolhido. */
+const DIAS_ULTIMAS_VENDAS = 30
+
+/** Data/hora da venda: data pura (AAAA-MM-DD) sem fuso; data com hora no horário local. */
+const quandoBr = (v: string) => {
+  if (!v) return ''
+  const soData = v.slice(0, 10)
+  const resto = v.slice(11, 19)
+  if (!resto || resto === '00:00:00') return dataBr(soData).slice(0, 5)
+  const d = new Date(v.replace(' ', 'T'))
+  if (Number.isNaN(d.getTime())) return dataBr(soData).slice(0, 5)
+  const dd = String(d.getDate()).padStart(2, '0')
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mi = String(d.getMinutes()).padStart(2, '0')
+  return `${dd}/${mm} ${hh}:${mi}`
+}
 
 const hojeIso = () => {
   const d = new Date()
@@ -184,6 +201,23 @@ export const MargemCanaisPage: React.FC = () => {
     [canalId, incluirAtivos],
   )
 
+  /** Venda mais recente da linha: no canal escolhido, ou a mais nova entre todos os canais. */
+  const ultimaDe = useCallback(
+    (l: LinhaMargem): CelulaMargem | null => {
+      if (canalId) {
+        const c = l.celulas[canalId]
+        return c?.ultimaVenda ? c : null
+      }
+      let ultima: CelulaMargem | null = null
+      for (const c of Object.values(l.celulas)) {
+        if (!c.ultimaVenda) continue
+        if (!ultima || c.ultimaVenda > (ultima.ultimaVenda || '')) ultima = c
+      }
+      return ultima
+    },
+    [canalId],
+  )
+
   const filtradas = useMemo(() => {
     if (!base) return []
     const termo = busca.trim().toLowerCase()
@@ -196,7 +230,8 @@ export const MargemCanaisPage: React.FC = () => {
       if (termo && !p.descricao.toLowerCase().includes(termo) && String(p.codigo) !== termo)
         return false
       const cel = canalId ? l.celulas[canalId] : null
-      if (canalId && !incluirAtivos && !cel?.temDados) return false
+      if (ordem === 'ultimas' && !ultimaDe(l)) return false
+      if (canalId && !incluirAtivos && !cel?.temDados && ordem !== 'ultimas') return false
       const unidades = canalId ? cel?.unidades || 0 : l.unidadesTotal
       if (soComVenda && unidades <= 0) return false
       if (faixa === 'sem_custo') return l.semCusto
@@ -217,6 +252,11 @@ export const MargemCanaisPage: React.FC = () => {
       canalId ? l.celulas[canalId]?.faturamento || 0 : l.faturamentoTotal
     lista.sort((a, b) => {
       if (ordem === 'vendidos') return unid(b) - unid(a) || margemDe(a) - margemDe(b)
+      if (ordem === 'ultimas') {
+        const qa = ultimaDe(a)?.ultimaVenda || ''
+        const qb = ultimaDe(b)?.ultimaVenda || ''
+        return qa < qb ? 1 : qa > qb ? -1 : margemDe(a) - margemDe(b)
+      }
       if (ordem === 'faturamento') return fat(b) - fat(a)
       if (ordem === 'menor_margem') return margemDe(a) - margemDe(b)
       return a.produto.codigo - b.produto.codigo
@@ -235,11 +275,30 @@ export const MargemCanaisPage: React.FC = () => {
     faixa,
     ordem,
     celulaChave,
+    ultimaDe,
   ])
+
+  const nomeCanal = (id: string) => base?.canais.find((c) => c.id === id)?.nome || ''
+
+  const mudarOrdem = (nova: Ordem) => {
+    setOrdem(nova)
+    setLimite(POR_PAGINA)
+    // Últimas vendas vem das vendas do Trevvo: liga o período (últimos 30 dias) se estiver no relatório importado.
+    if (nova === 'ultimas' && !usarPeriodo) {
+      const d = new Date()
+      d.setDate(d.getDate() - DIAS_ULTIMAS_VENDAS)
+      setDataIni(
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+      )
+      setDataFim(hojeIso())
+      setUsarPeriodo(true)
+    }
+  }
 
   const exportar = () => {
     if (!base) return
     const colunas = ['Código', 'Produto', 'Custo', 'Custo sem nota de entrada']
+    if (ordem === 'ultimas') colunas.push('Última venda', 'Canal da última venda', 'Preço praticado')
     for (const c of canaisVisiveis) {
       const n = c.nome
       colunas.push(
@@ -259,6 +318,14 @@ export const MargemCanaisPage: React.FC = () => {
         formatarNumeroCsv(l.produto.custo),
         l.custoSemEntrada ? 'Sim' : '',
       ]
+      if (ordem === 'ultimas') {
+        const u = ultimaDe(l)
+        linha.push(
+          u ? quandoBr(u.ultimaVenda || '') : '',
+          u ? nomeCanal(u.canalId) : '',
+          u ? formatarNumeroCsv(u.ultimoPreco || 0) : '',
+        )
+      }
       for (const c of canaisVisiveis) {
         const cel = l.celulas[c.id as string]
         if (!cel) {
@@ -406,7 +473,11 @@ export const MargemCanaisPage: React.FC = () => {
         <select
           className={sel}
           value={usarPeriodo ? 'periodo' : 'importado'}
-          onChange={(e) => setUsarPeriodo(e.target.value === 'periodo')}
+          onChange={(e) => {
+            const periodo = e.target.value === 'periodo'
+            setUsarPeriodo(periodo)
+            if (!periodo && ordem === 'ultimas') setOrdem('vendidos')
+          }}
         >
           <option value="importado">Do último relatório importado de cada canal</option>
           <option value="periodo">Vendas do Trevvo no período</option>
@@ -498,8 +569,13 @@ export const MargemCanaisPage: React.FC = () => {
             </option>
           ))}
         </select>
-        <select className={sel} value={ordem} onChange={(e) => setOrdem(e.target.value as Ordem)}>
+        <select
+          className={sel}
+          value={ordem}
+          onChange={(e) => mudarOrdem(e.target.value as Ordem)}
+        >
           <option value="vendidos">Mais vendidos</option>
+          <option value="ultimas">Últimas vendas</option>
           <option value="menor_margem">Menor margem</option>
           <option value="faturamento">Maior faturamento</option>
           <option value="codigo">Código</option>
@@ -557,6 +633,14 @@ export const MargemCanaisPage: React.FC = () => {
               <tr>
                 <th className="text-left p-2 w-14 overflow-hidden">Código</th>
                 <th className="text-left p-2 w-[18%]">Produto</th>
+                {ordem === 'ultimas' && (
+                  <th
+                    className="text-left p-2 w-28"
+                    title="Venda finalizada mais recente no período (sem devoluções). Preço praticado = valor do item ÷ quantidade."
+                  >
+                    Última venda
+                  </th>
+                )}
                 <th className="text-right p-2 w-24">Custo</th>
                 {canaisVisiveis.map((c) => (
                   <th key={c.id} className="text-right p-2 overflow-hidden">
@@ -589,6 +673,35 @@ export const MargemCanaisPage: React.FC = () => {
                       <span className="text-[10px] text-slate-400">inativo</span>
                     )}
                   </td>
+                  {ordem === 'ultimas' &&
+                    (() => {
+                      const u = ultimaDe(l)
+                      if (!u) return <td className="p-2" />
+                      const preco = u.ultimoPreco || 0
+                      const difere = u.r.preco > 0 && Math.abs(preco - u.r.preco) > u.r.preco * 0.01
+                      return (
+                        <td className="p-2 overflow-hidden">
+                          <div className="font-medium text-slate-800 truncate">
+                            {quandoBr(u.ultimaVenda || '')}
+                          </div>
+                          {!canalId && (
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {nomeCanal(u.canalId)}
+                            </div>
+                          )}
+                          <div
+                            className={`text-[10px] truncate ${difere ? 'text-amber-700 font-semibold' : 'text-slate-500'}`}
+                            title={
+                              difere
+                                ? `Vendido a ${brl(preco)}; o preço atual do canal é ${brl(u.r.preco)} (a margem mostrada usa o preço atual)`
+                                : 'Preço praticado na última venda'
+                            }
+                          >
+                            vendido {brl(preco)}
+                          </div>
+                        </td>
+                      )
+                    })()}
                   <td className="p-2 text-right overflow-hidden">
                     {l.semCusto ? (
                       <span className="text-amber-700 font-semibold">sem custo</span>
