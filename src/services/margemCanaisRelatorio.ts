@@ -376,7 +376,19 @@ export interface VendasPeriodo {
   porCelula: Map<string, VendaCelula>
   /** Unidades de vendas que não casaram com nenhum canal de margem. */
   unidadesSemCanal: number
+  /** Vendas finalizadas e itens lidos no período (para conferência na tela). */
+  vendasLidas: number
+  itensLidos: number
 }
+
+export interface ProgressoVendas {
+  vendas: number
+  lotes: number
+  feitos: number
+}
+
+/** Vendas por consulta de itens (filtro "venda_id = ... ||"); mantém a URL curta. */
+const LOTE_VENDAS = 60
 
 /**
  * Unidades e valor vendidos por produto e canal num período, a partir das vendas finalizadas
@@ -389,36 +401,75 @@ export async function carregarVendasPeriodo(
   canais: CanalMargem[],
   dataIni: string,
   dataFim: string,
+  onProgresso?: (p: ProgressoVendas) => void,
 ): Promise<VendasPeriodo> {
   const fimExclusivo = new Date(dataFim + 'T12:00:00')
   fimExclusivo.setDate(fimExclusivo.getDate() + 1)
   const fim = fimExclusivo.toISOString().slice(0, 10)
-  const itens = await pb.collection('vendas_itens').getFullList<{
+  // 1) Vendas do período (filtro direto na coleção, rápido); 2) itens dessas vendas em lotes.
+  // Filtrar vendas_itens pela venda (venda_id.status/data) obrigava o banco a cruzar todos os
+  // itens com as vendas e as regras de acesso, e a tela ficava sem resposta.
+  type VendaLida = {
+    id: string
+    empresa_id?: string
+    origem_externa?: string
+    canal_externo?: string
+    data_emissao?: string
+    data_finalizacao?: string
+    created?: string
+  }
+  const vendas = await pb.collection('vendas').getFullList<VendaLida>({
+    filter: pb.filter(
+      "status = 'Finalizada' && tipo != 'Devolução' && data_emissao >= {:ini} && data_emissao < {:fim}",
+      { ini: dataIni, fim },
+    ),
+    fields: 'id,empresa_id,origem_externa,canal_externo,data_emissao,data_finalizacao,created',
+    batch: 1000,
+    requestKey: null,
+  })
+  const vendaPorId = new Map<string, VendaLida>()
+  for (const v of vendas) vendaPorId.set(v.id, v)
+
+  type ItemLido = {
+    venda_id: string
     produto_id: string
     quantidade: number
     quantidade_devolvida?: number
     valor_total: number
-    expand?: {
-      venda_id?: {
-        empresa_id?: string
-        origem_externa?: string
-        canal_externo?: string
-        data_emissao?: string
-        data_finalizacao?: string
-        created?: string
+  }
+  const ids = vendas.map((v) => v.id)
+  const lotes: string[][] = []
+  for (let i = 0; i < ids.length; i += LOTE_VENDAS) lotes.push(ids.slice(i, i + LOTE_VENDAS))
+  const itens: ItemLido[] = []
+  let proximo = 0
+  let feitos = 0
+  onProgresso?.({ vendas: vendas.length, lotes: lotes.length, feitos: 0 })
+  const trabalhar = async () => {
+    while (proximo < lotes.length) {
+      const lote = lotes[proximo++]
+      const filtroIds = lote.map((id) => `venda_id = '${id}'`).join(' || ')
+      let tentativa = 0
+      for (;;) {
+        try {
+          const parte = await pb.collection('vendas_itens').getFullList<ItemLido>({
+            filter: `ativo = true && (${filtroIds})`,
+            fields: 'venda_id,produto_id,quantidade,quantidade_devolvida,valor_total',
+            batch: 1000,
+            requestKey: null,
+          })
+          for (const it of parte) itens.push(it)
+          break
+        } catch (e) {
+          // Excesso de requisições (429) ou instabilidade: espera e tenta de novo, até 3 vezes.
+          if (++tentativa > 3) throw e
+          await new Promise((r) => setTimeout(r, 1500 * tentativa))
+        }
       }
+      feitos++
+      onProgresso?.({ vendas: vendas.length, lotes: lotes.length, feitos })
     }
-  }>({
-    filter: pb.filter(
-      "ativo = true && venda_id.status = 'Finalizada' && venda_id.tipo != 'Devolução' && venda_id.data_emissao >= {:ini} && venda_id.data_emissao < {:fim}",
-      { ini: dataIni, fim },
-    ),
-    fields:
-      'produto_id,quantidade,quantidade_devolvida,valor_total,expand.venda_id.empresa_id,expand.venda_id.origem_externa,expand.venda_id.canal_externo,expand.venda_id.data_emissao,expand.venda_id.data_finalizacao,expand.venda_id.created',
-    expand: 'venda_id',
-    batch: 1000,
-    requestKey: null,
-  })
+  }
+  await Promise.all(Array.from({ length: Math.min(3, lotes.length) }, () => trabalhar()))
 
   const comChave = canais.map((c) => ({ c, chave: chaveCanal(c.nome) })).filter((x) => x.chave)
   const ehLojaVirtual = (c: CanalMargem) => /virtual|site|propri/.test(semAcento(c.nome))
@@ -453,7 +504,9 @@ export async function carregarVendasPeriodo(
   for (const it of itens) {
     const qtd = (Number(it.quantidade) || 0) - (Number(it.quantidade_devolvida) || 0)
     if (qtd <= 0 || !it.produto_id) continue
-    const canalId = canalDa(it.expand?.venda_id || {})
+    const venda = vendaPorId.get(it.venda_id)
+    if (!venda) continue
+    const canalId = canalDa(venda)
     if (!canalId) {
       unidadesSemCanal += qtd
       continue
@@ -469,7 +522,7 @@ export async function carregarVendasPeriodo(
     }
     atual.unidades += qtd
     atual.faturamento += valor
-    const v = it.expand?.venda_id || {}
+    const v = venda
     const quando = v.data_finalizacao || v.data_emissao || v.created || ''
     if (quando && quando > atual.ultimaVenda) {
       atual.ultimaVenda = quando
@@ -477,7 +530,7 @@ export async function carregarVendasPeriodo(
     }
     porCelula.set(k, atual)
   }
-  return { porCelula, unidadesSemCanal }
+  return { porCelula, unidadesSemCanal, vendasLidas: vendas.length, itensLidos: itens.length }
 }
 
 /** Troca os vendidos do relatório importado pelos vendidos do período. */
