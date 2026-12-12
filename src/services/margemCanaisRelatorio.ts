@@ -53,6 +53,10 @@ export interface CelulaMargem {
   antigo: boolean
   /** Canal de marketplace (tem comissão/taxa/despesas) sem nada gravado: produto sem anúncio. */
   semAnuncio: boolean
+  /** Data/hora da venda mais recente no período (vendas do Trevvo; '' = sem venda). */
+  ultimaVenda?: string
+  /** Preço unitário praticado nessa última venda. */
+  ultimoPreco?: number
 }
 
 /** Canal com comissão, taxa ou despesas = marketplace: sem dado gravado, não há anúncio. */
@@ -358,9 +362,18 @@ const chaveCanal = (nome: string) =>
     .split(/[^a-z0-9]+/)
     .find((p) => p.length >= 4 && !['loja', 'virtual', 'fisica', 'shop'].includes(p)) || ''
 
+export interface VendaCelula {
+  unidades: number
+  faturamento: number
+  /** Data/hora da venda mais recente (finalização, senão emissão). */
+  ultimaVenda: string
+  /** Preço unitário praticado na venda mais recente. */
+  ultimoPreco: number
+}
+
 export interface VendasPeriodo {
-  /** produto_id|canal_id -> unidades e valor vendido no período */
-  porCelula: Map<string, { unidades: number; faturamento: number }>
+  /** produto_id|canal_id -> unidades e valor vendido no período, e a venda mais recente */
+  porCelula: Map<string, VendaCelula>
   /** Unidades de vendas que não casaram com nenhum canal de margem. */
   unidadesSemCanal: number
 }
@@ -386,7 +399,14 @@ export async function carregarVendasPeriodo(
     quantidade_devolvida?: number
     valor_total: number
     expand?: {
-      venda_id?: { empresa_id?: string; origem_externa?: string; canal_externo?: string }
+      venda_id?: {
+        empresa_id?: string
+        origem_externa?: string
+        canal_externo?: string
+        data_emissao?: string
+        data_finalizacao?: string
+        created?: string
+      }
     }
   }>({
     filter: pb.filter(
@@ -394,7 +414,7 @@ export async function carregarVendasPeriodo(
       { ini: dataIni, fim },
     ),
     fields:
-      'produto_id,quantidade,quantidade_devolvida,valor_total,expand.venda_id.empresa_id,expand.venda_id.origem_externa,expand.venda_id.canal_externo',
+      'produto_id,quantidade,quantidade_devolvida,valor_total,expand.venda_id.empresa_id,expand.venda_id.origem_externa,expand.venda_id.canal_externo,expand.venda_id.data_emissao,expand.venda_id.data_finalizacao,expand.venda_id.created',
     expand: 'venda_id',
     batch: 1000,
     requestKey: null,
@@ -428,7 +448,7 @@ export async function carregarVendasPeriodo(
     return id
   }
 
-  const porCelula = new Map<string, { unidades: number; faturamento: number }>()
+  const porCelula = new Map<string, VendaCelula>()
   let unidadesSemCanal = 0
   for (const it of itens) {
     const qtd = (Number(it.quantidade) || 0) - (Number(it.quantidade_devolvida) || 0)
@@ -441,9 +461,20 @@ export async function carregarVendasPeriodo(
     const total = Number(it.valor_total) || 0
     const valor = Number(it.quantidade) > 0 ? (total * qtd) / Number(it.quantidade) : 0
     const k = it.produto_id + '|' + canalId
-    const atual = porCelula.get(k) || { unidades: 0, faturamento: 0 }
+    const atual = porCelula.get(k) || {
+      unidades: 0,
+      faturamento: 0,
+      ultimaVenda: '',
+      ultimoPreco: 0,
+    }
     atual.unidades += qtd
     atual.faturamento += valor
+    const v = it.expand?.venda_id || {}
+    const quando = v.data_finalizacao || v.data_emissao || v.created || ''
+    if (quando && quando > atual.ultimaVenda) {
+      atual.ultimaVenda = quando
+      atual.ultimoPreco = Number(it.quantidade) > 0 ? total / Number(it.quantidade) : 0
+    }
     porCelula.set(k, atual)
   }
   return { porCelula, unidadesSemCanal }
@@ -461,7 +492,14 @@ export function aplicarVendasPeriodo(base: BaseMargens, vendas: VendasPeriodo): 
       const faturamento = v ? v.faturamento : 0
       unidadesTotal += unidades
       faturamentoTotal += faturamento
-      celulas[canalId] = { ...cel, unidades, faturamento, vendasEm: '' }
+      celulas[canalId] = {
+        ...cel,
+        unidades,
+        faturamento,
+        vendasEm: '',
+        ultimaVenda: v ? v.ultimaVenda : '',
+        ultimoPreco: v ? v.ultimoPreco : 0,
+      }
     }
     return { ...l, celulas, unidadesTotal, faturamentoTotal }
   })
