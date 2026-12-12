@@ -14,6 +14,7 @@ import {
   CelulaMargem,
   DIAS_DADOS_ANTIGOS,
   LinhaMargem,
+  ProgressoVendas,
   VendasPeriodo,
   aplicarVendasPeriodo,
   carregarBaseMargens,
@@ -85,6 +86,7 @@ export const MargemCanaisPage: React.FC = () => {
   const [dataFim, setDataFim] = useState(hojeIso)
   const [vendasPeriodo, setVendasPeriodo] = useState<VendasPeriodo | null>(null)
   const [carregandoPeriodo, setCarregandoPeriodo] = useState(false)
+  const [progressoPeriodo, setProgressoPeriodo] = useState<ProgressoVendas | null>(null)
   const [carregando, setCarregando] = useState(false)
   const [erro, setErro] = useState('')
   const [grupos, setGrupos] = useState<Opcao[]>([])
@@ -141,7 +143,10 @@ export const MargemCanaisPage: React.FC = () => {
     }
     let vivo = true
     setCarregandoPeriodo(true)
-    carregarVendasPeriodo(baseCarregada.canais, dataIni, dataFim)
+    setProgressoPeriodo(null)
+    carregarVendasPeriodo(baseCarregada.canais, dataIni, dataFim, (p) => {
+      if (vivo) setProgressoPeriodo(p)
+    })
       .then((v) => vivo && setVendasPeriodo(v))
       .catch((e) => {
         if (!vivo) return
@@ -500,7 +505,20 @@ export const MargemCanaisPage: React.FC = () => {
               onChange={(e) => setDataFim(e.target.value)}
               className="h-9 w-40 text-xs"
             />
-            {carregandoPeriodo && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
+            {carregandoPeriodo && (
+              <span className="flex items-center gap-1 text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+                {progressoPeriodo
+                  ? `Lendo itens de ${progressoPeriodo.vendas} venda(s)... ${progressoPeriodo.lotes ? Math.round((progressoPeriodo.feitos / progressoPeriodo.lotes) * 100) : 100}%`
+                  : 'Lendo vendas do período...'}
+              </span>
+            )}
+            {!carregandoPeriodo && vendasPeriodo && (
+              <span className="text-slate-500">
+                {vendasPeriodo.vendasLidas} venda(s) finalizada(s), {vendasPeriodo.itensLidos}{' '}
+                item(ns)
+              </span>
+            )}
             {vendasPeriodo && vendasPeriodo.unidadesSemCanal > 0 && (
               <span
                 className="text-amber-700"
