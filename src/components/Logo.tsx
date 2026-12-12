@@ -1,6 +1,7 @@
 import React from 'react'
 import { Building2 } from 'lucide-react'
 import { useConfiguracoes } from '@/contexts/ConfiguracoesContext'
+import trevvoLogo from '@/assets/adobeexpressphotosddf1f135edc24d48a292b379fa4cc325copyedited-68c19.png'
 
 interface LogoProps {
   collapsed?: boolean
@@ -28,22 +29,35 @@ export const Logo: React.FC<LogoProps> = ({ collapsed = false, className = '', s
   const principal = partes[0] || 'ERP'
   const subtitulo = partes.slice(1).join(' ') || 'Comercial'
 
+  // Sem logo personalizada configurada: usa o wordmark Trevvo (folhas + texto).
+  // Expandida: imagem inteira com object-contain, sem esticar nem cortar.
+  // Colapsada (sidebar/mobile com espaço de ~28px): mostra apenas o símbolo
+  // das folhas — recorte pelo lado esquerdo da imagem via object-cover.
+  if (!logoUrl) {
+    return (
+      <div className={`flex items-center select-none ${className}`}>
+        <img
+          src={trevvoLogo}
+          alt={nome}
+          width={1524}
+          height={1024}
+          className={
+            collapsed
+              ? 'h-10 w-10 object-cover object-left flex-shrink-0'
+              : 'h-9 w-auto max-w-[150px] object-contain flex-shrink-0'
+          }
+        />
+      </div>
+    )
+  }
+
   return (
     <div className={`flex items-center gap-2.5 select-none ${className}`}>
-      {logoUrl ? (
-        <div
-          className={`flex items-center justify-center overflow-hidden rounded-lg bg-white border border-slate-200 shadow-xs flex-shrink-0 ${iconSizeClasses[size]}`}
-        >
-          <img src={logoUrl} alt={nome} className="w-full h-full object-contain p-0.5" />
-        </div>
-      ) : (
-        <div
-          className={`flex items-center justify-center text-white shadow-sm flex-shrink-0 ${iconSizeClasses[size]}`}
-          style={{ backgroundColor: config?.cor_principal || '#2563eb' }}
-        >
-          <Building2 size={iconDim[size]} className="stroke-[2.2]" />
-        </div>
-      )}
+      <div
+        className={`flex items-center justify-center overflow-hidden rounded-lg bg-white border border-slate-200 shadow-xs flex-shrink-0 ${iconSizeClasses[size]}`}
+      >
+        <img src={logoUrl} alt={nome} className="w-full h-full object-contain p-0.5" />
+      </div>
       {!collapsed && (
         <div className="flex flex-col leading-none min-w-0">
           <span className="font-bold tracking-tight text-slate-900 text-base truncate">
