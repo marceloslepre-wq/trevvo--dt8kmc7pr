@@ -194,9 +194,18 @@ routerAdd('POST', '/backend/v1/assinatura/cadastrar', (c) => {
       })
     }
 
-    if (respSenha.length < 8) {
+    // Política de senhas (auth_seguranca.js): 12+ caracteres, letra, número e especial.
+    if (
+      !(
+        respSenha.length >= 12 &&
+        /[A-Za-z]/.test(respSenha) &&
+        /[0-9]/.test(respSenha) &&
+        /[^A-Za-z0-9]/.test(respSenha)
+      )
+    ) {
       return c.json(400, {
-        error: 'A senha do responsável deve ter pelo menos 8 caracteres.',
+        error:
+          'A senha do responsável deve ter no mínimo 12 caracteres, com letra, número e caractere especial.',
       })
     }
 
